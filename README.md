@@ -364,7 +364,7 @@ Worktrees live in the repo under `.jas/worktrees/<farm-id>/part-<part>`
 absolute path to put them elsewhere. Without `--json`, the run prints a line per part event and
 worker tool call, e.g. `[core] → shell go test ./core/...`. **Experimental.**
 Not yet: `farm resume`,
-`researcher`/`reviewer` roles, `--spec` planning, `farm init`.
+`researcher`/`fuzz` roles, `--spec` planning, `farm init`.
 Full design:
 [docs/design/2026-11-02-farm-design.md](docs/design/2026-11-02-farm-design.md).
 
