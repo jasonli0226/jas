@@ -2,6 +2,8 @@ package core
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -45,8 +47,9 @@ func grantable(words []string) bool {
 }
 
 // Grants holds the approvals a user gave for the rest of a session: the shell
-// commands that start with an approved pair of words, and whole edit/write
-// tools. It is safe for concurrent use.
+// commands that start with an approved pair of words, whole edit/write
+// tools, and skill folders (writes and edits into one folder of the active
+// profile's skills; see AddSkill). It is safe for concurrent use.
 type Grants struct {
 	windows bool
 
@@ -150,6 +153,37 @@ func (g *Grants) Add(tool string, args json.RawMessage) (grant string, ok bool) 
 	defer g.mu.Unlock()
 	g.items[key] = grant
 	return grant, true
+}
+
+// skillKeyPrefix starts the internal key of a skill folder grant; NUL keeps
+// it apart from tool names and shell keys.
+const skillKeyPrefix = "skill\x00"
+
+// AddSkill records a grant for writes and edits into the skill folder dir (a
+// resolved path) and returns its display text: the folder, with the home
+// directory shortened to ~, sanitized.
+func (g *Grants) AddSkill(dir string) (grant string) {
+	shown := dir
+	if home, err := os.UserHomeDir(); err == nil && home != "" && within(home, dir) {
+		if rel, err := filepath.Rel(home, dir); err == nil {
+			shown = filepath.Join("~", rel)
+		}
+	}
+	grant = "skill: " + Sanitize(shown)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.items[skillKeyPrefix+dir] = grant
+	return grant
+}
+
+// CoversSkill reports whether a grant covers the skill folder dir. It is
+// exact equality on the resolved path, with no case folding or other
+// normalisation: a mismatch only asks again.
+func (g *Grants) CoversSkill(dir string) bool {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	_, ok := g.items[skillKeyPrefix+dir]
+	return ok
 }
 
 // List returns the display text of every grant, sorted.
