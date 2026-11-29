@@ -70,6 +70,10 @@ type Backend interface {
 	// s under the trust rules. ask is called when trust must be re-confirmed
 	// (nil refuses like a non-interactive skip). Notices describe what loaded.
 	Reload(s *core.Session, ask func(string) string) (notices []string, err error)
+	// ReloadContext rediscovers skills, AGENTS.md / project context and
+	// memory for the session /new is about to start, under the same trust
+	// rules as Reload. On error the loaded context stays as it was.
+	ReloadContext(ask func(string) string) (notices []string, err error)
 	// Profile is the chat's active profile name.
 	Profile() string
 	// Profiles lists the profiles there are, sorted, default included.

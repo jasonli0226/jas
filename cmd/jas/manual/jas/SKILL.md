@@ -61,7 +61,7 @@ when the chat opens fresh and again on `/new`; resuming (`--continue`,
 | `/help` | list commands and keys |
 | `/model [name]` | switch model (bare form: picker; Ctrl+S also sets the default) |
 | `/profile [name]` | switch profile (bare form: picker; Ctrl+S also sets the default profile) |
-| `/new` | fresh conversation and clear the screen (model, thinking, approval level and grants kept; reprints the start banner) |
+| `/new` | fresh conversation and clear the screen; reloads skills and context like `/reload` first (model, thinking, approval level and grants kept; reprints the start banner) |
 | `/name [title]` | name this session, for `/resume` |
 | `/resume` | continue a session here (grants and level reset) |
 | `/compact [focus]` | summarize older messages to free context |

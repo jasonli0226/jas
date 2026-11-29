@@ -36,6 +36,13 @@ type reloadDoneMsg struct {
 	err     error
 }
 
+// newContextMsg reports that /new's rescan of skills and context returned;
+// the fresh session opens on it.
+type newContextMsg struct {
+	notices []string
+	err     error
+}
+
 // profileDoneMsg reports that a /profile switch returned.
 type profileDoneMsg struct {
 	sw        ProfileSwitch

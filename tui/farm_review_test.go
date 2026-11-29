@@ -146,7 +146,7 @@ func TestReview9_FlipBackAfterNewShowsOnlyNewSession(t *testing.T) {
 	c, _ := farmChatTurns(t)
 	startFarm(t, c)
 	c.update(noticeMsg{"old session line"})
-	c.submit("/new")
+	c.newSession()
 	c.update(modKey('1', tea.ModCtrl))
 	mark := len(c.m.Screen())
 	c.update(modKey('0', tea.ModCtrl))

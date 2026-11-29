@@ -47,15 +47,7 @@ func (m *Model) switchProfile(name string, asDefault bool) tea.Cmd {
 	m.reloading = true
 	send, live, b := m.send, m.live, m.b
 	go func() {
-		ask := func(prompt string) string {
-			ch := make(chan string, 1)
-			send(farmAskMsg{prompt: prompt, reply: ch})
-			ans, ok := <-ch
-			if !ok {
-				return ""
-			}
-			return ans
-		}
+		ask := askVia(send)
 		if asDefault {
 			if err := b.SetDefaultProfile(name); err != nil {
 				send(profileDoneMsg{err: fmt.Errorf("set default: %w", err)})

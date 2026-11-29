@@ -48,7 +48,7 @@ var idleOnly = map[string]bool{"new": true, "model": true, "name": true, "resume
 
 const helpText = `commands
   /help                  this list
-  /new                   start a fresh conversation and clear the screen and scrollback (model, thinking, approval level and grants are kept)
+  /new                   start a fresh conversation with skills and context reloaded; clears the screen and scrollback (model, thinking, approval level and grants are kept)
   /model [name]          switch model; bare /model opens a picker
   /name [title]          name this session (shown in /resume); bare /name shows it
   /resume                continue a recent session in this project (grants and level reset)
@@ -361,15 +361,7 @@ func (m *Model) cmdReload(string) tea.Cmd {
 	m.reloading = true
 	send, live, b := m.send, m.live, m.b
 	go func() {
-		ask := func(prompt string) string {
-			ch := make(chan string, 1)
-			send(farmAskMsg{prompt: prompt, reply: ch})
-			ans, ok := <-ch
-			if !ok {
-				return ""
-			}
-			return ans
-		}
+		ask := askVia(send)
 		notices, err := b.Reload(live.Session, ask)
 		send(reloadDoneMsg{notices: notices, err: err})
 	}()
