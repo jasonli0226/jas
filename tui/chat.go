@@ -290,9 +290,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // View implements tea.Model.
 func (m *Model) View() tea.View {
-	// Blocks not yet in scrollback stay on screen above the live region, so a
-	// finished block never blinks out between leaving Live and its Println.
-	parts := slices.Concat(m.inflight, m.outbox)
+	var parts []string
 	live := m.tr.Live()
 	if a := m.farmAgent(m.viewing); a != nil {
 		live = a.tr.Live()
@@ -343,11 +341,33 @@ func (m *Model) View() tea.View {
 	} else {
 		parts = append(parts, m.farmRows()...)
 	}
+	frame := strings.Join(parts, "\n")
+	if pending := m.pendingView(strings.Count(frame, "\n") + 1); pending != "" {
+		frame = pending + "\n" + frame
+	}
 	// The zero KeyboardEnhancements still requests basic key disambiguation
 	// (Bubble Tea always sets that flag): Kitty keyboard + modifyOtherKeys=2
 	// report Shift+Enter where the terminal supports them. Windows Terminal
 	// (pre-Kitty) still needs the GetAsyncKeyState fallback in onKey.
-	return tea.NewView(strings.Join(parts, "\n"))
+	return tea.NewView(frame)
+}
+
+// pendingView renders the blocks not yet in scrollback, which stay on
+// screen above the live region so a finished block never blinks out
+// between leaving Live and its Println. Only the last lines that fit above
+// the rest of the frame (below rows tall) show: a resumed transcript is
+// hundreds of lines, and a frame taller than the terminal is left to
+// Bubble Tea to trim (#272). All of it still goes to scrollback.
+func (m *Model) pendingView(below int) string {
+	pending := slices.Concat(m.inflight, m.outbox)
+	if len(pending) == 0 {
+		return ""
+	}
+	lines := strings.Split(strings.Join(pending, "\n"), "\n")
+	if m.height > 0 {
+		lines = lines[len(lines)-min(len(lines), max(m.height-below, 0)):]
+	}
+	return strings.Join(lines, "\n")
 }
 
 // prompt is the slot between the queued list and the input where the

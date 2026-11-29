@@ -16,6 +16,7 @@ type sessionMsg struct {
 	live     *Live
 	notices  []string
 	resumed  bool  // from /resume or --continue: grants and level reset, summary printed
+	replaced bool  // /resume: the screen and scrollback clear, like /new
 	closeErr error // closing the session this one replaced
 	err      error
 }
@@ -175,7 +176,7 @@ func (m *Model) resumeSession(path string) tea.Cmd {
 	b, gate := m.b, m.gate
 	return m.beginOpen(func(ui core.UI) sessionMsg {
 		live, notices, err := b.Resume(path, ui, gate)
-		return sessionMsg{live: live, notices: notices, resumed: true, err: err}
+		return sessionMsg{live: live, notices: notices, resumed: true, replaced: true, err: err}
 	})
 }
 
@@ -247,7 +248,23 @@ func (m *Model) onSession(msg sessionMsg) tea.Cmd {
 	} else if !msg.resumed {
 		hintCmd = m.tipResume(msg.live.Path)
 	}
-	return tea.Batch(closeCmd, m.print(blocks...), hintCmd)
+	return tea.Batch(closeCmd, m.printSession(msg, blocks), hintCmd)
+}
+
+// printSession prints an opened session's blocks. A resumed transcript is
+// one large print, after which the terminal did not show the input until
+// Ctrl+L (#272), so a resume repaints the frame below it the way Ctrl+L
+// does. /resume first clears the screen and scrollback and reprints the
+// banner, in onNewContext's order: the old session's transcript should not
+// stay above the resumed one. --continue keeps the shell's scrollback.
+func (m *Model) printSession(msg sessionMsg, blocks []string) tea.Cmd {
+	switch {
+	case msg.replaced:
+		return tea.Sequence(m.clearTerminal(), m.print(append(m.banner(), blocks...)...), tea.ClearScreen)
+	case msg.resumed:
+		return tea.Sequence(m.print(blocks...), tea.ClearScreen)
+	}
+	return m.print(blocks...)
 }
 
 // onOpenFailed reports a failed open. Without a session to fall back to the
