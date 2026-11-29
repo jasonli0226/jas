@@ -5,8 +5,9 @@
 
 The project is jas-agent; the command it installs is `jas`.
 
-**Status:** v1 — `jas` (chat), `jas run`, `jas config`, `jas auth`, `jas sessions`;
-`jas farm` is experimental. See [docs/design.md](docs/design.md).
+**Status:** v1 — `jas` (chat), `jas run`, `jas config`, `jas auth`,
+`jas profile`, `jas sessions`, `jas memory`, `jas dream`; `jas farm` and
+`jas attach` are experimental. See [docs/design.md](docs/design.md).
 
 ## The pitch
 
@@ -110,9 +111,7 @@ is listed in the **[manual](docs/manual.md)**.
 
 `jas` opens an inline chat. Replies stream into the terminal's own scrollback
 (no full-screen mode), above the input box and a status line showing the profile,
-model, approval level, context use and token counts. While a reply runs, a
-dim spinner line above the input shows the run in progress (`working…`, or
-`thinking…` while the model reasons).
+model, approval level, context use and token counts.
 
 - **Enter** sends; while a reply runs, Enter **steers** it (the text reaches
   the model at its next step) and **Ctrl+Q** queues a **follow-up** for when
@@ -131,17 +130,18 @@ One-line `tip:` hints teach a command the first time it would help
 
 ## Configuration
 
-Settings use Claude Code's three layers (prefs only — runtime policy stays in
+Settings are prefs in layered JSON files (runtime policy will live in
 `.jas/scenario.yaml` later). `auth.json` and `trust.json` stay global-only.
 
 ```
-~/.jas/config.json                 # global defaults
-<project>/.jas/config.json         # shared team prefs (commit)
-<project>/.jas/config.local.json   # personal override (gitignore)
+~/.jas/config.json                    # global defaults
+~/.jas/profiles/<name>/config.json    # the active profile's settings
+<project>/.jas/config.json            # shared team prefs (commit)
+<project>/.jas/config.local.json      # personal override (gitignore)
 ```
 
-Precedence: flag > `JAS_*` env var > local > project > global > built-in
-default. Every key `k` has a `JAS_<K>` env var; `JAS_API_KEY` supplies the key
+Precedence: flag > `JAS_*` env var > local > project > profile > global >
+built-in default. Every key `k` has a `JAS_<K>` env var; `JAS_API_KEY` supplies the key
 (use these in CI and containers, where there is no `~/.jas/`). `jas config list`
 and chat `/settings` (picker or typed) show each effective value and its source.
 Project and local files live in the repository, so they apply only once the
@@ -162,14 +162,12 @@ jas config unset --local max_turns
 jas config list                                    # value + source of every key
 ```
 
-In chat, bare `/settings` opens a filterable picker (closed-set keys like
-`approve`, `provider`, `web_tools`, and `farm_bell` get a second value picker;
-free-text keys prefill `/settings <key> `). Typed `/settings <key> <value>`
-still writes to **local** by default (scope with `--local` / `--project` /
-`--global`). `approve`, `model`, `hints` and `farm_bell` apply to the current
-session; other keys take effect on `/new`. `/model` + **Ctrl+S** still stores
-the default model in the global file. Add `.jas/config.local.json` to `.gitignore` so personal
-overrides stay local.
+In chat, bare `/settings` opens a filterable picker; typed
+`/settings <key> <value>` writes to **local** by default (scope with
+`--local` / `--project` / `--in-profile` / `--global`). `approve`, `model`,
+`hints` and `farm_bell` apply to the current session; other keys take effect
+on `/new`. Add `.jas/config.local.json` to `.gitignore` so personal overrides
+stay local.
 
 Every key, its default and its env var: [manual → Settings](docs/manual.md#settings).
 
@@ -205,56 +203,32 @@ content is redacted and size-capped first.
 
 jas loads [Agent Skills](https://agentskills.io): a directory holding a
 `SKILL.md` whose frontmatter has a `name` and a `description`. Skills from
-pi, Claude Code and opencode work as they are. jas scans, in order:
+pi, Claude Code and opencode work as they are. jas scans, in order (the first
+skill of a name wins):
 
 | Scope | Directories |
 |---|---|
 | project | `<root>/.agents/skills/`, `<root>/.claude/skills/` |
-| user | `~/.jas/profiles/<name>/skills/` (the active profile), then each parent it `extends` up to the root, then the built-in manual under `<UserCacheDir>/jas/manual/` |
-
-Skills may sit in nested folders (e.g. `~/.jas/profiles/default/skills/team/review/SKILL.md`):
-a folder with a `SKILL.md` is a skill and is not searched further; hidden
-folders and `node_modules` are skipped, and the search stops 5 levels down.
+| user | `~/.jas/profiles/<name>/skills/` (the active profile), then each parent it `extends` up to the root, then the built-in skills under `<UserCacheDir>/jas/manual/` |
 
 Only each skill's name, description and path go in the system prompt; the
 model reads the full `SKILL.md` (and any `references/` or `scripts/`) with
-the `read` tool when a task matches. `read`, `ls` and `grep` may open skill
-directories, hidden skills included (the deny floor still applies there);
-`write`, `edit` and `shell` stay confined to the project, except that
-`write` and `edit` may add or change skills in the active profile's
-`skills/` folder, always after a prompt. In chat, a read of a
-`SKILL.md` shows as a `◆ skill <name>` row, and `/skill:<name>` prints the
-same marker above your message.
+the `read` tool when a task matches. `/skill:<name>` runs one directly.
 
-jas installs two built-in user skills under `<UserCacheDir>/jas/manual/`:
-`jas`, its own manual, and `skill-creator`, which walks the model through
-writing, improving and testing a skill (ask "make a skill for our release
-steps"). Both are refreshed from the binary at every start; shadow one with
-a same-named skill in your profile or project.
+- **Trust.** Project skills are project-authored instructions, like
+  `AGENTS.md`, and share its trust prompt; until the project is trusted they
+  are ignored. Only `SKILL.md` is hashed, so review a skill's `scripts/` and
+  `references/` before trusting.
+- **Writes.** `write` and `edit` stay confined to the project, except that
+  they may add or change skills in the active profile's `skills/` folder,
+  always after a prompt.
+- **Built-in.** jas installs `jas` (its own manual) and `skill-creator`
+  (writes, improves and tests a skill: ask "make a skill for our release
+  steps"), refreshed from the binary at every start. A same-named profile or
+  project skill shadows either.
 
-- On a name clash the first skill found wins, in the table's order: project
-  before user, `.agents` before `.claude`, the built-in manual last. A warning
-  names both. The same
-  folder reached twice (e.g. through a symlink) loads once, silently.
-- Project skills are project-authored instructions, like `AGENTS.md`, so they
-  share its trust prompt, which names them; adding one or editing its
-  `SKILL.md` asks again. Only `SKILL.md` is hashed: a skill's `scripts/` and
-  `references/` are read on demand by tools and can change without a new
-  prompt, so review them before trusting. Until the project
-  is trusted its skills are ignored entirely, so they cannot hide a user
-  skill of the same name. A project skill must resolve inside the project; one
-  symlinked out of it is skipped with a warning. A user skill symlinked
-  outside the jas home still loads, with a warning naming where it points
-  (read-only tools can open that directory).
-- The skill list in the prompt is capped at 64 KB; project skills are kept
-  first, then user skills, and those past the cap are not listed (a warning
-  names them). Paths under your home are written `~/…` (the file tools expand it, as
-  they do `~\…` on Windows).
-- Project skills are found at the project root (the git top level) only, not
-  in directories between it and where jas starts, like `AGENTS.md`.
-- Validation is lenient: a bad name warns, a missing description or broken
-  frontmatter skips the skill. `disable-model-invocation: true` hides a skill
-  from the model.
+Nesting, caps, symlinks and validation rules:
+[manual → Project context and skills](docs/manual.md#project-context-and-skills).
 
 ## Web tools (opt-in)
 
@@ -371,43 +345,17 @@ Full design:
 [docs/design/2026-11-02-farm-design.md](docs/design/2026-11-02-farm-design.md).
 
 **In the chat:** the agent may suggest a farm for big, splittable work (its
-`suggest_farm` tool; where a farm cannot run, it tells the agent why): it
-shows the drafted task and asks `plan this farm? [yes/no/change]` (yes plans it,
-change asks what to change and sends it to the agent, which suggests a revised
-task; no or Enter drops it), and never
-starts one itself. `/farm "<task>"` plans a farm from the conversation; the plan
-summary opens a picker (approve, edit in `$EDITOR`, replan with feedback, or
-quit). Once approved, one live row per agent sits under the input (status,
-last activity, tokens) with a totals line, and finished events print into the
-chat. `/farm` prints the dashboard; `/farm run <plan.yaml>` starts an approved
-plan. One farm per window; it needs a trusted project with a `check` and a
-clean working tree. A final **merge** (CLI or chat) is refused, keeping the
-branches, while the main checkout has uncommitted changes or when the target
-branch has commits the check never ran on. The merged tree's `check` must
-leave committed files unchanged (a check that rewrites them fails); untracked
-build output is fine. **Ctrl+1–9** (or Alt+1–9) flips the window to that agent:
-the screen clears and shows its transcript live, as the main chat does;
-**Ctrl+0** (or Alt+0) comes back. While you watch an agent, main-chat output
-is held (the bottom strip counts it) and printed when you return.
-`/farm attach <part|N>` and `/farm back` do the same where the keys do not
-reach jas. In an agent's view, Enter steers that agent (`queued for <part>`
-until it reads it; text it never reads comes back to the input); Esc and
-Ctrl+C only clear the input and never stop an agent. `/farm pause|resume|drop
-<part|N>` and `/farm stop` (twice to cancel now) control the farm; quitting
-with a farm running asks first. An agent's approval prompt opens wherever you
-are, labelled `[part]` (answers: y, N, always for that part, farm for every
-part); your draft is set aside and comes back after. A failure (retry, drop,
-abort) or the final merge/keep/discard waits for the main chat with no turn
-running. Answer with the word or the start of it (`d` or `discard`); text that
-only begins with a choice, such as `don't`, is asked again, and an empty final answer
-keeps. Meanwhile the strip shows `farm needs you · ctrl+0`. The terminal
-bell rings once per such prompt (`jas config set farm_bell false` turns it
-off). When the farm ends, its summary (outcome, branch, final choice, each
-part) prints and is attached to your next message, so you can ask the agent
-about the result; it never starts a turn on its own. Earlier outcomes the agent
-did not see (a suggestion dismissed, planning failed or refused, a plan quit,
-a farm started) ride along with your next message the same way. A running farm belongs to
-the window: it survives `/new` and `/resume`.
+`suggest_farm` tool asks `plan this farm? [yes/no/change]`) but never starts
+one itself. `/farm "<task>"` plans one from the conversation and opens a
+picker (approve, edit, replan, quit). Once approved, a live row per agent sits
+under the input; **Ctrl+1–9** (or Alt+1–9) shows an agent's transcript live
+and **Ctrl+0** comes back; `/farm pause|resume|drop|stop` control it. Agent
+approvals open wherever you are, labelled `[part]`; failures and the final
+merge/keep/discard wait for the main chat. A final merge is refused, keeping
+the branches, while the main checkout has uncommitted changes or the target
+branch has commits the check never ran on. The farm's summary is attached to
+your next message, and a running farm survives `/new` and `/resume`. Details:
+[manual → Farm in the chat](docs/manual.md#farm-in-the-chat).
 
 ## Design
 

@@ -30,10 +30,14 @@ it uses every piece of the feature once. Budget: roughly 0.5–1M tokens.
 
 ## Task
 
-Two small, independent issues in different files, so the planner splits:
+Two small, independent issues in different files, so the planner splits.
+Pick two open ones (`gh issue list`); the first run used these, both since
+closed:
 
 - **#32** — approval-granted events are noisy under `--approve=never` (`core`)
 - **#33** — README's "~7 MB binary" claim is misleading (`README.md`)
+
+Substitute your two issue numbers in steps 2 and 3.
 
 ## Steps and what you should see
 
@@ -46,7 +50,7 @@ Start the chat: `./bin/jas` (pass
 | 2 | Ask: *"Fix issues #32 and #33 in parallel — they're independent."* | Ideally the agent calls `suggest_farm`: a block shows the task and asks `plan this farm? [yes/no/change]`. Answer `change`, ask for one change, and check the agent suggests a revised task; then answer `yes`. If it never suggests, type `/farm "fix issues #32 and #33"`. |
 | 3 | Answer `yes` (or send the `/farm` line) | `farm: planning …`, then the plan summary and a picker: approve · edit · replan · quit. |
 | 4 | Choose **approve** | `farm <id> started · ctrl+1..9 flip · ctrl+0 back`; one row per agent under the input (`1 <part> ● running …`) and a totals line `farm … tok / 5.0M · … · check pending`. |
-| 5 | **Ctrl+1** | Screen clears; header `── <part> · coder · .jas/worktrees/<farm>/<part> ──`; that agent's transcript streams live; the input prompt reads `<part> ›`; a strip at the bottom lists agents. |
+| 5 | **Ctrl+1** | Screen clears; header `── <part> · coder · .jas/worktrees/<farm>/part-<part> ──`; that agent's transcript streams live; the input prompt reads `<part> ›`; a strip at the bottom lists agents. |
 | 6 | Type a short steer, e.g. `keep the change minimal`, Enter | Shown as `↳ queued for <part>: …` until the agent reads it, then as a user block in its transcript. |
 | 7 | **Ctrl+2**, then **Ctrl+0** | Flips to the other agent, then back to the main chat; anything the main chat printed meanwhile appears (the strip counted it as `main chat: N new`). |
 | 8 | `/farm` | Dashboard: `#  part  role  status  last activity  tokens  check`. |
@@ -66,7 +70,7 @@ main agent is replying (waits, strip shows `farm needs you · ctrl+0`).
   `parts/*/events.jsonl`). `jas farm status <farm-id>` prints the summary.
 - Note anything that looked wrong, with the step number, and what you saw
   vs the Expect column.
-- Add it as **Run 4** in [`research/farm-dogfood-2026-11.md`](research/farm-dogfood-2026-11.md)
+- Add it as the next run in [`research/farm-dogfood-2026-11.md`](research/farm-dogfood-2026-11.md)
   (same table shape as runs 1–3: parts, result, time, tokens; then findings).
 - Review the kept branch `jas/farm/<id>/integrate` before anything merges;
   delete it with `jas farm clean <farm-id> --branches` when done.
