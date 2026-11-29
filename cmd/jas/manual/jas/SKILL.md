@@ -31,7 +31,9 @@ flags, keys, defaults, exit codes and event fields, read
 Shared flags: `--model <ref>` (`provider/model`; with OpenRouter as the
 default, a provider named like a vendor such as `qwen` takes `qwen/…` refs and
 jas warns, so write `openrouter/qwen/…` to stay on OpenRouter), `--provider`, `--base-url`,
-`--approve <level>`, `--json`, `--trust-project`. `JAS_*` env vars override
+`--approve <level>`, `--profile`, `--max-turns`, `--max-output-tokens`,
+`--trust-project`; `jas run` adds `--json`, `--max-tokens`, `--timeout`,
+`--compact` and `--wrap-up`. `JAS_*` env vars override
 stored config; `JAS_HOME` moves `~/.jas`.
 
 ## Chat
@@ -78,10 +80,14 @@ when the chat opens fresh and again on `/new`; resuming (`--continue`,
 
 ## Config
 
-`~/.jas/config.json` keys: `provider`, `model`, `base_url`, `approve`,
-`max_turns`, `max_tool_output`, `redact_skip_paths`, `compact_reserve_tokens`,
-`compact_keep_tokens`, `compact_model`, `compact_threshold`, `farm_bell`, and per-model
-`models.<name>.context_window`. Project (`<root>/.jas/config.json`) and local
+Layers, highest first: flag > `JAS_<KEY>` env > local > project > profile >
+global > default. Keys: `profile`, `provider`, `model`, `base_url`, `approve`,
+`max_turns`, `max_tool_output`, `max_output_tokens`, `reasoning_effort`,
+`elide_at`, `keep_tool_results`, `cached_token_weight`, `redact_skip_paths`,
+`compact_reserve_tokens`, `compact_keep_tokens`, `compact_model`, `memory`,
+`web_tools`, `search_base_url`, `hints`, `farm_bell`, per-model
+`models.<name>.context_window` and named endpoints
+`providers.<name>.base_url`. Project (`<root>/.jas/config.json`) and local
 (`config.local.json`) files apply only in a trusted project; endpoint keys
 (`base_url`, `search_base_url`, `providers.<name>.base_url`) are global-only
 and are never read from them.
@@ -106,12 +112,14 @@ but the farm's `max_turns`, budget and approval level stay fixed).
   TTY exits 5.
 - Deny floor, always on for file tools: `.env*`, `secrets/**`, `*.pem`,
   `id_rsa*`, `*.p12`, `.git-credentials`, `~/.aws/**`, `~/.ssh/**`,
-  `~/.jas/**` (the active profile's `skills/` folder may be read, through
-  symlinks too, and written with `write`/`edit` — always after a prompt, at
-  every level; in the chat, `always` covers that one skill folder until jas
-  quits; a `skills/` linked into the jas home is
-  ignored with a warning). Install a personal skill there; a project-only
-  skill goes in `.agents/skills/`.
+  `~/.jas/**`. Two openings: the active profile's `skills/` and `memory/`
+  folders may be read, through symlinks too, and written with
+  `write`/`edit` — always after a prompt, at every level. In the chat,
+  `always` on a skill write covers that one skill folder until jas quits; a
+  memory write is asked every time and refused where no one can be asked. A
+  `skills/` or `memory/` linked into the jas home is ignored with a warning.
+  Install a personal skill there; a project-only skill goes in
+  `.agents/skills/`.
 - The `shell` tool is not sandboxed: confinement and the deny floor do not
   filter it. Secrets are redacted from tool output and logs. Review untrusted
   work with `--approve=shell`, or run jas under bubblewrap/Docker.
@@ -122,13 +130,14 @@ but the farm's `max_turns`, budget and approval level stay fixed).
 |---|---|
 | 0 | model gave a final answer |
 | 1 | provider failure after retries, corrupt config/auth, internal error |
-| 2 | usage error (bad flags, invalid value, missing model/key) |
+| 2 | usage error (bad flags, invalid value, missing model/key, a profile chain that does not resolve) |
 | 3 | context full |
 | 4 | turn cap (`max_turns`) hit |
 | 5 | approval required but no TTY to ask |
-| 6 | farm unmet: the supervisor `check` failed, or a part failed/was dropped |
+| 6 | a check run by jas failed, or required work is unmet (farm: `check_failed`, `part_failed`, `review_unmet`) |
 | 7 | budget exceeded (`--max-tokens`/`--timeout`, farm totals), after `budget_stop` |
 | 8 | farm planner refused to split (suggests `jas run`) |
+| 9 | final reply cut off at `max_output_tokens`; raise it |
 | 130 | interrupted (Ctrl-C / SIGTERM) |
 
 ## Skills
@@ -136,8 +145,9 @@ but the farm's `max_turns`, budget and approval level stay fixed).
 A skill is a directory holding a `SKILL.md` whose frontmatter has a `name`
 and `description`. Scanned, in order: project `<root>/.agents/skills` and
 `<root>/.claude/skills` (behind the project trust prompt), then user: the
-active profile's `~/.jas/profiles/<name>/skills` and jas's built-in manual under `<UserCacheDir>/jas/manual` (this
-manual). `~/.agents/skills`, `~/.claude/skills` and `~/.config/jas/skills`
+active profile's `~/.jas/profiles/<name>/skills`, then each parent it
+`extends`, then jas's built-in skills under `<UserCacheDir>/jas/manual` (this
+manual and `skill-creator`). `~/.agents/skills`, `~/.claude/skills` and `~/.config/jas/skills`
 are no longer read.
 Only name and description reach the system prompt; the model reads the full
 `SKILL.md` when a task matches. On a name clash the first found wins.

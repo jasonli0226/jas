@@ -26,7 +26,11 @@ jas --approve=mutating      # confirm shell + file edits as you go
 - Same tools, approval ladder, deny/redact, and JSONL event log as `jas run`.
 - `/model`, `/resume`, `/name`, skills, and project `AGENTS.md`/`CLAUDE.md`
   (after trust) are available in-session; `/help` lists commands and keys.
-- Typing while a reply runs steers it; Esc stops the run.
+- Typing while a reply runs steers it; Ctrl+Q queues a follow-up; Esc
+  stops the run.
+- Profiles switch your personal skills, `AGENTS.md` and settings per context
+  (`/profile`), and memory keeps corrections and preferences between
+  sessions (§2c).
 
 **Done when:** you can drive a multi-turn coding session, see diffs before
 mutating tools apply (at `mutating`), and reopen the same session with
@@ -124,6 +128,31 @@ what you learned.
 secrets paths the scan found, and a first-time contributor gets the scenario
 trust prompt (design §11).
 
+## 2c. Personal context across sessions (profiles, memory, dreams — shipped)
+
+**Who:** a developer who works across several kinds of project. **Job:** keep
+their own instructions, skills and lessons learned without checking them into
+every repo.
+
+```sh
+jas profile new ds --extends default    # a profile for data-science work
+jas --profile ds                        # or: /profile ds in the chat
+jas memory                              # what the agent remembers here
+jas dream && jas dream diff             # propose a memory cleanup, review it
+jas dream apply                         # nothing changes until you apply
+```
+
+- A profile bundles skills, `AGENTS.md` and settings under
+  `~/.jas/profiles/<name>/`; it can `extends` a parent.
+- Memory is a per-profile store of notes; the agent offers a note when you
+  correct it or state a preference, and every write asks you.
+- `jas dream` reads recent sessions and proposes merged, corrected and new
+  notes, each cited to the session events behind it.
+
+**Done when:** a fresh session in another repo picks up your profile's rules
+and remembered preferences without you repeating them. Reference:
+[manual → Profiles, Memory, Dreams](manual.md#profiles).
+
 ## 3. Batch work across a repo (v1, one at a time)
 
 **Who:** a maintainer clearing mechanical debt. **Job:** many small, similar
@@ -140,7 +169,7 @@ corrupt — crash mid-task, re-run, the log still tells you what happened.
 **Done when:** each run reports its turn/token counts (design §7) and leaves
 an event log that reconstructs what it did.
 
-### 3.1 Crash-resume (v1 design, resume ships v2)
+### 3.1 Crash-resume (log rules shipped; `jas resume <id>` proposed)
 
 **Who:** anyone running a 20-turn task on a laptop. **Job:** know what
 happened when the run dies mid-task.
@@ -150,8 +179,9 @@ call executes (design §3). A crash between the fsync and the result means the
 replay records `interrupted`. The call is **not** re-executed; the model sees
 the interrupted result and decides next. File writes are atomic (temp file +
 rename), so a file is either old or new. A shell command may have run
-partially, so the model is told to inspect before retrying. In v1 you find the
-call that was in flight when the run died:
+partially, so the model is told to inspect before retrying. A chat session
+reopens with `jas --continue` or `/resume` under these rules; for a `jas run`
+you find the call that was in flight when the run died:
 
 ```sh
 # tool_started events with no matching tool_result
@@ -160,8 +190,8 @@ jq -s 'map(select(.type == "tool_result") | .call_id) as $done
   ~/.jas/sessions/<id>/events.jsonl
 ```
 
-**Done when (v2):** `jas resume <id>` continues from the log; no mutating
-tool call from before the crash ever runs twice.
+**Done when (proposed):** `jas resume <id>` continues a `jas run` from the
+log; no mutating tool call from before the crash ever runs twice.
 
 ### 3.2 Context-full and turn-cap stops (v1)
 
@@ -170,8 +200,11 @@ tool call from before the crash ever runs twice.
 v1 tracks prompt tokens against the model's context window (from the built-in
 catalog, or `jas config set models.<name>.context_window …`). Past a threshold
 it elides old tool results in one chunk (last K verbatim, rest stubbed), which
-keeps the prompt cache warm. It stops cleanly on `context_length_exceeded`.
-`max_turns` (default 50; `jas config set max_turns …`) is the runaway stop.
+keeps the prompt cache warm; `--compact` also summarizes older history, as
+the chat does. It stops cleanly on `context_length_exceeded`. `max_turns`
+(default 50; `jas config set max_turns …`) is the runaway stop, and
+`--wrap-up` asks for a final answer at the cap instead of stopping without
+one.
 
 **Done when:** a context-full stop exits 3 and a turn-cap stop exits 4, each
 with a clear message — and the CI contract in §4 holds.
@@ -196,14 +229,18 @@ docker run --rm -e JAS_BASE_URL -e JAS_MODEL -e JAS_API_KEY \
   | jq -c 'select(.type == "tool_result")'
 ```
 
-Exit contract (v1, design §3): `0` final answer · `1` provider/config/internal
+Exit contract (design §3): `0` final answer · `1` provider/config/internal
 failure · `2` usage error · `3` context full · `4` turn cap · `5` approval
-needed but no TTY · `130` interrupted. Tool errors alone never fail the run:
+needed but no TTY · `7` `--max-tokens` / `--timeout` budget · `9` final reply
+cut off at `max_output_tokens` · `130` interrupted (`6` and `8` are farm;
+full table in the [manual](manual.md#exit-codes)). Tool errors alone never
+fail the run:
 the model sees them as results. The last event, `session_ended`, carries the
 same code.
 The event stream is the same JSONL written to the session log — one format for
-humans (terminal) and machines (CI, scripts). This is the seam the v2 RPC mode
-will formalize.
+humans (terminal) and machines (CI, scripts); its contract is
+[event-log.md](event-log.md). This is the seam the v2 RPC mode will
+formalize. Cap a CI run with `--max-tokens N --timeout 30m` (exit 7).
 
 Untrusted context files are skipped in CI unless `--trust-project` is passed —
 fine for your own repo, think twice for third-party PRs.
@@ -223,22 +260,29 @@ jas farm plan "migrate logging to slog across all packages" -o plan.yaml
 jas farm run plan.yaml          # CI path; `jas farm "<task>"` in one terminal
 ```
 
-- A planner agent drafts `plan.yaml`: parts, a role per part (coder, tester,
-  researcher, reviewer, or the project's own), the files each part owns, the
+- A planner agent drafts `plan.yaml`: parts, a role per part (`coder`,
+  `tester`, or the project's own `roles.<name>`), the files each part owns, the
   order between parts, and the contracts they share. Refusing is the
   default: small or single-package changes, overlapping ownership or purely
   serial work get a structured reason, exit 8 and a `jas run` suggestion.
 - The owner reviews and approves (or edits, or asks for a new plan) before
   any worker starts; the approved plan hash is what CI runs.
 - The supervisor (plain code, no LLM) runs 2–3 parts at a time, each in its
-  own worktree (in the user cache dir, outside the repo) and branch. Workers post typed
+  own worktree (under `<root>/.jas/worktrees/`, git-excluded) and branch.
+  Each part must pass `part_check` before it counts as done. Workers post typed
   commitments (owns, interface, blocked, done) to an append-only board,
   delivered as labelled context, a few rounds at most.
 - A failed part pauses the parts that depend on it and asks the owner:
-  retry, take over, drop, or abort. In CI, `on_failure: drop|abort` decides.
+  retry, drop, or abort (take over is post-MVP). In CI,
+  `on_failure: drop|abort` decides.
 - An integrator agent merges the branches and fixes the seams; the
-  supervisor then runs the project's `check` — that is the verdict. With a
-  TTY the owner merges, keeps or discards; without one the result is kept.
+  supervisor then runs the project's `check` — that is the verdict. With
+  `--review` (or `review: true`), a read-only reviewer then checks the
+  integrated diff against the plan. With a TTY the owner merges, keeps or
+  discards; without one the result is kept.
+- In the chat, `/farm "<task>"` does the same with live rows per agent,
+  Ctrl+1–9 to watch one, and approvals in the chat; `jas attach` watches and
+  controls a running farm from another terminal (§7).
 - Budgets are checked before each model call (per worker, farm total,
   integrator reserve, time limits).
 - Worktrees still share the host FS and `$HOME` — not a sandbox. Per-task
@@ -292,24 +336,32 @@ are higher with farm than with one agent.
 with every acceptance criterion listed as met (with evidence) or explicitly
 unmet, and `check` run by jas passes.
 
-## 7. Interactive attach (after farm)
+## 7. Attach to a running farm (`jas attach` — shipped)
 
-**Who:** the same contributor, mid-migration. **Job:** step into a running
-part when the model needs a human call.
+**Who:** the same contributor, mid-migration. **Job:** see and steer a farm
+that runs in CI, a tmux pane or another chat, and answer its approvals.
 
-In the first farm version, a failed part offers **take over**: the farm
-prints the command to continue that part's session in its worktree. In farm
-interactive mode, `/farm attach <part>` steers a running worker from the
-same chat (farm spec, Interactive mode). Later, `jas attach <part>` connects to the running farm over a Unix socket
-(`~/.jas/run/<farm-id>.sock`) and takes over at a turn boundary through the
-steering queue, without stopping the farm. If the supervisor has died,
-attach falls back to resuming the part's event log.
+```sh
+jas attach                       # the one running farm
+jas attach <farm-id> <part>      # also that part's replies and tool results
+```
 
-**Done when:** attach takes over at a turn boundary, and no mutating tool call
-is re-executed on takeover or on the resume fallback (design §3 side-effect
-rules).
+Attach prints the status table and then one line per event; from a terminal
+it also takes commands over `~/.jas/run/<farm-id>.sock`: `steer`, `pause`,
+`resume`, `drop`, `stop`, `status`, and answers to pending approvals (the
+first answer wins, from any terminal). In the chat, `/farm attach <part>`
+(or Ctrl+N) does the same inside the window that runs the farm. Ctrl-C
+detaches; the farm keeps running.
 
-## 8. Research (v2 — opt-in web tools)
+**Not yet:** taking a part over at a turn boundary, and resuming a part from
+its event log after the supervisor died (`farm resume`, post-MVP; design:
+[jas attach](design/2026-11-22-jas-attach-design.md) non-goals).
+
+**Done when:** a headless `jas farm run --approval-wait 30m` waits for an
+approval that a later `jas attach` answers, and no mutating tool call is
+re-executed (design §3 side-effect rules).
+
+## 8. Research (opt-in web tools — shipped)
 
 **Who:** a dev writing docs or evaluating a dependency. **Job:** pull real
 answers from the web into a task, scrubbed like any other tool output.
@@ -334,25 +386,26 @@ tools are on, the default approve level rises to `shell` unless you set
 **Done when:** the answer cites fetched URLs, and redaction (§9) has applied
 to every fetched page before it entered the transcript.
 
-## 9. Learning (`jas learn` — v3)
+## 9. Learning: turn a session into a skill (partly shipped)
 
 **Who:** the dev who solved something fiddly once. **Job:** turn that
 research session into a reusable skill.
 
-```sh
-jas learn "how to write a uv venv workflow"     # interactive
-```
+**Shipped today:** the built-in `skill-creator` skill walks the agent through
+writing, improving and testing a skill ("make a skill for our release
+steps"). The agent writes it into the active profile's `skills/` folder,
+which always asks first, since every later session in every project loads
+it. Future sessions see name + description and load the instructions on
+demand.
 
-The agent researches (§6 tools) → drafts `SKILL.md` + `references/` per the
-agentskills.io spec → shows the draft for approval → saves it. Future
-sessions see name + description and load instructions on demand. A skill is
-injected into every later session, so nothing web-derived installs unreviewed:
-`jas learn --auto` only queues drafts in `~/.jas/skills/.pending/`, installed
-via `jas skills approve <name>`.
+**Proposed:** a skill drafted straight from the conversation (see the
+[skill-from-conversation spec](superpowers/specs/2026-11-18-skill-from-conversation-design.md)),
+and a `jas learn` command where web-derived drafts are queued for review
+instead of installed.
 
-**Done when:** the skill shows in `jas skills list`, loads on demand in a
-fresh session, never overwrites an existing skill without `--force`, and an
-`--auto` draft is never advertised before approval.
+**Done when:** the skill loads on demand in a fresh session, never
+overwrites an existing skill without asking, and nothing web-derived is
+advertised before you approve it.
 
 ## 10. Per-project operating rules (v2 scenarios)
 

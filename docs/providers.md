@@ -8,7 +8,9 @@ be used, whether it is listed here or not.
 ## How a provider is chosen
 
 Three settings decide where requests go. Each one takes a flag, a `JAS_*`
-env var or a `jas config set` value (see the README's Configuration section).
+env var or a `jas config set` value (see [manual → Settings](manual.md#settings)).
+A fourth, `providers.<name>.base_url`, adds a named endpoint addressed as
+`<name>/<model>` (below).
 
 | Setting | What it does |
 |---|---|
@@ -31,14 +33,14 @@ not know gets 128000 tokens and a warning; set the real window with
 it. **Should work** means the endpoint is OpenAI-compatible but nothing in the
 repo checks it yet.
 
-| Provider | `provider` | `base_url` | Key | Status |
+| Provider | Set up as | `base_url` | Key | Status |
 |---|---|---|---|---|
-| OpenRouter | `openrouter` | preset `https://openrouter.ai/api/v1` | required | Tested (GLM and DeepSeek fixtures, live tests) |
-| ollama | `ollama` | preset `http://localhost:11434/v1` | none | Tested (qwen2.5:0.5b fixture) |
-| vLLM | `custom` | `http://localhost:8000/v1` | optional | Should work |
-| LM Studio | `custom` | `http://localhost:1234/v1` | none | Should work |
-| llama.cpp server | `custom` | `http://localhost:8080/v1` | optional | Should work |
-| OpenAI | `custom` | `https://api.openai.com/v1` | required | Should work |
+| OpenRouter | `provider openrouter` | preset `https://openrouter.ai/api/v1` | required | Tested (GLM and DeepSeek fixtures, live tests) |
+| ollama | `provider ollama` | preset `http://localhost:11434/v1` | none | Tested (qwen2.5:0.5b fixture) |
+| vLLM | `providers.<name>` or `custom` | `http://localhost:8000/v1` | optional | Should work |
+| LM Studio | `providers.<name>` or `custom` | `http://localhost:1234/v1` | none | Should work |
+| llama.cpp server | `providers.<name>` or `custom` | `http://localhost:8080/v1` | optional | Should work |
+| OpenAI | `providers.<name>` or `custom` | `https://api.openai.com/v1` | required | Should work |
 | Microsoft Foundry / Azure OpenAI | `custom` | `https://<resource>.openai.azure.com/openai/v1` | required | Should work, with known gaps (below) |
 | Anthropic API (native) | — | — | — | Not supported; use Claude through OpenRouter |
 
@@ -80,8 +82,7 @@ model's maximum.
 
 ### vLLM, LM Studio, llama.cpp and other local servers
 
-Every endpoint gets a name of its own — there is no special `custom`
-label. Set a base URL under `providers.<name>.base_url`, store a key
+Give each endpoint a name of its own. Set a base URL under `providers.<name>.base_url`, store a key
 under the same name, and address its models as `<name>/<model>`:
 
 ```sh

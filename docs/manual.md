@@ -31,7 +31,7 @@ Contents: [Commands](#commands) · [Chat](#chat) · [Settings](#settings) ·
 | `jas dream [flags]` | consolidate the profile's memory into a reviewed proposal ([Dreams](#dreams)) |
 | `jas dream list\|diff\|apply\|discard\|undo` | review, apply, drop or revert a dream ([Dreams](#dreams)) |
 | `jas farm …` | experimental parallel worktree runner |
-| `jas attach [<farm-id> [<part>]]` | watch a running farm from another terminal ([`jas attach`](#jas-attach)) |
+| `jas attach [<farm-id> [<part>]]` | watch and control a running farm from another terminal ([`jas attach`](#jas-attach)) |
 | `jas --version` | print the version: the release tag; `git describe` for `make build`; the Go-stamped module version for a plain `go build`/`go install`; `dev` when there is none (e.g. `go run`) |
 
 ### Settings flags (chat, `jas run`, `jas farm plan|run`)
@@ -324,7 +324,10 @@ other command before it is refused with `hello first`) and returns
 
 The chat prints into your terminal's scrollback (no full-screen mode).
 Under the input, a status line shows the active profile, model, approval level, context use,
-token counts and the number of queued messages.
+token counts and the number of queued messages. While a reply runs, a dim
+spinner line above the input reads `working…`, or `thinking…` while the model
+reasons. Edits and writes show a diff in the approval prompt and under the
+tool row.
 
 ### Keys
 
@@ -453,6 +456,40 @@ from the next start).
 
 A farm agent's prompt is labelled `[part]` and also takes `farm` (allow for
 every part); `always` there covers that part only.
+
+### Farm in the chat
+
+The agent may suggest a farm for big, splittable work with its
+[`suggest_farm`](#tools) tool; it never starts one itself. `/farm "<task>"`
+plans one from the conversation and opens a picker on the plan summary:
+approve, edit in `$EDITOR`, replan with feedback, or quit. One farm runs per
+window; it needs a trusted project with a `check` and a clean working tree.
+
+- **Rows.** While it runs, one live row per agent sits under the input
+  (status, last activity, tokens) with a totals line; finished events print
+  into the chat. `/farm` prints the dashboard.
+- **Agent views.** Ctrl+1–9 (or Alt+1–9, or `/farm attach <part|N>`) clears
+  the screen and shows that agent's transcript live; Ctrl+0 (Alt+0,
+  `/farm back`) returns. Main-chat output is held meanwhile (the bottom strip
+  counts it) and printed when you return. In an agent view, Enter steers that
+  agent (`queued for <part>` until it reads it; text it never reads comes
+  back to the input); Esc and Ctrl+C only clear the input and never stop an
+  agent.
+- **Control.** `/farm pause|resume|drop <part|N>` and `/farm stop` (twice to
+  cancel now). Quitting with a farm running asks first.
+- **Questions.** An agent's approval prompt opens wherever you are, labelled
+  `[part]` ([Approval prompts](#approval-prompts)); your draft is set aside
+  and comes back after. A failure (retry, drop, abort) or the final
+  merge/keep/discard waits for the main chat with no turn running, and the
+  strip shows `farm needs you · ctrl+0`. Answers work as in the CLI
+  ([Farm](#farm)). The bell rings once per such prompt (`farm_bell`).
+- **Outcomes.** When the farm ends, its summary (outcome, branch, final
+  choice, each part) prints and is attached to your next message, so you can
+  ask the agent about it; the farm never starts a turn on its own. Earlier
+  outcomes the agent did not see (a suggestion dismissed, planning failed or
+  refused, a plan quit, a farm started) ride along with your next message
+  the same way.
+- A running farm belongs to the window: it survives `/new` and `/resume`.
 
 ## Settings
 
@@ -630,17 +667,32 @@ Scanned in this order; on a name clash the first wins:
 | scope | directories |
 |---|---|
 | project (needs trust) | `<root>/.agents/skills/`, `<root>/.claude/skills/` |
-| user | `~/.jas/profiles/<name>/skills/` (the active profile), then the built-in manual under `<UserCacheDir>/jas/manual/` (`~/.cache/jas/manual/` on Linux) |
+| user | `~/.jas/profiles/<name>/skills/` (the active profile), then each parent it `extends` up to the root ([Profiles](#profiles)), then the built-in manual under `<UserCacheDir>/jas/manual/` (`~/.cache/jas/manual/` on Linux) |
+
+Skills may sit in nested folders: a folder holding a `SKILL.md` is a skill and
+is not searched further; hidden folders and `node_modules` are skipped, and
+the search stops 5 levels down. On a name clash a warning names both; the
+same folder reached twice (e.g. through a symlink) loads once, silently.
+Validation is lenient: a bad name warns, a missing description or broken
+frontmatter skips the skill.
 
 Only names and descriptions go in the prompt (capped at 64 KB, project
 skills kept before user skills); the model reads a full `SKILL.md` when a
 task matches. Home paths in the prompt, here and in the memory index
 headings, are written `~/…`: the file tools expand them, as they do `~\…` on
 Windows, and the prompt tells the model to pass `~/` paths through as
-written. Project
-skills are looked for at the project root (the git top level) only. `/skill:<name>` runs one directly.
-`disable-model-invocation: true` hides a skill from the model. jas
-reinstalls its built-in skills under `<UserCacheDir>/jas/manual/` at every start: `jas` (this manual) and `skill-creator` (how to write, improve and test a skill: where it goes, the frontmatter rules above, and a `jas run --json` trigger check). A same-named profile or project skill overrides either. `~/.agents/skills/`, `~/.claude/skills/` and `~/.config/jas/skills/` are no longer read.
+written. Skills past the cap are not listed, with a warning naming them.
+Project skills are looked for at the project root (the git top level) only.
+`/skill:<name>` runs one directly; in the chat, a read of a `SKILL.md` shows
+as a `◆ skill <name>` row. `disable-model-invocation: true` hides a skill
+from the model (it stays runnable as `/skill:<name>`).
+
+jas reinstalls its built-in skills under `<UserCacheDir>/jas/manual/` at
+every start: `jas` (this manual) and `skill-creator` (how to write, improve
+and test a skill: where it goes, the frontmatter rules above, and a
+`jas run --json` trigger check). A same-named profile or project skill
+overrides either.
+
 A project skill symlinked outside the project is skipped; a user skill
 symlinked outside the jas home loads with a warning, since read-only tools can
 then open that directory.
@@ -704,9 +756,8 @@ read at start and on `/profile <name>` (even for the active profile), not on
   affects instructions only.
 - Skills: project, then the profile, its parent, … the root, then the built-in
   manual; the first skill of a name wins. `exclude` is cumulative along the
-  chain and hides a skill from the catalog only. It is not a security
-  boundary: it only hides the skill from the catalog and is no way to hide
-  its files. A `skills/` symlinked into another
+  chain and hides a skill from the catalog only; it is not a security
+  boundary and does not hide the skill's files. A `skills/` symlinked into another
   profile is still ignored; to share skills, use `extends`. A `write` or
   `edit` into a parent's skills is always asked, and the prompt names the
   owner (`in profile base's skills, shared with every profile that extends it`);
@@ -983,7 +1034,8 @@ abort. Answer with the word or the start of one (`d`, `disc`, `discard`), in
 any case; text that only begins with a choice, such as `don't`, is asked
 again. An empty final answer, or no terminal, keeps. Merging an unmet farm
 also needs the typed phrase `merge anyway`. Merging is refused, keeping the
-branches, when the target branch has commits the check never ran on (it moved
+branches, while the main checkout has uncommitted changes, and when the target
+branch has commits the check never ran on (it moved
 during the farm, or the plan's `base` was older than its HEAD): the prompt
 says so, `owner_decision` carries the note and `target_head`, and
 `manifest.json` records the `checked_commit` and the `target_head` at the
@@ -1100,7 +1152,7 @@ one bumps `v`.
 | `usage` | prompt_tokens, completion_tokens, cached_tokens |
 | `tool_started` | tool, call_id, args, mutating |
 | `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); only when someone was asked, not for calls the approve level or a standing grant lets through |
-| `tool_result` | call_id, tool, status (`ok` \| `error` \| `denied` \| `cancelled` \| `interrupted` \| `not_run`), output; optional diff |
+| `tool_result` | call_id, tool, status (`ok` \| `error` \| `denied` \| `cancelled` \| `interrupted` \| `not_run`), output; optional diff, unchanged (a repeated `read` answered with a note) |
 | `elided` | count, tokens_before, tokens_after |
 | `turn_ended` | status, exit_code, reason, turns, prompt_tokens, completion_tokens |
 | `model_changed` | model, provider, base_url |
@@ -1130,14 +1182,17 @@ Field-level detail, reader rules and the resume rules: [event-log.md](event-log.
 | `~/.jas/trust.json` | project trust decisions |
 | `~/.jas/farm.yaml` | user farm config |
 | `~/.jas/sessions/<id>/events.jsonl` | session event logs |
+| `~/.jas/farms/<farm-id>/` | a farm's files: `farm.jsonl`, `manifest.json`, `board.jsonl`, `parts/<part>/` logs |
 | `~/.jas/run/<farm-id>.lock`, `.pid` | held by a running farm (`jas attach` checks it); the pid file is advisory, for finding the process |
+| `~/.jas/run/<farm-id>.sock` | a running farm's control socket for `jas attach` (0600; not on Windows) |
 | `<root>/.jas/config.json`, `config.local.json` | project / local settings |
 | `<root>/.jas/farm.yaml` | project farm config |
 | `<root>/.jas/sessions/<id>.json` | live session records (`jas sessions`) |
 | `<root>/.jas/worktrees/<farm-id>/part-<part>` | farm worktrees |
 | `~/.jas/profiles/<name>/config.json` | a profile's settings (between global and project) |
 | `~/.jas/profiles/<name>/AGENTS.md` | a profile's instructions |
+| `~/.jas/profiles/<name>/profile.yaml` | a profile's `extends`, `replace_agents` and `exclude` ([Profiles](#profiles)) |
 | `~/.jas/profiles/<name>/skills/` | the active profile's skills |
 | `~/.jas/profiles/<name>/memory/` | the profile's memory: `MEMORY.md`, notes, `projects/<key>/` ([Memory](#memory)) |
 | `~/.jas/profiles/<name>/dreams/` | `jas dream` proposals, reports and the watermark ([Dreams](#dreams)) |
-| `<UserCacheDir>/jas/manual/jas/` | jas's built-in manual skill |
+| `<UserCacheDir>/jas/manual/` | the built-in `jas` (this manual) and `skill-creator` skills, reinstalled at every start |
