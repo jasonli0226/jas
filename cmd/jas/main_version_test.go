@@ -4,7 +4,7 @@ import (
 	"runtime/debug"
 	"testing"
 
-	"github.com/jasonli0226/jas/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
 func TestBuildVersion(t *testing.T) {

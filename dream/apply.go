@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/jasonli0226/jas/core"
+	"github.com/jasonli0226/jas-agent/core"
 )
 
 // KeepDreams is how many non-pending dreams pruning keeps, and so how many

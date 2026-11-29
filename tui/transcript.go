@@ -10,8 +10,8 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/providers"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/providers"
 )
 
 // transcriptDiffLines caps the diff rows a tool result prints.

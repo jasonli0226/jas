@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/jasonli0226/jas/core"
+	"github.com/jasonli0226/jas-agent/core"
 )
 
 // PlannerInput is what the planner is given: the task text only, never chat

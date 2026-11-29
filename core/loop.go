@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/jasonli0226/jas/providers"
+	"github.com/jasonli0226/jas-agent/providers"
 )
 
 // DefaultMaxTurns is used when MaxTurns is not positive.

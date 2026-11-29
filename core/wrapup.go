@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jasonli0226/jas/providers"
+	"github.com/jasonli0226/jas-agent/providers"
 )
 
 // Wrap-up (#195): with SessionConfig.WrapUp, the request that would end a

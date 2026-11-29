@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/providers/fake"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
 // formatCheck rewrites part a's tracked file once (like a formatter) and

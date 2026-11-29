@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/jasonli0226/jas/core"
+	"github.com/jasonli0226/jas-agent/core"
 )
 
 // PostTool is the board_post tool a farm worker uses to publish a typed

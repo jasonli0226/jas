@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/jasonli0226/jas/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
 var sgrRe = regexp.MustCompile("\x1b\\[[0-9;]*m")

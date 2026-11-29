@@ -1,6 +1,6 @@
 package farm
 
-import "github.com/jasonli0226/jas/core"
+import "github.com/jasonli0226/jas-agent/core"
 
 // farm.jsonl event types.
 const (

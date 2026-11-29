@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jasonli0226/jas/providers"
+	"github.com/jasonli0226/jas-agent/providers"
 )
 
 // ErrNothingToCompact means history has no range worth summarizing.

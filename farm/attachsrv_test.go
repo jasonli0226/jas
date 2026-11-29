@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/internal/testutil"
-	"github.com/jasonli0226/jas/providers/fake"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
 // attachWait bounds every wait in these tests, so a regression fails

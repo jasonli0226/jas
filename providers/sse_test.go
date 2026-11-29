@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jasonli0226/jas/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
 func drain(t *testing.T, out <-chan []byte, errc <-chan error) ([]string, error) {

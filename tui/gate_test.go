@@ -8,9 +8,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/tools"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/tools"
 )
 
 func toolNamed(t *testing.T, name string) core.Tool {

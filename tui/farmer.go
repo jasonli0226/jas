@@ -3,8 +3,8 @@ package tui
 import (
 	"context"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/farm"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/farm"
 )
 
 // EvSuggestFarm is the UI event the suggest_farm tool posts; data["task"] is

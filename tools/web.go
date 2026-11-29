@@ -1,6 +1,6 @@
 package tools
 
-import "github.com/jasonli0226/jas/core"
+import "github.com/jasonli0226/jas-agent/core"
 
 // Web returns the optional network tools enabled by web_tools=true:
 // web_fetch and web_search. searchBaseURL is an optional SearXNG root;

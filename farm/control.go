@@ -5,7 +5,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/jasonli0226/jas/providers"
+	"github.com/jasonli0226/jas-agent/providers"
 )
 
 // ErrPartNotRunning means the part has no live session (queued, finished,

@@ -7,9 +7,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/jasonli0226/jas/farm"
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/providers/fake"
+	"github.com/jasonli0226/jas-agent/farm"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
 func farmChat(t *testing.T) (*testChat, *fakeFarmer) {

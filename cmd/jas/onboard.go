@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/jasonli0226/jas/settings"
+	"github.com/jasonli0226/jas-agent/settings"
 )
 
 // onboardIfNeeded runs first-run setup before a bare `jas` opens the chat:

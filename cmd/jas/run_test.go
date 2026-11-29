@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/internal/testutil"
-	"github.com/jasonli0226/jas/providers"
-	"github.com/jasonli0226/jas/providers/fake"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/providers"
+	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
 // runJas runs the shared test binary with a clean JAS_* environment.

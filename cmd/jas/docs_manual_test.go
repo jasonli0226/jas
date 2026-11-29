@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/settings"
+	"github.com/jasonli0226/jas-agent/settings"
 )
 
 // manualPath is docs/manual.md, relative to this package.

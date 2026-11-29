@@ -14,8 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/farm"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/farm"
 	"golang.org/x/term"
 )
 

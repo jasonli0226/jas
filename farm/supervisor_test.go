@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/internal/testutil"
-	"github.com/jasonli0226/jas/providers"
-	"github.com/jasonli0226/jas/providers/fake"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/providers"
+	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
 // script returns the fake turns for one attempt (1-based) of a part.

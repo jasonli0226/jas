@@ -10,8 +10,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/memory"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/memory"
 )
 
 // Change kinds the model may report.

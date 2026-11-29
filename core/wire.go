@@ -3,7 +3,7 @@ package core
 import (
 	"encoding/json"
 
-	"github.com/jasonli0226/jas/providers"
+	"github.com/jasonli0226/jas-agent/providers"
 )
 
 // wireBlock is a providers.ContentBlock as stored in the event log, with

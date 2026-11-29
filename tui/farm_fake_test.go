@@ -7,8 +7,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/farm"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/farm"
 )
 
 // twoPartPlan is a parsable plan with parts a and b (b after nothing).

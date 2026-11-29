@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jasonli0226/jas/providers"
+	"github.com/jasonli0226/jas-agent/providers"
 )
 
 const (

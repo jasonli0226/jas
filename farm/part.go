@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/sessions"
-	"github.com/jasonli0226/jas/tools"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/sessions"
+	"github.com/jasonli0226/jas-agent/tools"
 )
 
 const (

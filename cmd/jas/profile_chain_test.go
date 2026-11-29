@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/internal/testutil"
-	"github.com/jasonli0226/jas/providers/fake"
-	"github.com/jasonli0226/jas/settings"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/providers/fake"
+	"github.com/jasonli0226/jas-agent/settings"
 )
 
 // chainHome is a user home whose ~/.jas holds profile p and its child c.

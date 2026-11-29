@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jasonli0226/jas/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
 // askWith answers the farm question with input's lines, each typed once

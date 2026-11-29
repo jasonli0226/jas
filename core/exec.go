@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jasonli0226/jas/providers"
+	"github.com/jasonli0226/jas-agent/providers"
 )
 
 // tool_result statuses in the event log.

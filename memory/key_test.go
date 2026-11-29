@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/memory"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/memory"
 )
 
 func TestKey_Examples(t *testing.T) {

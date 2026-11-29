@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/internal/testutil"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
 )
 
 func appendN(t *testing.T, p string, n int) {

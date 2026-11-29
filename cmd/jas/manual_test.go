@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/internal/testutil"
-	"github.com/jasonli0226/jas/memory"
-	"github.com/jasonli0226/jas/providers/fake"
-	"github.com/jasonli0226/jas/skills"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/memory"
+	"github.com/jasonli0226/jas-agent/providers/fake"
+	"github.com/jasonli0226/jas-agent/skills"
 )
 
 func TestManualSkill_InstalledToCacheDir(t *testing.T) {

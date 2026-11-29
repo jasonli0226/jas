@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/jasonli0226/jas/memory"
+	"github.com/jasonli0226/jas-agent/memory"
 )
 
 const (

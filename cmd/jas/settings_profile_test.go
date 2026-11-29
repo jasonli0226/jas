@@ -4,8 +4,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/settings"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/settings"
 )
 
 // /settings --in-profile writes the chat's active profile's config.json and

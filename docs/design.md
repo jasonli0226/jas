@@ -2,9 +2,9 @@
 
 > A tiny, fast coding-agent harness in Go. "Hermes-lite, developer-first."
 
-**Repo:** https://github.com/jasonli0226/jas
+**Repo:** https://github.com/jasonli0226/jas-agent
 **Reference:** user-visible behavior (flags, keys, settings, exit codes, events) lives in [manual.md](manual.md); this document keeps the architecture, the contracts behind it, and the roadmap.
-**Design review:** findings filed as [#1](https://github.com/jasonli0226/jas/issues/1)–[#13](https://github.com/jasonli0226/jas/issues/13); decisions below encode the accepted comments.
+**Design review:** findings filed as [#1](https://github.com/jasonli0226/jas-agent/issues/1)–[#13](https://github.com/jasonli0226/jas-agent/issues/13); decisions below encode the accepted comments.
 **Farm research (2026-11):** [research/farm-multi-agent-community-2026-11.md](research/farm-multi-agent-community-2026-11.md) — multi-agent coding evidence and community pain points.
 **Specs:** farm — [design/2026-11-02-farm-design.md](design/2026-11-02-farm-design.md) (MVP and chat `/farm` shipped; post-MVP order in its MVP cut) · session awareness — [design/2026-11-02-session-awareness.md](design/2026-11-02-session-awareness.md) (session records and `jas sessions` shipped in #91; overlap warnings proposed) · spec-driven flow — [design/2026-11-02-spec-driven-flow.md](design/2026-11-02-spec-driven-flow.md) (proposed; `jas spec` interview, scaffold phase, section runs; farm plans from it). · memory & dreaming — §12.3 (memory store #188 and a reviewed `jas dream` shipped; not a farm prerequisite) · event log — [event-log.md](event-log.md) (v1 contract).
 

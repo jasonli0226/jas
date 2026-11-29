@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/jasonli0226/jas/core"
+	"github.com/jasonli0226/jas-agent/core"
 )
 
 // SettingLine is one row of /settings (effective value + source).

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
 // The event-log contract (docs/event-log.md) and its v1 fixture must cover

@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/internal/testutil"
-	"github.com/jasonli0226/jas/memory"
-	"github.com/jasonli0226/jas/sessions"
-	"github.com/jasonli0226/jas/settings"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/memory"
+	"github.com/jasonli0226/jas-agent/sessions"
+	"github.com/jasonli0226/jas-agent/settings"
 )
 
 func memoryProject(t *testing.T) (dir, home string, env []string) {

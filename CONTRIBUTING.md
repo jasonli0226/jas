@@ -6,8 +6,8 @@ small team; this page tells you how to keep your change easy to merge.
 ## Getting started
 
 ```sh
-git clone https://github.com/jasonli0226/jas
-cd jas
+git clone https://github.com/jasonli0226/jas-agent
+cd jas-agent
 go build ./cmd/jas
 go test -race ./...
 ```

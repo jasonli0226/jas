@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/farm"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/farm"
 )
 
 // jas attach (#156, phase 2): the command line and the approval inbox, over

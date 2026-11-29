@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/jasonli0226/jas/farm"
+	"github.com/jasonli0226/jas-agent/farm"
 )
 
 // Agent statuses as the rows and dashboard show them.

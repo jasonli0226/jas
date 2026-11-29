@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/jasonli0226/jas/providers"
+	"github.com/jasonli0226/jas-agent/providers"
 )
 
 // Kind says whether a tool may change state; it decides batching.
