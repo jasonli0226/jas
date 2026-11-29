@@ -120,6 +120,27 @@ func (p ExecPolicy) InProfileSkills(resolved string) bool {
 	return false
 }
 
+// SkillFolder returns the resolved path of the skill folder (the first
+// directory under the active profile's own skills directory) that holds the
+// resolved path, or "" when the path is not inside such a folder: outside
+// the own skills, the skills directory itself, a file directly in it, or the
+// read exception is off. Inherited skills have no folder here.
+func (p ExecPolicy) SkillFolder(resolved string) string {
+	l, _ := p.skillsLift()
+	if l.resolved == "" || !within(l.resolved, resolved) {
+		return ""
+	}
+	rel, err := filepath.Rel(l.resolved, resolved)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return ""
+	}
+	first, rest, ok := strings.Cut(rel, string(filepath.Separator))
+	if !ok || rest == "" {
+		return ""
+	}
+	return filepath.Join(l.resolved, first)
+}
+
 // SharedSkillsOwner names the ancestor profile whose skills directory (an
 // InheritedSkills lift) holds the resolved path, so a write there can say
 // that every profile extending it shares the change; "" when no inherited

@@ -1,11 +1,14 @@
 package core
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/jasonli0226/jas/internal/assert"
+	"github.com/jasonli0226/jas/providers"
 )
 
 // inheritFixture is a moved jas home (JAS_HOME outside $HOME) holding the
@@ -191,4 +194,22 @@ func TestPolicy_MemoryOverlapsInheritedSkills(t *testing.T) {
 	if !p.InProfileSkills(skill) {
 		t.Fatal("the inherited skills lift was lost")
 	}
+}
+
+func TestExec_InheritedSkillWriteNoFolder(t *testing.T) {
+	f := newInheritFixture(t)
+	var shared, folder string
+	gate := gateFunc(func(tl Tool) (Decision, error) {
+		shared, folder = MustAskShared(tl), MustAskSkill(tl)
+		return Granted, nil
+	})
+	e := newExec(&fakeLog{}, gate, &fakeTool{name: "write", kind: Mutating})
+	e.Policy = f.policy(t)
+	in, _ := json.Marshal(map[string]string{"path": filepath.Join(f.parent, "x", "SKILL.md")})
+	c := call("1", "write")
+	c.Input = in
+	_, err := e.Run(context.Background(), []providers.ContentBlock{c})
+	assert.NoErr(t, err)
+	assert.Eq(t, shared, "p")
+	assert.Eq(t, folder, "") // a parent's skills stay once-only
 }

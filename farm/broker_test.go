@@ -286,6 +286,22 @@ func TestBroker_MustAskNoGrant(t *testing.T) {
 	assert.Eq(t, h.count(), 3)
 }
 
+func TestBroker_SkillMustAskNoGrant(t *testing.T) {
+	for _, a := range []Answer{AnswerFarm, AnswerAlways} {
+		h := &countHost{a: a}
+		b := NewBroker(BrokerOptions{Level: core.ShellOnly, Host: h.ask})
+		p1, p2 := mustGate(t, b, "p1", &recLog{}), mustGate(t, b, "p2", &recLog{})
+		write := core.AskAlwaysSkill(brokerTool{name: "write", kind: core.Mutating}, "/h/skills/x")
+		args := json.RawMessage(`{"path":"skills/x/SKILL.md"}`)
+		ctx := context.Background()
+		for _, g := range []core.Gate{p1, p1, p2} {
+			d, _ := g.Allow(ctx, write, args, nil)
+			assert.Eq(t, d, core.Granted)
+		}
+		assert.Eq(t, h.count(), 3) // a farm part never gets a skill grant
+	}
+}
+
 func TestBroker_NoHostNoClientRefuses(t *testing.T) {
 	b := NewBroker(BrokerOptions{Level: core.ShellOnly, After: neverAfter})
 	log := &recLog{}
