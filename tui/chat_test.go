@@ -872,7 +872,7 @@ func TestChat_NoBannerOnContinue(t *testing.T) {
 
 func TestChat_BannerOnNew(t *testing.T) {
 	c := newTestChatOpts(t, newTestBackend(t), Options{Version: "1.0.0"})
-	c.submit("/new")
+	c.newSession()
 	assert.Eq(t, strings.Count(c.printedText(), "v1.0.0"), 2)
 }
 
@@ -963,8 +963,8 @@ func TestChat_NewClearsScreen(t *testing.T) {
 	var out strings.Builder
 	c.m.out = &out
 	oldID := c.m.live.ID
-	c.typeText("/new")
-	_, cmd := c.m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	c.submit("/new")
+	_, cmd := c.m.Update(c.newContext())
 	if !cmdHasType(cmd, "tea.clearScreenMsg") {
 		t.Fatal("/new did not issue ClearScreen")
 	}
@@ -1029,4 +1029,37 @@ func TestChat_CtrlOWithoutToolHints(t *testing.T) {
 	c := newTestChat(t, newTestBackend(t))
 	c.key("ctrl+o")
 	assert.Contains(t, c.view(), "no tool output to expand")
+}
+
+// /new rescans skills and context before the fresh session opens, and the
+// banner it prints lists what the rescan found (#273).
+func TestChat_NewReloadsContextBeforeBanner(t *testing.T) {
+	b := newTestBackend(t)
+	c := newTestChatOpts(t, b, Options{Version: "1.0.0"})
+	assert.NotContains(t, c.printedText(), "added")
+	b.ctxSkills, b.ctxTrust = []string{"added", "review"}, true
+	c.submit("/new")
+	c.pumpAsk()
+	c.submit("y") // the rescan's trust prompt
+	c.pumpUntil(func(msg tea.Msg) bool { _, ok := msg.(newContextMsg); return ok })
+	assert.Eq(t, b.ctxReloads.Load(), int32(1))
+	eqStrings(t, b.ctxAsk, []string{"y"})
+	out := c.printedText()
+	last := strings.LastIndex(out, "v1.0.0")
+	assert.Eq(t, last > 0, true)
+	assert.Contains(t, out[last:], "added")
+	assert.Contains(t, out[last:], "reloaded · no project context file · 2 skills")
+}
+
+// A failed rescan does not stop /new: the fresh session starts on the
+// context already loaded and says why.
+func TestChat_NewStartsWhenReloadFails(t *testing.T) {
+	b := newTestBackend(t)
+	b.ctxErr = errors.New("profile \"x\" no longer exists")
+	c := newTestChatOpts(t, b, Options{Version: "1.0.0"})
+	oldID := c.m.live.ID
+	c.newSession()
+	assert.Eq(t, c.m.live.ID != oldID, true)
+	assert.Contains(t, c.printedText(), "reload: profile \"x\" no longer exists")
+	assert.Eq(t, strings.Count(c.printedText(), "v1.0.0"), 2)
 }

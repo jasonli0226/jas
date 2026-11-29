@@ -684,16 +684,38 @@ func (b *chatBackend) SkillPrompt(name, text string) (string, bool) {
 	return b.e.red.Redact(p), true
 }
 
+// ReloadContext rediscovers skills, project context and memory for a
+// session about to start (/new), so it sees what is on disk now. ask is the
+// trust prompt (nil skips untrusted content). On error env is unchanged.
+func (b *chatBackend) ReloadContext(ask func(string) string) ([]string, error) {
+	notices, _, err := b.reloadContext(ask)
+	if err != nil {
+		return nil, err
+	}
+	b.memFresh = true // just loaded: NewSession need not load memory again
+	return notices, nil
+}
+
+// reloadContext is env's reloadContext, then publishes what farm workers and
+// the memory guard start on.
+func (b *chatBackend) reloadContext(ask func(string) string) (notices, roots []string, err error) {
+	notices, roots, err = b.e.reloadContext(ask)
+	if err != nil {
+		return nil, nil, err
+	}
+	b.publishWorkerProfile()
+	b.publishMemoryGuard()
+	return notices, roots, nil
+}
+
 // Reload rediscovers skills and project context, then swaps the system
 // prompt and skill read roots into the live session. ask is the trust
 // prompt (nil skips untrusted content).
 func (b *chatBackend) Reload(s *core.Session, ask func(string) string) ([]string, error) {
-	notices, roots, err := b.e.reloadContext(ask)
+	notices, roots, err := b.reloadContext(ask)
 	if err != nil {
 		return nil, err
 	}
-	b.publishWorkerProfile()
-	b.publishMemoryGuard()
 	s.SetReadRoots(roots)
 	s.SetProfileSkills(b.e.policy.ProfileSkills, b.e.policy.InheritedSkills) // the chain may have changed
 	s.SetProfileMemory(b.e.policy.ProfileMemory)                             // memory may have turned on or off

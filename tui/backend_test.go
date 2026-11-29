@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -69,6 +70,12 @@ type testBackend struct {
 	touched      atomic.Int32           // Profile/Profiles calls made while switching
 	skillFiles   map[string]string      // SkillFiles; nil is the review skill
 	skillPrompts int                    // SkillPrompt calls
+	skillNames   []string               // SkillNames; nil is just review
+	ctxSkills    []string               // what ReloadContext sets skillNames to; nil leaves them
+	ctxErr       error                  // ReloadContext's error
+	ctxTrust     bool                   // ReloadContext asks a trust question
+	ctxAsk       []string               // answers ReloadContext's ask got, in order
+	ctxReloads   atomic.Int32           // ReloadContext calls
 }
 
 const testWindow = 100000
@@ -193,7 +200,12 @@ func (b *testBackend) BareModel(ref string) string {
 	}
 	return ref
 }
-func (b *testBackend) SkillNames() []string { return []string{"review"} }
+func (b *testBackend) SkillNames() []string {
+	if b.skillNames != nil {
+		return b.skillNames
+	}
+	return []string{"review"}
+}
 
 // ContextFiles backs the start banner's [Context] section; nil hides it.
 func (b *testBackend) ContextFiles() []ContextFile { return b.ctxFiles }
@@ -345,6 +357,20 @@ func (b *testBackend) Reload(s *core.Session, ask func(string) string) ([]string
 		s.SetReadRoots(b.reloadRoots)
 	}
 	return []string{"reloaded · AGENTS.md loaded · 0 skills"}, nil
+}
+
+func (b *testBackend) ReloadContext(ask func(string) string) ([]string, error) {
+	b.ctxReloads.Add(1)
+	if b.ctxTrust {
+		b.ctxAsk = append(b.ctxAsk, ask("trust /tmp and load AGENTS.md? [y/N/always] "))
+	}
+	if b.ctxErr != nil {
+		return nil, b.ctxErr
+	}
+	if b.ctxSkills != nil {
+		b.skillNames = b.ctxSkills
+	}
+	return []string{fmt.Sprintf("reloaded · no project context file · %d skills", len(b.SkillNames()))}, nil
 }
 
 var _ Backend = (*testBackend)(nil)

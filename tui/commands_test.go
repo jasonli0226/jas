@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jasonli0226/jas/core"
@@ -70,7 +71,7 @@ func TestChat_NewKeepsGrantsAndModel(t *testing.T) {
 	c.submit("/approve mutating")
 	c.submit("/thinking")
 	oldID := c.m.live.ID
-	c.submit("/new")
+	c.newSession()
 	assert.Eq(t, c.m.input.Value(), "")
 	assert.Eq(t, c.m.live.ID != oldID, true)
 	assert.Eq(t, c.m.live.Model, "other")
@@ -86,7 +87,7 @@ func TestChat_ResumeResetsGrants(t *testing.T) {
 	c := newTestChatOpts(t, b, Options{Level: core.ShellOnly})
 	c.grantShell()
 	first := c.m.live
-	c.submit("/new")
+	c.newSession()
 	c.submit("/approve mutating")
 	c.submit("/resume")
 	assert.Contains(t, c.view(), " go") // the first session's first message
@@ -346,18 +347,46 @@ func TestChat_HelpMentionsClearScreen(t *testing.T) {
 	got := c.printedText()
 	assert.Contains(t, got, "Ctrl-L clear the screen (keep session)")
 	assert.Contains(t, got, "Ctrl-O expand or collapse the latest tool output")
-	assert.Contains(t, got, "start a fresh conversation and clear the screen")
+	assert.Contains(t, got, "start a fresh conversation with skills and context reloaded; clears the screen")
 }
 
-// pendingNew types /new and returns its open command without running it.
+// pendingNew types /new, lets its rescan return and returns the open
+// command without running it.
 func (c *testChat) pendingNew() tea.Cmd {
 	c.t.Helper()
 	c.typeText("/new")
-	_, cmd := c.m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	c.key("enter")
+	_, cmd := c.m.Update(c.newContext())
 	if cmd == nil {
 		c.t.Fatal("no open command")
 	}
 	return cmd
+}
+
+// newContext waits for the newContextMsg /new's rescan posts and returns
+// it without feeding it to the model; messages before it are fed.
+func (c *testChat) newContext() newContextMsg {
+	c.t.Helper()
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case msg := <-c.msgs:
+			if nc, ok := msg.(newContextMsg); ok {
+				return nc
+			}
+			c.update(msg)
+		case <-timeout:
+			c.t.Fatal("timed out waiting for /new's rescan")
+			return newContextMsg{}
+		}
+	}
+}
+
+// newSession runs /new through its rescan and the open.
+func (c *testChat) newSession() {
+	c.t.Helper()
+	c.submit("/new")
+	c.pumpUntil(func(msg tea.Msg) bool { _, ok := msg.(newContextMsg); return ok })
 }
 
 func TestChat_InputWaitsForNewSession(t *testing.T) {
@@ -583,7 +612,7 @@ func TestChat_ResumePickerShowsTitle(t *testing.T) {
 	c.submit("go")
 	c.pump()
 	c.submit("/name login bug")
-	c.submit("/new")
+	c.newSession()
 	c.submit("/resume")
 	assert.Contains(t, c.view(), " login bug")
 	c.key("enter")

@@ -135,7 +135,7 @@ func TestFarmEnd_SurvivesNewSession(t *testing.T) {
 	startFarm(t, c)
 	c.update(modKey('1', tea.ModCtrl))
 	old := c.m.live
-	c.submit("/new") // the harness runs the open synchronously
+	c.newSession()
 	if c.m.live == old {
 		t.Fatal("no new session")
 	}

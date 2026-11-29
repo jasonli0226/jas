@@ -190,7 +190,7 @@ func TestBang_PendingOutputFollowsItsSession(t *testing.T) {
 	c.pumpBang()
 	c.submit("!! echo keep-local")
 	c.pumpBang()
-	c.submit("/new")
+	c.newSession()
 	c.submit("fresh")
 	c.pump()
 	assert.NotContains(t, requestText(b.prov.Requests[1]), "carry-me")

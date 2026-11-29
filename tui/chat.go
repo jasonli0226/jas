@@ -239,6 +239,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case reloadDoneMsg:
 		return m, m.onReloadDone(msg)
+	case newContextMsg:
+		return m, m.onNewContext(msg)
 	case profileDoneMsg:
 		return m, m.onProfileDone(msg)
 	case tickMsg:

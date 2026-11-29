@@ -364,7 +364,7 @@ in the transcript is the full text the model gets.
 | command | does |
 |---|---|
 | `/help` | list commands and keys |
-| `/new` | start a fresh conversation and clear the screen and the terminal scrollback (where the terminal supports it); model, thinking, approval level and always grants are kept |
+| `/new` | start a fresh conversation and clear the screen and the terminal scrollback (where the terminal supports it); model, thinking, approval level and always grants are kept. It first reloads `AGENTS.md` / `CLAUDE.md`, skills, project context and memory like `/reload` (same trust asks), so the new session and its banner list skills added since; if that reload fails, the session starts on the context already loaded |
 | `/model [name]` | switch model; bare `/model` opens a picker. A model on another provider is refused: `/new` first |
 | `/name [title]` | name the session (shown in `/resume` and the status line); bare `/name` shows it |
 | `/resume` | continue a recent session in this project; always grants and level reset |

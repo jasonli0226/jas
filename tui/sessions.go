@@ -107,26 +107,66 @@ func (m *Model) clearTerminal() tea.Cmd {
 }
 
 // newSession replaces the current session with a fresh one on m.model.
-// The screen and the terminal's scrollback clear and the start banner
-// prints again: everything it showed may have changed, and the old
-// transcript should not stay above it. Ctrl+L (clearView) keeps the
-// scrollback. Clear, banner and repaint are sequenced; the open runs
-// alongside that Batch item.
+// It first rescans skills and project context like /reload (on a
+// goroutine, trust asks through the farm ask UI, m.reloading holding off
+// other backend users), so the fresh session starts on what is on disk
+// now; onNewContext then clears the screen, prints the banner and opens.
+func (m *Model) newSession() tea.Cmd {
+	if m.reloading {
+		return m.notice(waitNotice)
+	}
+	m.backToMain()
+	m.reloading = true
+	send, b := m.send, m.b
+	go func() {
+		notices, err := b.ReloadContext(askVia(send))
+		send(newContextMsg{notices: notices, err: err})
+	}()
+	return nil
+}
+
+// onNewContext opens /new's fresh session once its rescan returned. The
+// screen and the terminal's scrollback clear and the start banner prints
+// again: everything it showed may have changed, and the old transcript
+// should not stay above it. Ctrl+L (clearView) keeps the scrollback. Clear,
+// banner and repaint are sequenced; the open runs alongside that Batch
+// item. A failed rescan is a notice: the session opens on the context
+// already loaded.
 //
 // The order differs from clearView: tea.ClearScreen buffers its cursor
 // move until the next frame while Println writes at once, so a ClearScreen
 // before the banner would move the frame up over the banner's last rows.
 // After the direct clear the cursor is home, the banner prints from there,
 // and ClearScreen then repaints the frame below it.
-func (m *Model) newSession() tea.Cmd {
-	m.backToMain()
+func (m *Model) onNewContext(msg newContextMsg) tea.Cmd {
+	m.reloading = false
+	m.tr.Skills = m.b.SkillFiles() // the rescan may have changed the skills
+	notices := msg.notices
+	if msg.err != nil {
+		notices = []string{"reload: " + msg.err.Error()}
+	}
 	b, gate, model := m.b, m.gate, m.model
 	// print queues into the outbox, so the banner precedes the new
 	// session's blocks even though the open runs concurrently.
 	return tea.Batch(tea.Sequence(m.clearTerminal(), m.print(m.banner()...), tea.ClearScreen), m.beginOpen(func(ui core.UI) sessionMsg {
 		live, err := b.NewSession(model, ui, gate)
-		return sessionMsg{live: live, notices: liveNotices(live), err: err}
+		return sessionMsg{live: live, notices: append(notices, liveNotices(live)...), err: err}
 	}))
+}
+
+// askVia is a trust ask for a backend call on a goroutine: it posts the
+// prompt as a farm question and waits for the owner's answer ("" when the
+// question is cancelled).
+func askVia(send func(tea.Msg)) func(string) string {
+	return func(prompt string) string {
+		ch := make(chan string, 1)
+		send(farmAskMsg{prompt: prompt, reply: ch})
+		ans, ok := <-ch
+		if !ok {
+			return ""
+		}
+		return ans
+	}
 }
 
 // resumeSession replaces the current session with the saved one at path.

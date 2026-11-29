@@ -1,14 +1,18 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jasonli0226/jas/core"
 	"github.com/jasonli0226/jas/internal/assert"
+	"github.com/jasonli0226/jas/internal/testutil"
 	"github.com/jasonli0226/jas/providers/fake"
+	"github.com/jasonli0226/jas/settings"
 	"github.com/jasonli0226/jas/skills"
 )
 
@@ -149,4 +153,27 @@ func TestEnv_ReloadTrustChangeLeavesSettingsForNextStart(t *testing.T) {
 	assert.Eq(t, e.settingsTrusted, false)
 	assert.Contains(t, strings.Join(notices, "\n"), "project settings apply at the next start")
 	assert.Contains(t, e.projectWritable("project").Error(), "project not trusted")
+}
+
+// A skill written into the active profile mid-chat reaches the next /new:
+// ReloadContext rediscovers it, so the catalog, the system prompt and
+// session_started of the fresh session all list it (#273).
+func TestChatBackend_ReloadContextBeforeNewSession(t *testing.T) {
+	e := memChatEnv(t)
+	b := &chatBackend{e: e, memFresh: true}
+	writeSkill(t, filepath.Join(settings.ProfileDir(e.home, settings.DefaultProfile), "skills"), "added", "NEW-SKILL-7319", "body")
+
+	notices, err := b.ReloadContext(nil)
+	assert.NoErr(t, err)
+	assert.Contains(t, strings.Join(notices, "\n"), "reloaded")
+	assert.Eq(t, slices.Contains(b.SkillNames(), "added"), true)
+
+	live, err := b.NewSession("m", core.NewQuietUI(), core.AllowAll{})
+	assert.NoErr(t, err)
+	assert.NoErr(t, live.Close("ok", 0))
+	assert.Contains(t, live.Session.System(), "NEW-SKILL-7319")
+	ev := testutil.ReadEvents(t, live.Path)[0]
+	raw, err := json.Marshal(ev["skills"])
+	assert.NoErr(t, err)
+	assert.Contains(t, string(raw), `"added"`)
 }
