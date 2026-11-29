@@ -73,7 +73,7 @@ func AskAlways(t Tool) Tool { return mustAsk{t} }
 // grant cover it, nor record one for it.
 func MustAsk(t Tool) bool {
 	switch t.(type) {
-	case mustAsk, sharedAsk:
+	case mustAsk, sharedAsk, skillAsk:
 		return true
 	}
 	return false
@@ -95,6 +95,27 @@ func AskAlwaysShared(t Tool, owner string) Tool { return sharedAsk{mustAsk{t}, o
 func MustAskShared(t Tool) string {
 	if s, ok := t.(sharedAsk); ok {
 		return s.owner
+	}
+	return ""
+}
+
+// skillAsk is a must-ask call into one folder of the active profile's own
+// skills. Only the chat gate lets a grant cover it, and only a grant for
+// that folder (see MustAskSkill); every other gate treats it as mustAsk.
+type skillAsk struct {
+	mustAsk
+	dir string
+}
+
+// AskAlwaysSkill returns t marked as a must-ask call into the skill folder
+// dir (a resolved path).
+func AskAlwaysSkill(t Tool, dir string) Tool { return skillAsk{mustAsk{t}, dir} }
+
+// MustAskSkill returns the skill folder a must-ask call t writes into, or ""
+// when t is not such a call.
+func MustAskSkill(t Tool) string {
+	if s, ok := t.(skillAsk); ok {
+		return s.dir
 	}
 	return ""
 }

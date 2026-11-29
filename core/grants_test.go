@@ -2,6 +2,8 @@ package core
 
 import (
 	"encoding/json"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jasonli0226/jas/internal/assert"
@@ -213,4 +215,36 @@ func TestGrants_ControlCharsNotGrantable(t *testing.T) {
 			assert.Eq(t, base.Covers("shell", shellArgs("go test "+string(r))), false)
 		}
 	}
+}
+
+func TestGrants_Skill(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	g := NewGrants(false)
+	a := filepath.Join(home, ".jas", "profiles", "a", "skills", "demo")
+	b := filepath.Join(home, ".jas", "profiles", "b", "skills", "demo")
+	assert.Eq(t, g.AddSkill(a), "skill: "+filepath.Join("~", ".jas", "profiles", "a", "skills", "demo"))
+	assert.Eq(t, g.CoversSkill(a), true)
+	assert.Eq(t, g.CoversSkill(b), false)                  // same name, other profile
+	assert.Eq(t, g.CoversSkill(a+"x"), false)              // a prefix is not a match
+	assert.Eq(t, g.CoversSkill(strings.ToUpper(a)), false) // no case folding
+	assert.Eq(t, g.Covers("write", json.RawMessage(`{"path":"x"}`)), false)
+	assert.Eq(t, g.Covers("edit", json.RawMessage(`{"path":"x"}`)), false)
+	g.AddSkill(b)
+	assert.Eq(t, strings.Join(g.List(), "|"), "skill: "+filepath.Join("~", ".jas", "profiles", "a", "skills", "demo")+
+		"|skill: "+filepath.Join("~", ".jas", "profiles", "b", "skills", "demo"))
+	assert.Eq(t, g.Remove("skill: "+filepath.Join("~", ".jas", "profiles", "a", "skills", "demo")), true)
+	assert.Eq(t, g.CoversSkill(a), false)
+	assert.Eq(t, g.CoversSkill(b), true)
+	odd := "/elsewhere/sk\x1bills/x"
+	assert.Eq(t, g.AddSkill(odd), "skill: "+Sanitize(odd))
+}
+
+func TestGrants_WholeToolGrantMissesSkill(t *testing.T) {
+	g := NewGrants(false)
+	_, ok := g.Add("write", json.RawMessage(`{"path":"x"}`))
+	assert.Eq(t, ok, true)
+	assert.Eq(t, g.CoversSkill("write"), false)
+	assert.Eq(t, g.CoversSkill("/h/skills/demo"), false)
 }

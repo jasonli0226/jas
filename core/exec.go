@@ -241,6 +241,8 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 		if full, ok := r.writeTarget(s); ok {
 			if owner := r.e.Policy.SharedSkillsOwner(full); owner != "" {
 				t = AskAlwaysShared(s.tool, owner)
+			} else if dir := r.e.Policy.SkillFolder(full); dir != "" {
+				t = AskAlwaysSkill(s.tool, dir)
 			}
 		}
 	}

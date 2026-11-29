@@ -549,9 +549,16 @@ With no terminal, a gated call cannot be answered: jas logs
 `approval: unavailable` and exits 5.
 
 A `write` or `edit` into the active profile's `skills/` folder always
-prompts, at every level and whatever grants you hold: every later session in
-every project loads those skills. `always` allows it once and adds no grant;
-with no terminal it exits 5 like any gated call.
+prompts, at every level and whatever other grants you hold: every later
+session in every project loads those skills. In the chat, `always` on a call
+into one skill folder (`skills/<name>/...`) allows later writes and edits in
+that folder until jas quits, listed in `/allowed` as
+`skill: ~/.jas/profiles/<profile>/skills/<name>`; a different skill still
+prompts. The folder must be a skill: it holds `SKILL.md`, or the call writes
+it. A folder without one, and any `SKILL.md` nested deeper (discovery would
+load it as another skill), get no grant. A file directly in `skills/`, a parent profile's skills, and a farm
+worker's or planner's prompt get no grant: `always` there allows it once.
+With no terminal it exits 5 like any gated call.
 
 A `write` or `edit` into the profile's `memory/` folder prompts the same way,
 at every level and whatever grants you hold. Unlike skills, a memory write
@@ -563,7 +570,10 @@ before any prompt as a tool error, so memory never causes exit 5
 
 Grants last until jas quits: they survive `/new` but not `/resume` or
 `--continue`, and are never saved. An `edit` or `write` grant covers the
-whole tool. A shell grant covers commands with the same first two words
+whole tool, except writes into the profile's skills and memory. A skill grant
+covers writes and edits in one folder of the active profile's own skills,
+matched by its resolved path (so the same-named skill of another profile
+after `/profile` still prompts). A shell grant covers commands with the same first two words
 (`go test`, `git commit`), any arguments. No shell grant is offered for
 commands with `;`, `&`, `|`, `$(`, a backtick, `>`, `<`, a newline or a
 leading `VAR=`; one-word commands; programs given by path; a second word
@@ -699,7 +709,8 @@ read at start and on `/profile <name>` (even for the active profile), not on
   its files. A `skills/` symlinked into another
   profile is still ignored; to share skills, use `extends`. A `write` or
   `edit` into a parent's skills is always asked, and the prompt names the
-  owner (`in profile base's skills, shared with every profile that extends it`).
+  owner (`in profile base's skills, shared with every profile that extends it`);
+  `always` there allows it once and adds no skill grant.
 - Settings: the child wins key by key; `models.<id>` merges per model id. A
   child cannot remove an inherited key; set the default explicitly.
   `jas config set|unset --in-profile` and `/settings --in-profile` act on the

@@ -92,9 +92,17 @@ func (g *Gate) Grants() *core.Grants {
 }
 
 // covered reports whether t needs no prompt: its level does not gate it, or
-// a session grant covers it (never for a must-ask call).
+// a session grant covers it. A must-ask call is covered only by a grant for
+// its skill folder (core.MustAskSkill); other must-ask calls always ask.
 func (g *Gate) covered(t core.Tool, args json.RawMessage) bool {
-	return !core.Gated(g.Level(), t) || (!core.MustAsk(t) && g.Grants().Covers(t.Name(), args))
+	if !core.Gated(g.Level(), t) {
+		return true
+	}
+	if core.MustAsk(t) {
+		dir := core.MustAskSkill(t)
+		return dir != "" && g.Grants().CoversSkill(dir)
+	}
+	return g.Grants().Covers(t.Name(), args)
 }
 
 // Allow implements core.Gate. It returns on ctx done even while another
@@ -144,7 +152,10 @@ func (g *Gate) decide(t core.Tool, args json.RawMessage, text string) core.Decis
 	case replyYes:
 		return core.Granted
 	case replyAlways:
-		if core.MustAsk(t) {
+		if dir := core.MustAskSkill(t); dir != "" {
+			grant := g.Grants().AddSkill(dir)
+			g.send(noticeMsg{g.redact("always: " + grant + " (write/edit in this skill until jas quits)")})
+		} else if core.MustAsk(t) {
 			g.send(noticeMsg{mustAskNotice})
 		} else if grant, ok := g.Grants().Add(t.Name(), args); ok {
 			g.send(noticeMsg{g.redact("always: " + core.Sanitize(grant) + " (covers any arguments)")})

@@ -120,6 +120,45 @@ func (p ExecPolicy) InProfileSkills(resolved string) bool {
 	return false
 }
 
+// skillFile names a skill's entry file, as skills discovery looks for it.
+const skillFile = "SKILL.md"
+
+// SkillFolder returns the resolved path of the skill folder (a first-level
+// directory under the active profile's own skills directory) that holds the
+// resolved path, or "" when the path is not inside such a folder: outside
+// the own skills, the skills directory itself, a file directly in it, or the
+// read exception is off. Inherited skills have no folder here.
+//
+// Discovery searches below a directory with no SKILL.md, so a first-level
+// directory counts as a folder only when it is a skill: it holds SKILL.md,
+// or this call writes it. A SKILL.md deeper down never has a folder. Either
+// way a grant on the folder cannot cover a new nested skill.
+func (p ExecPolicy) SkillFolder(resolved string) string {
+	l, _ := p.skillsLift()
+	if l.resolved == "" || !within(l.resolved, resolved) {
+		return ""
+	}
+	rel, err := filepath.Rel(l.resolved, resolved)
+	if err != nil || rel == "." {
+		return ""
+	}
+	first, rest, ok := strings.Cut(rel, string(filepath.Separator))
+	if !ok || rest == "" {
+		return ""
+	}
+	dir := filepath.Join(l.resolved, first)
+	isEntry := strings.EqualFold(filepath.Base(rest), skillFile)
+	if isEntry && rest != filepath.Base(rest) {
+		return "" // a nested SKILL.md would be another skill
+	}
+	if !isEntry {
+		if _, err := os.Stat(filepath.Join(dir, skillFile)); err != nil {
+			return ""
+		}
+	}
+	return dir
+}
+
 // SharedSkillsOwner names the ancestor profile whose skills directory (an
 // InheritedSkills lift) holds the resolved path, so a write there can say
 // that every profile extending it shares the change; "" when no inherited

@@ -368,8 +368,9 @@ func TestExec_ProfileSkillWriteMustAsk(t *testing.T) {
 	} {
 		for _, name := range []string{"write", "edit"} {
 			var asked bool
+			var folder string
 			gate := gateFunc(func(tl Tool) (Decision, error) {
-				asked = MustAsk(tl)
+				asked, folder = MustAsk(tl), MustAskSkill(tl)
 				assert.Eq(t, tl.Name(), name)
 				return Granted, nil
 			})
@@ -383,8 +384,52 @@ func TestExec_ProfileSkillWriteMustAsk(t *testing.T) {
 			if asked != want {
 				t.Errorf("%s %s: MustAsk = %v, want %v", name, path, asked, want)
 			}
+			wantFolder := ""
+			if want {
+				wantFolder = realpath(t, f.demo)
+			}
+			if folder != wantFolder {
+				t.Errorf("%s %s: MustAskSkill = %q, want %q", name, path, folder, wantFolder)
+			}
 		}
 	}
+}
+
+func TestPolicy_SkillFolder(t *testing.T) {
+	f := homeProfileFixture(t)
+	p := ExecPolicy{Root: realpath(t, t.TempDir()), ProfileSkills: f.skills}
+	skills := realpath(t, f.skills)
+	for path, want := range map[string]string{
+		filepath.Join(skills, "demo", "SKILL.md"):      filepath.Join(skills, "demo"),
+		filepath.Join(skills, "demo", "refs", "a.md"):  filepath.Join(skills, "demo"),
+		filepath.Join(skills, "new-skill", "SKILL.md"): filepath.Join(skills, "new-skill"),
+		filepath.Join(skills, "notes.md"):              "",
+		skills:                                         "",
+		filepath.Join(p.Root, "notes.md"):              "",
+		filepath.Join(f.otherSkill, "SKILL.md"):        "",
+	} {
+		assert.Eq(t, p.SkillFolder(path), want)
+	}
+	// a path that climbs out of demo lands in other's folder once resolved
+	full, err := p.Resolve("~/.jas/profiles/ds/skills/demo/../other/SKILL.md")
+	assert.NoErr(t, err)
+	assert.Eq(t, p.SkillFolder(full), filepath.Join(skills, "other"))
+	// skill discovery searches below a folder with no SKILL.md, so a grant
+	// on such a folder could cover a new nested skill: no folder for it,
+	// and none for a nested SKILL.md under a real skill either
+	writeFile(t, filepath.Join(skills, "group", "a", "SKILL.md"), "skill")
+	for _, path := range []string{
+		filepath.Join(skills, "group", "notes.md"),
+		filepath.Join(skills, "group", "a", "refs.md"),
+		filepath.Join(skills, "fresh", "notes.md"),
+		filepath.Join(skills, "fresh", "evil", "SKILL.md"),
+		filepath.Join(skills, "demo", "evil", "SKILL.md"),
+		filepath.Join(skills, "demo", "evil", "skill.md"),
+	} {
+		assert.Eq(t, p.SkillFolder(path), "")
+	}
+	p.ProfileSkills = "" // no lift: no folder
+	assert.Eq(t, p.SkillFolder(filepath.Join(skills, "demo", "SKILL.md")), "")
 }
 
 func TestGated_MustAskOverridesLevel(t *testing.T) {
