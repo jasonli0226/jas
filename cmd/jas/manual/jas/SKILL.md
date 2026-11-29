@@ -108,7 +108,8 @@ but the farm's `max_turns`, budget and approval level stay fixed).
   `id_rsa*`, `*.p12`, `.git-credentials`, `~/.aws/**`, `~/.ssh/**`,
   `~/.jas/**` (the active profile's `skills/` folder may be read, through
   symlinks too, and written with `write`/`edit` — always after a prompt, at
-  every level, with no always grant; a `skills/` linked into the jas home is
+  every level; in the chat, `always` covers that one skill folder until jas
+  quits; a `skills/` linked into the jas home is
   ignored with a warning). Install a personal skill there; a project-only
   skill goes in `.agents/skills/`.
 - The `shell` tool is not sandboxed: confinement and the deny floor do not
