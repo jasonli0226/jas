@@ -977,7 +977,25 @@ func TestChat_NewClearsScreen(t *testing.T) {
 	assert.Eq(t, strings.Count(c.printedText(), "v1.0.0"), 2)
 }
 
-func TestChat_NoBannerOnResume(t *testing.T) {
+// sessionOpened runs cmd, expanded through Batch/Sequence, until it yields
+// the sessionMsg of an open, and returns that message without applying it.
+func sessionOpened(t *testing.T, cmd tea.Cmd) sessionMsg {
+	t.Helper()
+	var found *sessionMsg
+	cmdHas(cmd, func(msg tea.Msg) bool {
+		if sm, ok := msg.(sessionMsg); ok {
+			found = &sm
+			return true
+		}
+		return false
+	})
+	if found == nil {
+		t.Fatal("no session opened")
+	}
+	return *found
+}
+
+func TestChat_ResumeClearsScreenAndReprintsBanner(t *testing.T) {
 	b := newTestBackend(t, fake.Turn{Text: "ok"})
 	first := newTestChatOpts(t, b, Options{Version: "9.9.9"})
 	first.submit("hi")
@@ -987,10 +1005,64 @@ func TestChat_NoBannerOnResume(t *testing.T) {
 	assert.Eq(t, first.quit, true)
 
 	c := newTestChatOpts(t, b, Options{Version: "1.0.0"})
+	var out strings.Builder
+	c.m.out = &out
 	c.submit("/resume")
-	c.key("enter")
+	_, cmd := c.m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	_, cmd = c.m.Update(sessionOpened(t, cmd))
+	if !cmdHasType(cmd, "tea.clearScreenMsg") {
+		t.Fatal("/resume did not issue ClearScreen")
+	}
+	out.Reset() // cmdHasType ran the cmd once already
+	c.run(cmd)
+	// Like /new: the old session's scrollback goes, the banner prints again
+	// above the reprinted transcript.
+	assert.Eq(t, out.String(), clearTerminalSeq)
 	assert.Eq(t, c.m.live.Path, first.m.live.Path)
-	assert.Eq(t, strings.Count(c.printedText(), "v1.0.0"), 1)
+	assert.Eq(t, strings.Count(c.printedText(), "v1.0.0"), 2)
+	assert.Contains(t, c.printedText(), "resumed "+c.m.live.ID)
+}
+
+func TestChat_ContinueRepaintsKeepsScrollback(t *testing.T) {
+	b := newTestBackend(t, fake.Turn{Text: "ok"})
+	first := newTestChat(t, b)
+	first.submit("hi")
+	first.pump()
+	first.key("ctrl+c")
+	first.key("ctrl+c")
+
+	c, init := newUnopenedChat(t, b, Options{Continue: true, Version: "1.0.0"})
+	t.Cleanup(func() {
+		if err := c.shutdown(); err != nil {
+			t.Errorf("shutdown: %v", err)
+		}
+	})
+	var out strings.Builder
+	c.m.out = &out
+	_, cmd := c.m.Update(sessionOpened(t, init))
+	if !cmdHasType(cmd, "tea.clearScreenMsg") {
+		t.Fatal("--continue did not issue ClearScreen")
+	}
+	c.run(cmd)
+	// The shell's scrollback from before jas started stays.
+	assert.Eq(t, out.Len(), 0)
+	assert.Eq(t, strings.Count(c.printedText(), "v1.0.0"), 0)
+	assert.Contains(t, c.printedText(), "resumed "+c.m.live.ID)
+}
+
+func TestChat_ViewCapsPendingPrintToTerminalHeight(t *testing.T) {
+	c := newTestChat(t, newTestBackend(t))
+	c.update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	var lines []string
+	for i := range 100 {
+		lines = append(lines, fmt.Sprintf("history %d", i))
+	}
+	c.m.inflight = []string{strings.Join(lines, "\n")}
+	view := c.m.View().Content
+	assert.Eq(t, strings.Count(view, "\n")+1, 24)
+	assert.Contains(t, view, "history 99")
+	assert.Eq(t, strings.Contains(view, "history 0\n"), false)
+	assert.Contains(t, view, "›")
 }
 
 func TestChat_ToolPreviewPrintsUnderRow(t *testing.T) {

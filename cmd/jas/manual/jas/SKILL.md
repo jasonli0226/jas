@@ -55,8 +55,9 @@ progress (`working…`, or `thinking…` while the model reasons).
 A start banner (version, key hints, the active `[Profile]`, loaded context files and skills; a
 context file the trust decision declined is marked `not loaded`; the active
 profile's `AGENTS.md`, loaded before the project's, is listed first) shows
-when the chat opens fresh and again on `/new`; resuming (`--continue`,
-`/resume`) does not show it.
+when the chat opens fresh, again on `/new`, and on `/resume` (which, like
+`/new`, clears the screen and scrollback first); `--continue` does not
+show it.
 
 | command | what it does |
 |---|---|
