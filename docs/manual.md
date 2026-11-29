@@ -93,7 +93,7 @@ writes `~/.jas/profiles/<active>/config.json`, where the active profile is the
 one `JAS_PROFILE` or the `profile` key names; `JAS_PROFILE=ds jas config set
 --in-profile model x` therefore targets the non-active profile `ds` (`config`
 is a subcommand, so there is no `--profile` flag here). A profile file refuses
-`provider`, `base_url`, `search_base_url` and `profile`. `list` shows
+`provider`, `base_url`, `search_base_url`, `profile` and `providers.*`. `list` shows
 every effective value and its source. Endpoint keys are global-only and
 project/local settings need trust: [Settings](#settings). `init` asks for provider, base URL
 (custom only) and model, and writes the global file. Keys:
@@ -547,7 +547,8 @@ or `--local` shows the file as written.
 | `models.<name>.context_window` | catalog, else 128000 | context window for a model the catalog does not know |
 | `providers.<name>.base_url` | — | a named provider, addressed as `<name>/<model>` |
 
-Every key `k` also has the env var `JAS_<K>` (e.g. `JAS_MODEL`). Other
+Every key `k` in the table above also has the env var `JAS_<K>` (e.g.
+`JAS_MODEL`); the `models.*` and `providers.*` keys have none. Other
 environment variables:
 
 | variable | does |
