@@ -68,12 +68,17 @@ func (m memoryState) on() bool {
 const memoryKey = "memory"
 
 // memorySetting is the owner's memory value (JAS_MEMORY, else the profile
-// layer, else global) and the project's (local, else project); "" is unset.
-// The project value can only narrow the owner's (memory.ResolveMode).
+// layer, else its parents nearest first, else global) and the project's
+// (local, else project); "" is unset. The project value can only narrow the
+// owner's (memory.ResolveMode).
 func memorySetting(l settings.Layers, getenv func(string) string) (base, project string) {
 	spec, _ := settings.LookupKey(memoryKey)
-	return cmp.Or(getenv(spec.EnvName()), l.Profile.Values[memoryKey], l.Global.Values[memoryKey]),
-		cmp.Or(l.Local.Values[memoryKey], l.Project.Values[memoryKey])
+	owner := []string{getenv(spec.EnvName()), l.Profile.Values[memoryKey]}
+	for _, p := range l.ProfileParents {
+		owner = append(owner, p.File.Values[memoryKey])
+	}
+	owner = append(owner, l.Global.Values[memoryKey])
+	return cmp.Or(owner...), cmp.Or(l.Local.Values[memoryKey], l.Project.Values[memoryKey])
 }
 
 // loadMemory resolves the memory setting for profile in root and loads both

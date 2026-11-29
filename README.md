@@ -141,7 +141,8 @@ Settings are prefs in layered JSON files (runtime policy will live in
 ```
 
 Precedence: flag > `JAS_*` env var > local > project > profile > global >
-built-in default. Every key `k` has a `JAS_<K>` env var; `JAS_API_KEY` supplies the key
+built-in default. Every plain key `k` has a `JAS_<K>` env var (the `models.*` and
+`providers.*` keys have none); `JAS_API_KEY` supplies the key
 (use these in CI and containers, where there is no `~/.jas/`). `jas config list`
 and chat `/settings` (picker or typed) show each effective value and its source.
 Project and local files live in the repository, so they apply only once the
@@ -175,7 +176,7 @@ The chat compacts its context: once the prompt passes the window minus
 `compact_reserve_tokens` (default 16384; never below half the window), older
 messages are replaced by a summary, keeping about `compact_keep_tokens` (default
 20000) of recent messages verbatim; on small windows that amount is capped at
-half the compaction threshold. `compact_model` picks the summary model
+half of what the threshold leaves after the system prompt and tool schemas. `compact_model` picks the summary model
 (default: the session's). `/compact [focus]` compacts on demand. `jas run`
 does not compact unless given `--compact`.
 

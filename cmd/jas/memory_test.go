@@ -310,6 +310,25 @@ func TestMemorySetting_ProjectStillNarrowsEnv(t *testing.T) {
 	assert.Eq(t, hide, true)
 }
 
+func TestMemorySetting_InheritsFromParentProfiles(t *testing.T) {
+	file := func(v string) settings.File { return settings.File{Values: map[string]string{"memory": v}} }
+	noEnv := func(string) string { return "" }
+	l := settings.Layers{
+		Global:         file("on"),
+		ProfileParents: []settings.ProfileFile{{Name: "mid", File: settings.File{}}, {Name: "root", File: file("off")}},
+	}
+	base, _ := memorySetting(l, noEnv)
+	assert.Eq(t, base, "off") // the root parent beats global
+
+	l.ProfileParents[0].File = file("read")
+	base, _ = memorySetting(l, noEnv)
+	assert.Eq(t, base, "read") // the nearest parent wins
+
+	l.Profile = file("on")
+	base, _ = memorySetting(l, noEnv)
+	assert.Eq(t, base, "on") // the profile's own file beats its parents
+}
+
 func TestMemory_SwitchProfileAppliesMemoryNow(t *testing.T) {
 	e := memChatEnv(t)
 	writeProfile(t, e.home, "ds", nil)
