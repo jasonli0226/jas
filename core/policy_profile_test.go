@@ -414,6 +414,20 @@ func TestPolicy_SkillFolder(t *testing.T) {
 	full, err := p.Resolve("~/.jas/profiles/ds/skills/demo/../other/SKILL.md")
 	assert.NoErr(t, err)
 	assert.Eq(t, p.SkillFolder(full), filepath.Join(skills, "other"))
+	// skill discovery searches below a folder with no SKILL.md, so a grant
+	// on such a folder could cover a new nested skill: no folder for it,
+	// and none for a nested SKILL.md under a real skill either
+	writeFile(t, filepath.Join(skills, "group", "a", "SKILL.md"), "skill")
+	for _, path := range []string{
+		filepath.Join(skills, "group", "notes.md"),
+		filepath.Join(skills, "group", "a", "refs.md"),
+		filepath.Join(skills, "fresh", "notes.md"),
+		filepath.Join(skills, "fresh", "evil", "SKILL.md"),
+		filepath.Join(skills, "demo", "evil", "SKILL.md"),
+		filepath.Join(skills, "demo", "evil", "skill.md"),
+	} {
+		assert.Eq(t, p.SkillFolder(path), "")
+	}
 	p.ProfileSkills = "" // no lift: no folder
 	assert.Eq(t, p.SkillFolder(filepath.Join(skills, "demo", "SKILL.md")), "")
 }

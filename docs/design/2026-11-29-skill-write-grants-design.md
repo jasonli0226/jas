@@ -60,7 +60,11 @@ still asks, so a prompt-injected agent cannot install a new skill silently.
   profile's own skills (`InProfileSkills`, not a `SharedSkillsOwner`
   ancestor), wrap with a must-ask variant that carries the skill folder:
   the resolved path of the first directory under the skills root. A file
-  directly in `skills/` (no folder) carries none.
+  directly in `skills/` (no folder) carries none. Final-review fix: skill
+  discovery searches below a directory with no `SKILL.md`, so the first
+  directory counts only when it is a skill (holds `SKILL.md`, or the call
+  writes it), and a deeper `SKILL.md` never carries a folder; otherwise a
+  grant could cover a new nested skill.
 - `core`: `MustAskSkill(t) (dir string)` returns that folder or "".
   `MustAsk` stays true for it, so every gate that ignores the new kind
   (farm broker, `jas run` Approver) behaves exactly as today.

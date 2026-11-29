@@ -554,7 +554,9 @@ session in every project loads those skills. In the chat, `always` on a call
 into one skill folder (`skills/<name>/...`) allows later writes and edits in
 that folder until jas quits, listed in `/allowed` as
 `skill: ~/.jas/profiles/<profile>/skills/<name>`; a different skill still
-prompts. A file directly in `skills/`, a parent profile's skills, and a farm
+prompts. The folder must be a skill: it holds `SKILL.md`, or the call writes
+it. A folder without one, and any `SKILL.md` nested deeper (discovery would
+load it as another skill), get no grant. A file directly in `skills/`, a parent profile's skills, and a farm
 worker's or planner's prompt get no grant: `always` there allows it once.
 With no terminal it exits 5 like any gated call.
 
