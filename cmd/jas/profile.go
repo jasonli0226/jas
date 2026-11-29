@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/jasonli0226/jas/settings"
-	"github.com/jasonli0226/jas/skills"
+	"github.com/jasonli0226/jas-agent/settings"
+	"github.com/jasonli0226/jas-agent/skills"
 )
 
 // profileAgentsFile is the profile's instructions file, loaded before the

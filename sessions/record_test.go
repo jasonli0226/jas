@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/sessions"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/sessions"
 )
 
 func TestStale_Rules(t *testing.T) {

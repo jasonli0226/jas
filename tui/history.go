@@ -3,8 +3,8 @@ package tui
 import (
 	"strings"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/providers"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/providers"
 )
 
 const historyCap = 100 // most submitted inputs Up/Down remembers

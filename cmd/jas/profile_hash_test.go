@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/settings"
-	"github.com/jasonli0226/jas/skills"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/settings"
+	"github.com/jasonli0226/jas-agent/skills"
 )
 
 func hashInputs() (string, []skills.Skill, settings.File) {

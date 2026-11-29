@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/memory"
+	"github.com/jasonli0226/jas-agent/memory"
 )
 
 func note(name string, body string) string {

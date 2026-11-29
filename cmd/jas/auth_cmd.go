@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/jasonli0226/jas/settings"
+	"github.com/jasonli0226/jas-agent/settings"
 )
 
 const authUsage = `usage:

@@ -1,6 +1,6 @@
 package farm
 
-import "github.com/jasonli0226/jas/core"
+import "github.com/jasonli0226/jas-agent/core"
 
 // Token pool names; a refusal by farm or work stops the whole farm.
 const (

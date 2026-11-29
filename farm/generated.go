@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/tools"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/tools"
 )
 
 // Generated is a file a tool writes as a side effect (a lockfile): workers'

@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/providers"
-	"github.com/jasonli0226/jas/sessions"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/providers"
+	"github.com/jasonli0226/jas-agent/sessions"
 )
 
 const (

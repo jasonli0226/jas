@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
-	"github.com/jasonli0226/jas/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
 // bannerLines renders a banner and returns its lines with styling stripped.

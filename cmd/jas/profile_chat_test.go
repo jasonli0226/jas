@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/farm"
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/internal/testutil"
-	"github.com/jasonli0226/jas/providers/fake"
-	"github.com/jasonli0226/jas/settings"
-	"github.com/jasonli0226/jas/tools"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/farm"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/providers/fake"
+	"github.com/jasonli0226/jas-agent/settings"
+	"github.com/jasonli0226/jas-agent/tools"
 )
 
 // profileChatEnv is testEnv on the default profile, as prepare builds it, with

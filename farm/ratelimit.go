@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jasonli0226/jas/providers"
+	"github.com/jasonli0226/jas-agent/providers"
 )
 
 // Clock is the time source of a Limiter; tests inject a fake.

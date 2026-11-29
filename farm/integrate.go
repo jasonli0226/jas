@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/tools"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/tools"
 )
 
 // IntegratePart names the integrator in progress lines and its log dir.

@@ -1,4 +1,4 @@
-module github.com/jasonli0226/jas
+module github.com/jasonli0226/jas-agent
 
 go 1.27
 

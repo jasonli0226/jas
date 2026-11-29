@@ -13,9 +13,9 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/farm"
-	"github.com/jasonli0226/jas/settings"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/farm"
+	"github.com/jasonli0226/jas-agent/settings"
 )
 
 // farmRunOnlyFlags are jas farm run flags that are not stored settings.

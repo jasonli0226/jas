@@ -1,7 +1,9 @@
-# jas
+# jas-agent
 
 > A tiny, fast coding-agent harness in Go. Inline chat, a JSONL audit trail,
 > and CI-friendly `jas run`.
+
+The project is jas-agent; the command it installs is `jas`.
 
 **Status:** v1 — `jas` (chat), `jas run`, `jas config`, `jas auth`, `jas sessions`;
 `jas farm` is experimental. See [docs/design.md](docs/design.md).
@@ -45,7 +47,7 @@ the job — see design §14 and [docs/use-cases.md](docs/use-cases.md).
 With Go 1.27+:
 
 ```sh
-go install github.com/jasonli0226/jas/cmd/jas@latest
+go install github.com/jasonli0226/jas-agent/cmd/jas@latest
 ```
 
 To build from a clone:
@@ -419,7 +421,7 @@ and what jas deliberately isn't. Core bets:
 2. Inline chat and `jas run` share one harness (tools, approvals, event log)
 3. JSONL event log = checkpoint/resume + audit, no extra machinery
 
-Design-review decisions: [#1](https://github.com/jasonli0226/jas/issues/1)–[#13](https://github.com/jasonli0226/jas/issues/13).
+Design-review decisions: [#1](https://github.com/jasonli0226/jas-agent/issues/1)–[#13](https://github.com/jasonli0226/jas-agent/issues/13).
 
 ## License
 

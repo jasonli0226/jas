@@ -7,7 +7,7 @@ import (
 	"math"
 	"sync"
 
-	"github.com/jasonli0226/jas/providers"
+	"github.com/jasonli0226/jas-agent/providers"
 )
 
 // TokenPool caps the tokens a run may spend. Requests reserve their estimate

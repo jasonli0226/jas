@@ -6,8 +6,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/providers/fake"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
 // A run shows the loader line above the input: a spinner frame, what the

@@ -7,7 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/jasonli0226/jas/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
 func pickKey(p *picker, k string) (pickResult, string) {

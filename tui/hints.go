@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/jasonli0226/jas/core"
+	"github.com/jasonli0226/jas-agent/core"
 )
 
 // Hints teach a command at the moment it would help. Each shows once per

@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/internal/testutil"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
 )
 
 func jasWithStdin(t *testing.T, home, stdin string, args ...string) (string, int) {

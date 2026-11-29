@@ -14,7 +14,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/jasonli0226/jas/core"
+	"github.com/jasonli0226/jas-agent/core"
 )
 
 // State is where a dream stands in its life cycle.

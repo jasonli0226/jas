@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/settings"
-	"github.com/jasonli0226/jas/tools"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/settings"
+	"github.com/jasonli0226/jas-agent/tools"
 )
 
 const (

@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/providers"
-	"github.com/jasonli0226/jas/tools"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/providers"
+	"github.com/jasonli0226/jas-agent/tools"
 )
 
 func call(t *testing.T, tool core.Tool, ws string, args any) core.Result {

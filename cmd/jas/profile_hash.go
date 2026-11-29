@@ -8,8 +8,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/jasonli0226/jas/settings"
-	"github.com/jasonli0226/jas/skills"
+	"github.com/jasonli0226/jas-agent/settings"
+	"github.com/jasonli0226/jas-agent/skills"
 )
 
 // hashedSkill is one skill as profileHash sees it: its name and the sha256

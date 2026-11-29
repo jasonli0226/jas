@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/jasonli0226/jas/core"
+	"github.com/jasonli0226/jas-agent/core"
 )
 
 // DiffViolations returns the repo-relative slash paths in dir that changed

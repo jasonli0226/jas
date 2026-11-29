@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jasonli0226/jas/memory"
+	"github.com/jasonli0226/jas-agent/memory"
 )
 
 // Lint issue kinds. KindDanglingLink is advisory.

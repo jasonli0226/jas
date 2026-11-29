@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/dream"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/dream"
 )
 
 // dreamSubcommands are the words after jas dream that are not run flags.

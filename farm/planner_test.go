@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/providers/fake"
-	"github.com/jasonli0226/jas/tools"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/providers/fake"
+	"github.com/jasonli0226/jas-agent/tools"
 )
 
 const goodPlan = "task: t\nparts:\n  - id: a\n    role: coder\n    goal: g\n    owns: [\"core/**\"]\n  - id: b\n    role: coder\n    goal: g\n    owns: [\"cmd/**\"]\nwhy_split: two packages\n"

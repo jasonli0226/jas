@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/settings"
-	"github.com/jasonli0226/jas/skills"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/settings"
+	"github.com/jasonli0226/jas-agent/skills"
 )
 
 // reloadContext re-resolves the active profile's chain (a changed

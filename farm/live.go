@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jasonli0226/jas/core"
+	"github.com/jasonli0226/jas-agent/core"
 )
 
 // A running farm holds <home>/run/<farm-id>.lock for its lifetime, so

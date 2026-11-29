@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/farm"
+	"github.com/jasonli0226/jas-agent/farm"
 )
 
 func TestPrintFarmStatus_FinalLine(t *testing.T) {

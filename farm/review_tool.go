@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jasonli0226/jas/core"
+	"github.com/jasonli0226/jas-agent/core"
 )
 
 // Finding kinds a reviewer may post.

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jasonli0226/jas/providers"
+	"github.com/jasonli0226/jas-agent/providers"
 )
 
 // CompactConfig tunes context compaction.

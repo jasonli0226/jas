@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/providers"
-	"github.com/jasonli0226/jas/tools"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/providers"
+	"github.com/jasonli0226/jas-agent/tools"
 )
 
 const (

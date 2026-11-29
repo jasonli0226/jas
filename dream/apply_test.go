@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jasonli0226/jas/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
 const testID = "20261113T090000-beef"

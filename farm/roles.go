@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/jasonli0226/jas/core"
+	"github.com/jasonli0226/jas-agent/core"
 )
 
 const testerPrompt = "Write and fix tests only. If non-test code must change, post a blocked board entry instead of changing it."

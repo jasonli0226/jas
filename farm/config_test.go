@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jasonli0226/jas/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
 func write(t *testing.T, path, body string) {

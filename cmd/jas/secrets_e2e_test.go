@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/internal/testutil"
-	"github.com/jasonli0226/jas/providers/fake"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
 const (

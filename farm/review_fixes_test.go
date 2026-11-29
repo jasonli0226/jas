@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/internal/assert"
-	"github.com/jasonli0226/jas/providers/fake"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
 func TestAttachServer_IntegrateEndedDropsIntegrateSteersOnly(t *testing.T) {

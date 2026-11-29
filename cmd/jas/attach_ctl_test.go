@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jasonli0226/jas/farm"
+	"github.com/jasonli0226/jas-agent/farm"
 )
 
 const ctlWait = 5 * time.Second

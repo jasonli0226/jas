@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jasonli0226/jas/core"
+	"github.com/jasonli0226/jas-agent/core"
 )
 
 // progressArgRunes caps the argument shown on a tool line.

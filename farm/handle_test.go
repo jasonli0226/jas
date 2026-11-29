@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/providers"
-	"github.com/jasonli0226/jas/providers/fake"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/providers"
+	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
 // gated returns turns for part a that write a file, then hold until release

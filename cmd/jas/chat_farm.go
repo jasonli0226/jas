@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/farm"
-	"github.com/jasonli0226/jas/tui"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/farm"
+	"github.com/jasonli0226/jas-agent/tui"
 )
 
 // chatFarmer is the chat's farm port (tui.Farmer) over the same planner,

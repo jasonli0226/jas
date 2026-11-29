@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jasonli0226/jas/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
 func symlinkOrSkip(t *testing.T, target, link string) {

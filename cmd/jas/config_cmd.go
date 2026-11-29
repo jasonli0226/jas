@@ -9,8 +9,8 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/jasonli0226/jas/core"
-	"github.com/jasonli0226/jas/settings"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/settings"
 )
 
 const configUsage = `usage:
