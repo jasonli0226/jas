@@ -166,8 +166,13 @@ func decideProjectTrust(root, home string, project []skills.Skill, interactive, 
 	pt := projectTrust{path: path, content: content, hasFile: hasFile, trusted: flagTrust}
 	farmCfg := readFarmConfig(root)
 	settingsFiles := readProjectSettings(root)
-	pt.scenarioRaw = readScenarioFile(root)
-	pt.scenario, pt.scenarioErr = parseScenario(pt.scenarioRaw)
+	var readErr error
+	pt.scenarioRaw, readErr = readScenarioFile(root)
+	if readErr != nil {
+		pt.scenarioErr = readErr
+	} else {
+		pt.scenario, pt.scenarioErr = parseScenario(pt.scenarioRaw)
+	}
 	onlyContext := len(project) == 0 && farmCfg == nil && pt.scenarioRaw == nil && len(settingsFiles) == 0
 	if !hasFile && onlyContext {
 		return pt, nil
@@ -324,7 +329,7 @@ func trustBundle(content []byte, project []skills.Skill, farmCfg, scenarioRaw []
 func currentTrustBundle(root string, denied func(string) bool) []byte {
 	_, content, _ := core.FindContextFile(root)
 	project, _ := skills.Discover(skills.ProjectSources(root), denied)
-	return trustBundle(content, project, readFarmConfig(root), readScenarioFile(root), readProjectSettings(root))
+	return trustBundle(content, project, readFarmConfig(root), scenarioBytes(root), readProjectSettings(root))
 }
 
 // catalogHome is the home directory the skill catalog writes as ~/,
@@ -443,5 +448,5 @@ func workerBundleHash(root string) string {
 			project[i].Location = filepath.ToSlash(rel)
 		}
 	}
-	return core.ContentHash(trustBundle(content, project, nil, readScenarioFile(root), nil))
+	return core.ContentHash(trustBundle(content, project, nil, scenarioBytes(root), nil))
 }

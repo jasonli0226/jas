@@ -400,3 +400,49 @@ func TestReload_DropsProjectGrantsForChangedCommands(t *testing.T) {
 	assert.Eq(t, gate.Grants().Covers("project", args("gone")), false)
 	assert.Eq(t, gate.Grants().Covers("project", args("lint")), true)
 }
+
+// An unreadable scenario file is an error, never silently absent.
+func TestScenario_UnreadableIsError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a chmod 000 file")
+	}
+	root := t.TempDir()
+	writeScenario(t, root, "check: npm test\nprotect: [dist/**]\n")
+	path := filepath.Join(root, scenario.File)
+	assert.NoErr(t, os.Chmod(path, 0))
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+
+	_, err := readScenarioFile(root)
+	if err == nil {
+		t.Fatal("unreadable scenario read without error")
+	}
+	assert.Contains(t, err.Error(), scenario.File)
+
+	sc, scErr := resolveScenario(scenarioTrust(t, root, true), nil)
+	if sc != nil || scErr == nil {
+		t.Fatalf("trusted unreadable scenario resolved to %v, %v", sc, scErr)
+	}
+	assert.Contains(t, scErr.Error(), scenario.File)
+	assert.Contains(t, scenarioErrNotice(scErr), "runs without it")
+
+	// Absent stays absent.
+	empty := t.TempDir()
+	raw, err := readScenarioFile(empty)
+	assert.NoErr(t, err)
+	assert.Eq(t, raw == nil, true)
+}
+
+func TestRun_UnreadableScenarioExit2(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a chmod 000 file")
+	}
+	proj := t.TempDir()
+	writeScenario(t, proj, "check: true\n")
+	path := filepath.Join(proj, scenario.File)
+	assert.NoErr(t, os.Chmod(path, 0))
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	url, _ := testutil.FakeOpenAI(t, []fake.Turn{{Text: "a"}})
+	_, errOut, code := runJasIn(t, proj, jasEnv(t.TempDir(), url), "run", "--json", "--trust-project", "q")
+	assert.Eq(t, code, 2)
+	assert.Contains(t, errOut, scenario.File)
+}

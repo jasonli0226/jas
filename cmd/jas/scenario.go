@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -17,19 +19,31 @@ import (
 // scenarioLabelCommands is how many scenario commands the trust prompt lists.
 const scenarioLabelCommands = 5
 
-// readScenarioFile returns root's .jas/scenario.yaml, or nil when absent (or
-// unreadable). Its commands run, so it joins the trust decision.
-func readScenarioFile(root string) []byte {
+// readScenarioFile returns root's .jas/scenario.yaml, or nil when it does not
+// exist. Its commands run, so it joins the trust decision. Any other read
+// error (permissions, a directory) returns an empty non-nil file, so the
+// scenario still counts as present, and the error naming the file: it must
+// not silently disable enforcement.
+func readScenarioFile(root string) ([]byte, error) {
 	if root == "" {
-		return nil
+		return nil, nil
 	}
 	b, err := os.ReadFile(filepath.Join(root, scenario.File))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return []byte{}, fmt.Errorf("%s: %w", scenario.File, err)
 	}
 	if b == nil {
 		b = []byte{}
 	}
+	return b, nil
+}
+
+// scenarioBytes is readScenarioFile for callers that only hash the file.
+func scenarioBytes(root string) []byte {
+	b, _ := readScenarioFile(root)
 	return b
 }
 
