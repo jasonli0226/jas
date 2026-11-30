@@ -673,7 +673,8 @@ tools:                          # named commands, run through the project tool
 
 `tools.<name>` takes `run`, `description`, `approve` (only `always`) and
 `timeout` (default 10 minutes). Names match `[a-z0-9_-]+`. In `edit_check`,
-`{file}` in `run` is the edited path; each command stops after 30 seconds.
+`{file}` in `run` is the edited path, shell-quoted by jas (write `{file}`, not
+`"{file}"`); each command stops after 30 seconds.
 Globs and paths are relative to the repo root and read in clean form
 (`./dist/**` is `dist/**`, `dist/` is `dist`). A glob matches files, not
 directories: `dist` protects only a file named `dist`; write `dist/**` for
@@ -714,7 +715,7 @@ scenario a session used.
 are in its description. A call counts as `shell` for approvals and grants
 (grant key `project <name>`; `/reload` or a profile switch drops the grant of a tool whose `run` changed or that is gone). `approve: always` asks every time at every
 approval level and no grant covers it. In a run that cannot ask (`jas run` with no
-terminal, the farm planner) such a tool is refused with a tool error the model sees,
+terminal) such a tool is refused with a tool error the model sees,
 not exit 5. Output is redacted like `shell`'s.
 
 **The farm layer.** The farm reads `check`, `generated` and `build` / `lint`

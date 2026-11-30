@@ -34,7 +34,7 @@ var (
 
 // NewTool returns the project tool for the scenario's named tools, or nil
 // when there are none. canAsk is false for a run that cannot put a call to
-// the user (headless jas run, the farm planner); an approve: always tool is
+// the user (headless jas run); an approve: always tool is
 // then refused before the gate. The chat and farm workers, which ask through
 // their gates, pass true.
 func NewTool(named map[string]Tool, canAsk bool) core.Tool {
