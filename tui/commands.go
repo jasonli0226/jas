@@ -38,13 +38,18 @@ var commands = map[string]func(*Model, string) tea.Cmd{
 	"settings": (*Model).cmdSettings,
 	"farm":     (*Model).cmdFarm,
 	"memory":   (*Model).cmdMemory,
+	"check":    (*Model).cmdCheck,
 }
 
 // idleOnly commands are refused during a run. That is what keeps
 // Session.SetModel, Session.SetTitle, Session.SetSystem, Session.Messages,
 // Session.Compact and Live.Close off a session while its Send is running, and
 // what keeps the generation steady during a run.
-var idleOnly = map[string]bool{"new": true, "model": true, "name": true, "resume": true, "compact": true, "reload": true, "profile": true}
+var idleOnly = map[string]bool{"new": true, "model": true, "name": true, "resume": true, "compact": true, "reload": true, "profile": true, "check": true}
+
+// checkBlocked commands wait for a running scenario check, which logs to
+// the current session and reads the scenario a reload or switch replaces.
+var checkBlocked = map[string]bool{"new": true, "resume": true, "reload": true, "profile": true}
 
 const helpText = `commands
   /help                  this list
@@ -56,6 +61,7 @@ const helpText = `commands
   /reload                reload AGENTS.md, skills and project context into this session
   /profile [name]        switch profile (skills, AGENTS.md, settings)
   /memory                show memory dirs and index size
+  /check                 run the scenario check (.jas/scenario.yaml check:)
   /settings              open settings picker (enums get a value picker)
   /settings <key> [val]  show or set a setting (default write: local; global in an untrusted project;
                          --global, --in-profile (the active profile), --project or --local picks the file)
@@ -177,6 +183,7 @@ var commandDesc = map[string]string{
 	"settings": "open settings picker",
 	"farm":     "plan or show a farm",
 	"memory":   "show memory dirs and index size",
+	"check":    "run the project check",
 }
 
 // slashMenu is the / menu for the input: open while the input is a / name
@@ -248,6 +255,9 @@ func (m *Model) command(text string) tea.Cmd {
 	}
 	if (name == "new" || name == "resume") && m.bang != nil {
 		return m.notice(bangWaitNotice)
+	}
+	if checkBlocked[name] && m.checking != nil {
+		return m.notice(checkRunning)
 	}
 	m.input.Reset()
 	return run(m, arg)
@@ -485,8 +495,9 @@ func (m *Model) applySetting(scope, key, value string) tea.Cmd {
 }
 
 // applyLive applies a setting's effective value to the running chat. approve,
-// model, hints and farm_bell change now; every other key is read when a
-// session starts, so it waits for /new and the notice says so.
+// model, hints and farm_bell change now, and scenario_check is read at each
+// turn end; every other key is read when a session starts, so it waits for
+// /new and the notice says so.
 func (m *Model) applyLive(key, value string) tea.Cmd {
 	switch key {
 	case "approve":
@@ -506,6 +517,8 @@ func (m *Model) applyLive(key, value string) tea.Cmd {
 		m.o.Hints = value == "true"
 	case "farm_bell":
 		m.o.FarmBell = value == "true"
+	case "scenario_check":
+		// read at every turn end
 	default:
 		return m.notice(key + " takes effect on /new")
 	}

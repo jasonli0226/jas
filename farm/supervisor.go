@@ -12,6 +12,7 @@ import (
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/providers"
+	"github.com/jasonli0226/jas-agent/scenario"
 	"github.com/jasonli0226/jas-agent/sessions"
 )
 
@@ -71,6 +72,11 @@ type Supervisor struct {
 	// Gen is the run's generated files (ResolveGenerated): undone in part
 	// worktrees outside a part's owns, regenerated on the merged tree.
 	Gen []Generated
+	// EditCheck and ScenarioTool are the trusted scenario's edit checks and
+	// project tool (nil: none), given to every worker and the integrator;
+	// see withScenario.
+	EditCheck    []scenario.EditCheck
+	ScenarioTool core.Tool
 
 	ctl      controls // the owner's live controls (Handle)
 	soft     context.Context

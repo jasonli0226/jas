@@ -94,11 +94,21 @@ type ExecPolicy struct {
 	// Writes limits where write and edit may change files; nil is
 	// unrestricted. See WriteAllowed.
 	Writes []WriteRule
+	// Protect lists paths write and edit must never change, whatever
+	// Writes allows; nil protects nothing. It only adds to the deny floor.
+	// See ProtectedBy.
+	Protect []ProtectRule
 }
 
 // WriteRule restricts writable paths. A path matches a rule when it matches
 // every glob in All; a path is writable when any rule matches.
 type WriteRule struct{ All []string }
+
+// ProtectRule names a path write and edit must refuse.
+type ProtectRule struct {
+	Glob       string // root-relative doublestar glob, or an exact path for a generated file
+	Regenerate string // non-empty: the path is generated; the refusal names this command
+}
 
 // Tool is one capability offered to the model.
 type Tool interface {
@@ -128,6 +138,21 @@ func NewRegistry(tools ...Tool) *Registry {
 func (r *Registry) Get(name string) (Tool, bool) {
 	t, ok := r.tools[name]
 	return t, ok
+}
+
+// Replace returns a copy of r with the tool called name swapped for t, or
+// removed when t is nil; r itself is unchanged.
+func (r *Registry) Replace(name string, t Tool) *Registry {
+	m := make(map[string]Tool, len(r.tools)+1)
+	for n, tool := range r.tools {
+		if n != name {
+			m[n] = tool
+		}
+	}
+	if t != nil {
+		m[t.Name()] = t
+	}
+	return &Registry{tools: m}
 }
 
 // Specs returns tool specs sorted by name so the prompt prefix is stable.

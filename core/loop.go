@@ -50,6 +50,13 @@ type RunConfig struct {
 	Tokens          *TokenPool     // nil = no token cap
 	Compact         *CompactConfig // nil = compaction off (the jas run default)
 	WrapUp          bool           // ask for a final answer at the turn or token cap
+	// Check, when set, runs after a successful answer (round 1) and after
+	// the fix round (round 2). failed on round 1 sends fix as one more user
+	// message on the same session, within the turns left; failed on round 2
+	// exits ExitUnmet. nil = no check (jas run without a scenario check).
+	Check func(ctx context.Context, round int) (fix string, failed bool)
+	// CheckCmd names the check in the ExitUnmet reason.
+	CheckCmd string
 }
 
 // Summary describes a finished run.
@@ -72,9 +79,65 @@ func Run(ctx context.Context, c RunConfig) (Summary, error) {
 		return Summary{}, err
 	}
 	res, sendErr := sess.Send(ctx, c.Prompt)
-	closeErr := sess.Close(res.Status, res.Code)
-	return finish(Summary{Turns: res.Turns, Usage: res.Usage, Final: res.Final, Messages: sess.Messages()},
-		res.Code, res.Reason, errors.Join(sendErr, closeErr))
+	sum := Summary{Turns: res.Turns, Usage: res.Usage, Final: res.Final}
+	end := outcome{status: res.Status, code: res.Code, reason: res.Reason}
+	if c.Check != nil && res.Code == ExitOK && sendErr == nil {
+		var fixed bool
+		end, fixed, sendErr = sess.checkRounds(ctx, c)
+		if fixed {
+			sum = Summary{Turns: sess.turns, Usage: sess.usage, Final: end.final}
+		}
+	}
+	closeErr := sess.Close(end.status, end.code)
+	sum.Messages = sess.Messages()
+	return finish(sum, end.code, end.reason, errors.Join(sendErr, closeErr))
+}
+
+// outcome is how a run ends: session_ended's status, code and reason, and
+// the fix round's final answer when there was one.
+type outcome struct {
+	status, reason, final string
+	code                  int
+}
+
+// checkRounds runs c.Check after a successful Send: on a round-1 failure
+// it sends the fix text within the turns left, then checks again. fixed
+// reports that the fix round ran (its answer is end.final).
+func (s *Session) checkRounds(ctx context.Context, c RunConfig) (end outcome, fixed bool, err error) {
+	fix, failed := c.Check(ctx, 1)
+	if !failed {
+		return outcome{status: endOK}, false, nil
+	}
+	if ctx.Err() != nil { // --timeout or Ctrl-C cut the check off: no fix round
+		return s.stopWith(s.ctxEnd(ctx)), false, s.logErr
+	}
+	left := s.c.MaxTurns - s.turns
+	if left <= 0 {
+		return s.stopWith(endTurnCap, ExitTurnCap, s.turnCapReason()), false, nil
+	}
+	s.c.MaxTurns = left
+	res, err := s.Send(ctx, fix)
+	end = outcome{status: res.Status, code: res.Code, reason: res.Reason, final: res.Final}
+	if res.Code != ExitOK || err != nil {
+		return end, true, err
+	}
+	if _, failed = c.Check(ctx, 2); !failed {
+		return end, true, nil
+	}
+	if ctx.Err() != nil { // the check was cut off by --timeout or Ctrl-C
+		out := s.stopWith(s.ctxEnd(ctx))
+		out.final = res.Final
+		return out, true, s.logErr
+	}
+	out := s.stopWith(endFailed, ExitUnmet, "check failed after the fix round: "+c.CheckCmd)
+	out.final = res.Final
+	return out, true, nil
+}
+
+// stopWith ends the run outside a Send: session_ended reports reason.
+func (s *Session) stopWith(status string, code int, reason string) outcome {
+	s.reason = reason
+	return outcome{status: status, code: code, reason: reason}
 }
 
 func textOf(m providers.Message) string {

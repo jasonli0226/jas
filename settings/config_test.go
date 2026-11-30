@@ -409,3 +409,27 @@ func TestBuild_VendorNamedProviderWarns(t *testing.T) {
 	assert.NoErr(t, err)
 	assert.Eq(t, len(r.Warnings), 0)
 }
+
+func TestKeys_ScenarioCheck(t *testing.T) {
+	k, ok := LookupKey("scenario_check")
+	if !ok {
+		t.Fatal("scenario_check is not a key")
+	}
+	assert.Eq(t, k.Default, "off")
+	assert.Eq(t, len(k.Options), 2)
+	assert.Eq(t, k.Options[0]+","+k.Options[1], "off,turn")
+	assert.NoErr(t, k.Validate("turn"))
+	assert.NoErr(t, k.Validate("off"))
+	if k.Validate("on") == nil {
+		t.Fatal("scenario_check=on should be rejected")
+	}
+
+	env := envOf(map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1"})
+	r, err := Resolve(nil, env, Layers{}).Build()
+	assert.NoErr(t, err)
+	assert.Eq(t, r.ScenarioCheck, "off")
+	env = envOf(map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1", "JAS_SCENARIO_CHECK": "turn"})
+	r, err = Resolve(nil, env, Layers{}).Build()
+	assert.NoErr(t, err)
+	assert.Eq(t, r.ScenarioCheck, "turn")
+}

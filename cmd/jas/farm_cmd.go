@@ -156,6 +156,9 @@ func planFarm(ctx context.Context, pa planArgs, direct bool) (*env, string, bool
 	if err != nil {
 		return nil, "", false, err
 	}
+	if err := e.invalidScenario(); err != nil {
+		return nil, "", false, err
+	}
 	path, approved, err := planWith(ctx, e, pa, direct)
 	return e, path, approved, err
 }
@@ -281,7 +284,7 @@ func farmPreflight(ctx context.Context, e *env, pa planArgs) (preflighted, error
 
 // noCheckMsg says how to set the farm's check.
 func noCheckMsg(e *env) string {
-	return "no check command: set check: in .jas/farm.yaml (needs a trusted project) or in " + filepath.Join(e.home, "farm.yaml")
+	return "no check command: set check: in .jas/scenario.yaml or .jas/farm.yaml (needs a trusted project) or in " + filepath.Join(e.home, "farm.yaml")
 }
 
 func checkLooksTrivial(check string) bool {

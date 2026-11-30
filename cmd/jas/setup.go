@@ -13,6 +13,7 @@ import (
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/memory"
 	"github.com/jasonli0226/jas-agent/providers"
+	"github.com/jasonli0226/jas-agent/scenario"
 	"github.com/jasonli0226/jas-agent/sessions"
 	"github.com/jasonli0226/jas-agent/settings"
 	"github.com/jasonli0226/jas-agent/skills"
@@ -46,6 +47,8 @@ type env struct {
 	prof            profileState
 	profHash        string // profile_hash of what pc and skillList loaded from prof
 	mem             memoryState
+	scenario        *scenario.Scenario // nil: none, untrusted or invalid
+	scenarioErr     error              // set when the trusted file is invalid
 }
 
 // memoryState is the session's memory: its dirs, the resolved setting and
@@ -245,6 +248,8 @@ func prepare(ctx context.Context, flags map[string]string, trust bool) (*env, er
 		return nil, err
 	}
 	e.trust = trust
+	e.scenario, e.scenarioErr = resolveScenario(pt, e.warn)
+	e.policy.Protect = protectRules(e.scenario)
 	pc := buildProjectContext(pt, projectSkills, userSkills, e.prof, e.red.Redact, e.warn)
 	skillList, skillDirs := listedSkills(pc.skills)
 	e.policy.ReadRoots = skillDirs

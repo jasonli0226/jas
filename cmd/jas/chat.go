@@ -66,6 +66,9 @@ func chatCmd(ctx context.Context, args []string) error {
 	if ctx.Err() != nil { // Ctrl-C at the trust prompt: never start the chat
 		return interrupted()
 	}
+	if e.scenarioErr != nil {
+		e.warn(scenarioErrNotice(e.scenarioErr))
+	}
 	e.warnUnknownWindow(e.cfg.Model)
 	return chatExit(ctx, tui.Run(ctx, &chatBackend{e: e, memFresh: true}, tui.Options{
 		Level: e.level, Model: e.cfg.Model, Root: e.root, Windows: runtime.GOOS == "windows", Version: version,
@@ -177,6 +180,10 @@ type chatBackend struct {
 	// memFresh is true while env's memory is the one prepare just loaded:
 	// the chat's first session starts on it without loading it again.
 	memFresh bool
+	// wrote is set when a write or edit succeeds; TakeTouched resets it.
+	wrote atomic.Bool
+	// checkLog is the live session's log, for /check's check_ran.
+	checkLog atomic.Pointer[checkLogRef]
 }
 
 // loadSessionMemory reloads memory for a session about to start (/new,
@@ -256,6 +263,7 @@ func (b *chatBackend) NewSession(model string, ui core.UI, gate core.Gate) (*tui
 	memNotices := b.loadSessionMemory()
 	c := b.configProv(prov, provName, baseURL, bare, log, ui, gate)
 	rec.attach(&c, b.e.root)
+	b.trackWrites(c.Exec) // after attach, which sets Touched
 	s, err := core.NewSession(c)
 	if err != nil {
 		err = errors.Join(err, rec.close(), log.Close())
@@ -306,6 +314,7 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	memNotices := b.loadSessionMemory() // a resumed session sees the current index
 	c := b.configProv(prov, provName, baseURL, bare, log, ui, gate)
 	rec.attach(&c, b.e.root)
+	b.trackWrites(c.Exec) // after attach, which sets Touched
 	s, err := core.ResumeSession(c, st)
 	if err != nil {
 		return nil, nil, errors.Join(err, rec.close(), log.Close())
@@ -328,8 +337,8 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 	e := b.e
 	ui = core.NewRedactingUI(ui, e.red.Redact)
 	log = core.NewUILog(log, ui)
-	toolset := tools.SessionTools(e.cfg.WebTools, e.cfg.SearchBaseURL)
-	b.Farmer() // sets b.farmer
+	toolset := e.scenarioTools(true) // the chat asks for an approve: always tool
+	b.Farmer()                       // sets b.farmer
 	toolset = append(toolset, suggestFarm{ui: ui, available: b.farmer.Available, tree: b.farmer.TreeReady})
 	b.publishMemoryGuard()
 	exec := &core.Executor{
@@ -337,8 +346,12 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 		Policy: e.policy, Gate: gate, Log: log, Filter: e.red.Filter, Redact: e.red.Redact,
 		WriteGuard: b.checkMemoryWrite, WritePrecheck: b.precheckMemoryWrite,
 	}
+	e.wireScenario(exec, log)
 	meta := e.sessionMeta(model)
 	meta["provider"], meta["base_url"] = provName, baseURL
+	if sc := e.scenarioMeta(); sc != nil {
+		meta["scenario"] = sc
+	}
 	return core.SessionConfig{
 		Provider: prov, Model: model, System: e.pc.system,
 		Exec: exec, Log: log, UI: ui, MaxTurns: e.cfg.MaxTurns,
@@ -349,6 +362,7 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 }
 
 func (b *chatBackend) live(provName, path, model string, log core.EventLog, s *core.Session, bud *core.Budget, rec chatRecord) *tui.Live {
+	b.checkLog.Store(&checkLogRef{log: log})
 	return &tui.Live{
 		Session: s, ID: filepath.Base(filepath.Dir(path)), Path: path, Model: model, Provider: provName, Budget: bud,
 		Close: func(status string, code int) error {
@@ -719,8 +733,9 @@ func (b *chatBackend) Reload(s *core.Session, ask func(string) string) ([]string
 	s.SetReadRoots(roots)
 	s.SetProfileSkills(b.e.policy.ProfileSkills, b.e.policy.InheritedSkills) // the chain may have changed
 	s.SetProfileMemory(b.e.policy.ProfileMemory)                             // memory may have turned on or off
+	b.e.rewireScenario(s)                                                    // before SetSystem: the tools count in its overhead
 	files := contextFilesMeta(b.e.pc.files)
-	meta := b.e.withProfileReceipt(map[string]any{"context_files": files, "skills": b.e.skillList})
+	meta := b.e.reloadMeta(map[string]any{"context_files": files, "skills": b.e.skillList})
 	if err := s.SetSystem(b.e.pc.system, meta); err != nil {
 		return notices, err
 	}

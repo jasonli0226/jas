@@ -17,7 +17,7 @@ const switchProfileSource = settings.Source("/profile")
 
 // liveSettings are the keys the chat applies to a running session (tui
 // applyLive); every other key waits for /new.
-var liveSettings = []string{"approve", "model", "hints", "farm_bell"}
+var liveSettings = []string{"approve", "model", "hints", "farm_bell", "scenario_check"}
 
 // MemoryReport is the /memory text, read fresh from the memory files. A
 // failure is the text, so /memory still answers.
@@ -90,7 +90,8 @@ func (b *chatBackend) SwitchProfile(s *core.Session, name string, ask func(strin
 	s.SetReadRoots(roots)
 	s.SetProfileSkills(e.policy.ProfileSkills, e.policy.InheritedSkills)
 	s.SetProfileMemory(e.policy.ProfileMemory)
-	err = s.SetSystem(e.pc.system, e.withProfileReceipt(map[string]any{"context_files": files, "skills": e.skillList}))
+	e.rewireScenario(s)
+	err = s.SetSystem(e.pc.system, e.reloadMeta(map[string]any{"context_files": files, "skills": e.skillList}))
 	if lerr := s.LogProfileChanged(e.withProfileReceipt(map[string]any{
 		"from": from, "to": e.activeProfile(), "context_files": files, "skills": e.skillList, "deferred": sw.Deferred,
 	})); err == nil {

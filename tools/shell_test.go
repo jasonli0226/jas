@@ -241,3 +241,23 @@ func TestShell_BlocksPrintenvBestEffort(t *testing.T) {
 	assert.Eq(t, r.IsError, false)
 	assert.Contains(t, r.Output, "x")
 }
+
+func TestRunCommand_MatchesShell(t *testing.T) {
+	r, err := RunCommand(context.Background(), policy(t), "echo partial; sleep 5", 2*time.Second)
+	assert.NoErr(t, err)
+	assert.Eq(t, r.IsError, true)
+	assert.Contains(t, r.Output, "partial")
+	assert.Contains(t, r.Output, "[timed out after 2s]")
+
+	r, err = RunCommand(context.Background(), policy(t), "echo hi; exit 3", time.Minute)
+	assert.NoErr(t, err)
+	assert.Eq(t, r.IsError, false)
+	assert.Contains(t, r.Output, "hi")
+	assert.Contains(t, r.Output, "[exit status 3]")
+}
+
+func TestBlockedCommand_Exported(t *testing.T) {
+	p := policy(t)
+	assert.Eq(t, BlockedCommand(p, "cat .env"), blockedCommand(p, "cat .env"))
+	assert.Eq(t, BlockedCommand(p, "echo hi"), false)
+}

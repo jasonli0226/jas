@@ -33,7 +33,7 @@ default, a provider named like a vendor such as `qwen` takes `qwen/…` refs and
 jas warns, so write `openrouter/qwen/…` to stay on OpenRouter), `--provider`, `--base-url`,
 `--approve <level>`, `--profile`, `--max-turns`, `--max-output-tokens`,
 `--trust-project`; `jas run` adds `--json`, `--max-tokens`, `--timeout`,
-`--compact` and `--wrap-up`. `JAS_*` env vars override
+`--compact`, `--wrap-up` and `--no-check`. `JAS_*` env vars override
 stored config; `JAS_HOME` moves `~/.jas`.
 
 ## Chat
@@ -70,6 +70,7 @@ show it.
 | `/compact [focus]` | summarize older messages to free context |
 | `/reload` | reload `AGENTS.md` / `CLAUDE.md`, skills and project context into this session |
 | `/memory` | memory mode, memory dirs, index size and note counts (same as `jas memory`) |
+| `/check` | run the scenario `check` now; on failure, offer to send its output to the model |
 | `/session` | session file, tokens used, context use |
 | `/thinking` | show or hide thinking |
 | `/approve [level]` | `never` / `shell` / `mutating` |
@@ -86,7 +87,8 @@ global > default. Keys: `profile`, `provider`, `model`, `base_url`, `approve`,
 `max_turns`, `max_tool_output`, `max_output_tokens`, `reasoning_effort`,
 `elide_at`, `keep_tool_results`, `cached_token_weight`, `redact_skip_paths`,
 `compact_reserve_tokens`, `compact_keep_tokens`, `compact_model`, `memory`,
-`web_tools`, `search_base_url`, `hints`, `farm_bell`, per-model
+`web_tools`, `search_base_url`, `hints`, `farm_bell`, `scenario_check`
+(`off` | `turn`: the chat checks after a turn that changed files), per-model
 `models.<name>.context_window` and named endpoints
 `providers.<name>.base_url`. Project (`<root>/.jas/config.json`) and local
 (`config.local.json`) files apply only in a trusted project; endpoint keys
@@ -189,7 +191,12 @@ worktree; a failure gets one fix round, in which the worker may answer
 then decides). Writes outside `owns`, shell ones too, also go back for that
 round. Root lockfiles (`generated`, detected by default) are undone in
 part worktrees without a fix round and regenerated once on the merged tree
-before `check`. A clean merge whose `check` fails is
+before `check`. A trusted `.jas/scenario.yaml` supplies `check`, `generated`
+and the `build`/`lint` vars (a project `.jas/farm.yaml` value still wins, with
+a notice; `jas farm vars` shows `(scenario)`); workers keep its `protect`
+rules and `edit_check`, and its `generated` paths are never writable, even
+inside a part's `owns`. Commit the scenario before a farm, or worktrees lose
+the project context. A clean merge whose `check` fails is
 handed to the integrator. A merged-tree `check` that edits or commits tracked
 files fails (changes undone, files listed); untracked build output is fine.
 At the failure prompt, answer `retry`, `drop` or
@@ -210,7 +217,7 @@ owner's next message says what to change: revise the task and call `suggest_farm
 (untrusted project, no `check`) it returns why: stop and ask the owner
 instead of doing the task yourself. On uncommitted changes or a repository
 with no commit, offer to commit (with the owner's ok), then suggest again. In a new or empty project, offer to set
-up a `check` first (`check:` in `.jas/farm.yaml`, committed), then suggest
+up a `check` first (`check:` in `.jas/scenario.yaml` or `.jas/farm.yaml`, committed), then suggest
 the farm again. A project
 with no `AGENTS.md`, project skills, `.jas/farm.yaml` or project settings is only trusted with
 `jas --trust-project`.

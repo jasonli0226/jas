@@ -12,6 +12,7 @@ import (
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/memory"
+	"github.com/jasonli0226/jas-agent/scenario"
 	"github.com/jasonli0226/jas-agent/settings"
 	"github.com/jasonli0226/jas-agent/skills"
 )
@@ -130,12 +131,19 @@ func (pc projectContext) readOnlyMemory(system string) string {
 	return system
 }
 
-// projectTrust is one trust decision and the context file it covered.
+// projectTrust is one trust decision and the context file and scenario it
+// covered.
 type projectTrust struct {
 	path    string
 	content []byte
 	hasFile bool
 	trusted bool
+	// scenarioRaw is .jas/scenario.yaml as read (nil: absent); scenario is
+	// it parsed, or scenarioErr why it is invalid. Both are set whatever
+	// the decision: resolveScenario applies it.
+	scenarioRaw []byte
+	scenario    *scenario.Scenario
+	scenarioErr error
 }
 
 // loadProjectContext decides project trust and builds the project context.
@@ -150,25 +158,34 @@ func loadProjectContext(root, home string, project, user []skills.Skill, prof pr
 }
 
 // decideProjectTrust applies the trust gate. One decision covers the context
-// file, every project skill, .jas/farm.yaml and the project settings files,
-// since each puts project-authored instructions, code or settings in a run.
+// file, every project skill, .jas/farm.yaml, .jas/scenario.yaml and the
+// project settings files, since each puts project-authored instructions,
+// code or settings in a run.
 func decideProjectTrust(root, home string, project []skills.Skill, interactive, flagTrust bool, ask func(string) string) (projectTrust, error) {
 	path, content, hasFile := core.FindContextFile(root)
 	pt := projectTrust{path: path, content: content, hasFile: hasFile, trusted: flagTrust}
 	farmCfg := readFarmConfig(root)
 	settingsFiles := readProjectSettings(root)
-	if !hasFile && len(project) == 0 && farmCfg == nil && len(settingsFiles) == 0 {
+	var readErr error
+	pt.scenarioRaw, readErr = readScenarioFile(root)
+	if readErr != nil {
+		pt.scenarioErr = readErr
+	} else {
+		pt.scenario, pt.scenarioErr = parseScenario(pt.scenarioRaw)
+	}
+	onlyContext := len(project) == 0 && farmCfg == nil && pt.scenarioRaw == nil && len(settingsFiles) == 0
+	if !hasFile && onlyContext {
 		return pt, nil
 	}
 	store := trustStore(home)
-	bundle := trustBundle(content, project, farmCfg, settingsFiles)
-	if !flagTrust && len(project) == 0 && farmCfg == nil && len(settingsFiles) == 0 {
+	bundle := trustBundle(content, project, farmCfg, pt.scenarioRaw, settingsFiles)
+	if !flagTrust && onlyContext {
 		if err := upgradeLegacyTrust(store, root, content, bundle); err != nil {
 			return projectTrust{}, err
 		}
 	}
-	load, err := core.DecideContextFile(trustLabel(path, project, farmCfg != nil, settingsFiles), root,
-		bundle, store, interactive, flagTrust, ask)
+	label := trustLabel(path, project, farmCfg != nil, scenarioTrustLabel(pt.scenarioRaw), settingsFiles)
+	load, err := core.DecideContextFile(label, root, bundle, store, interactive, flagTrust, ask)
 	if err != nil {
 		return projectTrust{}, err
 	}
@@ -229,7 +246,11 @@ func buildProjectContext(pt projectTrust, project, user []skills.Skill, prof pro
 		warn(fmt.Sprintf("skill list over %d bytes; not listing %d skills: %s", skills.MaxCatalogBytes, len(dropped), strings.Join(dropped, ", ")))
 	}
 	pc.skills = kept
-	pc.system = core.BuildSystem(core.BasePrompt, redact(skills.Catalog(pc.skills, home)), profileInstructions, instructions)
+	orientation := "" // the scenario's one line, after the project instructions
+	if pt.trusted && pt.scenario != nil {
+		orientation = redact(core.Sanitize(pt.scenario.Summary()))
+	}
+	pc.system = core.BuildSystem(core.BasePrompt, redact(skills.Catalog(pc.skills, home)), profileInstructions, instructions, orientation)
 	userKept, _ := skills.Fit(user, skills.MaxCatalogBytes, home) // the full list above already warned
 	pc.userSystem = core.BuildSystem(core.BasePrompt, redact(skills.Catalog(userKept, home)), profileInstructions)
 	return pc
@@ -240,8 +261,9 @@ const trustLabelSkills = 5
 
 // trustLabel names what the trust prompt covers, e.g.
 // "AGENTS.md and 2 project skills (deploy, lint)". Skill names are
-// validated lowercase words, so they are safe to print.
-func trustLabel(path string, project []skills.Skill, farmCfg bool, settingsFiles []projectFile) string {
+// validated lowercase words, so they are safe to print; scenarioLabel
+// (scenarioTrustLabel, "" for none) comes sanitized.
+func trustLabel(path string, project []skills.Skill, farmCfg bool, scenarioLabel string, settingsFiles []projectFile) string {
 	var parts []string
 	if path != "" {
 		parts = append(parts, filepath.Base(path))
@@ -265,6 +287,9 @@ func trustLabel(path string, project []skills.Skill, farmCfg bool, settingsFiles
 	if farmCfg {
 		parts = append(parts, ".jas/farm.yaml")
 	}
+	if scenarioLabel != "" {
+		parts = append(parts, scenarioLabel)
+	}
 	for _, f := range settingsFiles {
 		parts = append(parts, f.name)
 	}
@@ -272,11 +297,13 @@ func trustLabel(path string, project []skills.Skill, farmCfg bool, settingsFiles
 }
 
 // trustBundle is the content the trust store hashes: the context file, then
-// each project skill's location and SKILL.md, .jas/farm.yaml and the settings
-// files. Every section is length-prefixed, the context file too, so no split
-// of the bytes reads as another (a context file ending in what looks like a
-// settings section hashes differently from a real settings file).
-func trustBundle(content []byte, project []skills.Skill, farmCfg []byte, settingsFiles []projectFile) []byte {
+// each project skill's location and SKILL.md, .jas/farm.yaml,
+// .jas/scenario.yaml and the settings files. Every section is
+// length-prefixed, the context file too, so no split of the bytes reads as
+// another (a context file ending in what looks like a settings section
+// hashes differently from a real settings file). An absent file (nil) adds
+// no section, so a project without one hashes as it always did.
+func trustBundle(content []byte, project []skills.Skill, farmCfg, scenarioRaw []byte, settingsFiles []projectFile) []byte {
 	b := fmt.Appendf(nil, "context %d:", len(content))
 	b = append(b, content...)
 	for _, s := range project {
@@ -286,6 +313,10 @@ func trustBundle(content []byte, project []skills.Skill, farmCfg []byte, setting
 	if farmCfg != nil {
 		b = fmt.Appendf(b, "\x00farm.yaml %d:", len(farmCfg))
 		b = append(b, farmCfg...)
+	}
+	if scenarioRaw != nil {
+		b = fmt.Appendf(b, "\x00scenario.yaml %d:", len(scenarioRaw))
+		b = append(b, scenarioRaw...)
 	}
 	for _, f := range settingsFiles {
 		b = fmt.Appendf(b, "\x00%s %d:", f.name, len(f.content))
@@ -298,7 +329,7 @@ func trustBundle(content []byte, project []skills.Skill, farmCfg []byte, setting
 func currentTrustBundle(root string, denied func(string) bool) []byte {
 	_, content, _ := core.FindContextFile(root)
 	project, _ := skills.Discover(skills.ProjectSources(root), denied)
-	return trustBundle(content, project, readFarmConfig(root), readProjectSettings(root))
+	return trustBundle(content, project, readFarmConfig(root), scenarioBytes(root), readProjectSettings(root))
 }
 
 // catalogHome is the home directory the skill catalog writes as ~/,
@@ -387,8 +418,8 @@ func askLine(ctx context.Context, in *bufio.Reader, out io.Writer, prompt string
 
 // workerContext is the system prompt and trust decision for a farm worker in
 // worktree. The supervisor decided trust once for the main checkout; the
-// worker inherits it only when its context file and project skills hash-equal
-// main's. Otherwise it gets the prompt without project context: the
+// worker inherits it only when its context file, project skills and
+// .jas/scenario.yaml hash-equal main's. Otherwise it gets the prompt without project context: the
 // profile AGENTS.md and the user skill catalog stay (the owner wrote them,
 // so they need no trust), the project's AGENTS.md and skills go.
 // .jas/farm.yaml is left out of the comparison: workers never run it, and an
@@ -403,8 +434,9 @@ func workerContext(main projectContext, mainRoot, worktree string) (system strin
 	return main.userSystem, false
 }
 
-// workerBundleHash hashes what a worker loads from root: the context file and
-// every project skill. Unlike the trust-prompt bundle it excludes farm.yaml.
+// workerBundleHash hashes what a worker loads from root: the context file,
+// every project skill and the scenario. Unlike the trust-prompt bundle it
+// excludes farm.yaml.
 func workerBundleHash(root string) string {
 	if r, err := filepath.EvalSymlinks(root); err == nil { // Rel needs the root resolved too
 		root = r
@@ -416,5 +448,5 @@ func workerBundleHash(root string) string {
 			project[i].Location = filepath.ToSlash(rel)
 		}
 	}
-	return core.ContentHash(trustBundle(content, project, nil, nil))
+	return core.ContentHash(trustBundle(content, project, nil, scenarioBytes(root), nil))
 }

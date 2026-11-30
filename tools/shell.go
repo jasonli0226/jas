@@ -186,15 +186,29 @@ func (Shell) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage) 
 		return errResult("command is required")
 	}
 	if blockedCommand(p, a.Command) {
-		return errResult("blocked by deny pattern (best-effort, not a security boundary)")
+		return errResult(BlockedMessage)
 	}
-	timeout := shellTimeout(p, a.Timeout)
+	return RunCommand(ctx, p, a.Command, shellTimeout(p, a.Timeout))
+}
+
+// BlockedMessage is the tool error for a command the deny patterns block.
+const BlockedMessage = "blocked by deny pattern (best-effort, not a security boundary)"
+
+// BlockedCommand reports whether cmd matches the policy's deny patterns, the
+// best-effort floor the shell tool applies before running a command.
+func BlockedCommand(p core.ExecPolicy, cmd string) bool { return blockedCommand(p, cmd) }
+
+// RunCommand runs cmd in the platform shell in the policy root, bounded by
+// timeout, and reports it the way the shell tool does: combined output capped
+// at the policy's limit, the exit status when non-zero, and a timeout note.
+// Cancelling ctx returns an error. It does not check deny patterns.
+func RunCommand(ctx context.Context, p core.ExecPolicy, cmd string, timeout time.Duration) (core.Result, error) {
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	limit := p.OutputLimit()
 	out := &cappedBuffer{max: limit * captureFactor}
-	_, runErr := RunShell(tctx, p.Root, a.Command, ShellEnv(p.Env), out)
+	_, runErr := RunShell(tctx, p.Root, cmd, ShellEnv(p.Env), out)
 	if ctx.Err() != nil {
 		return core.Result{}, fmt.Errorf("shell: cancelled: %w", ctx.Err())
 	}

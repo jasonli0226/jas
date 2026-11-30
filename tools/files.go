@@ -30,6 +30,17 @@ func writeLimitResult(path string) core.Result {
 	}
 }
 
+// protectResult refuses a write or edit to a path in ExecPolicy.Protect. The
+// executor refuses first; this covers callers without it.
+func protectResult(p core.ExecPolicy, full string) (core.Result, bool) {
+	rule, ok := p.ProtectedBy(full)
+	if !ok {
+		return core.Result{}, false
+	}
+	rel, _ := p.RelPath(full)
+	return core.Result{Output: core.ProtectMessage(rel, rule), IsError: true, Denied: true}, true
+}
+
 func errResult(format string, a ...any) (core.Result, error) {
 	return core.Result{Output: fmt.Sprintf(format, a...), IsError: true}, nil
 }
@@ -275,6 +286,9 @@ func (Write) plan(ctx context.Context, p core.ExecPolicy, args json.RawMessage) 
 	if err != nil {
 		return fail("%v", err)
 	}
+	if res, refused := protectResult(p, full); refused {
+		return writePlan{}, &res, nil
+	}
 	if !p.WriteAllowed(full) {
 		res := writeLimitResult(a.Path)
 		return writePlan{}, &res, nil
@@ -387,6 +401,9 @@ func (Edit) plan(ctx context.Context, p core.ExecPolicy, args json.RawMessage) (
 	full, err := p.Resolve(a.Path)
 	if err != nil {
 		return fail("%v", err)
+	}
+	if res, refused := protectResult(p, full); refused {
+		return editPlan{}, &res, nil
 	}
 	if !p.WriteAllowed(full) {
 		res := writeLimitResult(a.Path)

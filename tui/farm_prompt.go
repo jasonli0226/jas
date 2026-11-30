@@ -20,6 +20,7 @@ type farmAskMsg struct {
 	reply   chan<- string // buffered; exactly one answer
 	then    func(ans string) tea.Cmd
 	onOpen  func() tea.Cmd // runs as the question takes the input
+	quiet   bool           // not the farm's (the /check offer): no bell, no farm strip
 }
 
 // cancel ends the question with no answer.
@@ -119,10 +120,14 @@ func (m *Model) openFarmAsk() tea.Cmd {
 	m.askPending = m.askPending[1:]
 	m.ask = &q
 	m.stashInput()
-	if q.onOpen != nil {
-		return tea.Batch(q.onOpen(), m.ring())
+	var bell tea.Cmd
+	if !q.quiet {
+		bell = m.ring()
 	}
-	return m.ring()
+	if q.onOpen != nil {
+		return tea.Batch(q.onOpen(), bell)
+	}
+	return bell
 }
 
 // answerFarmAsk answers the open farm question from the input: a choice as
@@ -192,10 +197,12 @@ func (m *Model) approvalDone(part string) tea.Cmd {
 // askStrip is the notice that a farm question waits, for the strip and the
 // totals line.
 func (m *Model) askStrip() string {
-	if len(m.askPending) == 0 {
-		return ""
+	for _, q := range m.askPending {
+		if !q.quiet {
+			return farmNeedsYou
+		}
 	}
-	return farmNeedsYou
+	return ""
 }
 
 // askPrompt renders the open farm question.

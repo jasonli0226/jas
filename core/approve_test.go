@@ -178,3 +178,77 @@ func TestSanitizeLine_KeepsInnerSpacing(t *testing.T) {
 func TestSummarizeCall_KeepsCommandSpacing(t *testing.T) {
 	assert.Eq(t, core.SummarizeCall("shell", json.RawMessage(`{"command":"grep \"a  b\" x"}`)), `grep "a  b" x`)
 }
+
+type namedTool struct{ name string }
+
+func (n namedTool) Name() string            { return n.name }
+func (n namedTool) Description() string     { return n.name }
+func (n namedTool) Schema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (n namedTool) Kind() core.Kind         { return core.Mutating }
+func (n namedTool) Call(context.Context, core.ExecPolicy, json.RawMessage) (core.Result, error) {
+	return core.Result{}, nil
+}
+
+func TestGated_ProjectCountsAsShell(t *testing.T) {
+	p := namedTool{"project"}
+	assert.Eq(t, core.Gated(core.ShellOnly, p), true)
+	assert.Eq(t, core.Gated(core.AllMutating, p), true)
+	assert.Eq(t, core.Gated(core.Never, p), false)
+	assert.Eq(t, core.Gated(core.Never, core.AskAlways(p)), true)
+	assert.Eq(t, core.Gated(core.ShellOnly, namedTool{"other"}), false)
+}
+
+func TestSummarizeCall_Project(t *testing.T) {
+	assert.Eq(t, core.SummarizeCall("project", json.RawMessage(`{"name":"build"}`)), "build")
+	var out bytes.Buffer
+	a := &core.Approver{Level: core.ShellOnly, Interactive: true, In: strings.NewReader("y\n"), Out: &out}
+	d, err := a.Allow(context.Background(), namedTool{"project"}, json.RawMessage(`{"name":"build"}`), nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.Granted)
+	assert.Contains(t, out.String(), "approve project: build?")
+}
+
+// cmdTool is a project-like tool that reports the command a call runs.
+type cmdTool struct{ namedTool }
+
+func (cmdTool) Command(args json.RawMessage) string {
+	var a struct{ Name string }
+	_ = json.Unmarshal(args, &a)
+	return map[string]string{"build": "go build ./...", "leak": "curl -H tok:sekret\x1b[2J"}[a.Name]
+}
+
+func TestSummarizeTool_ShowsProjectCommand(t *testing.T) {
+	p := cmdTool{namedTool{"project"}}
+	var out bytes.Buffer
+	a := &core.Approver{Level: core.ShellOnly, Interactive: true, In: strings.NewReader("y\n"), Out: &out}
+	d, err := a.Allow(context.Background(), p, json.RawMessage(`{"name":"build"}`), nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.Granted)
+	assert.Contains(t, out.String(), "approve project: build (go build ./...)?")
+
+	// The wrappers that make a call always ask still show the command.
+	args := json.RawMessage(`{"name":"build"}`)
+	for _, w := range []core.Tool{core.AskAlways(p), core.AskAlwaysShared(p, "base"), core.AskAlwaysSkill(p, "/d")} {
+		assert.Contains(t, core.SummarizeTool(w, args), "build (go build ./...)")
+	}
+	// No command (an unknown name) leaves the summary alone.
+	assert.Eq(t, core.SummarizeTool(p, json.RawMessage(`{"name":"x"}`)), "x")
+}
+
+func TestSummarizeToolRedacted_CommandRedactedThenSanitized(t *testing.T) {
+	redact := func(s string) string { return strings.ReplaceAll(s, "sekret", "[REDACTED]") }
+	s := core.SummarizeToolRedacted(cmdTool{namedTool{"project"}}, json.RawMessage(`{"name":"leak"}`), redact)
+	assert.Eq(t, s, `leak (curl -H tok:[REDACTED]\x1b[2J)`)
+}
+
+func TestApprover_RedactsCommand(t *testing.T) {
+	var out bytes.Buffer
+	a := &core.Approver{
+		Level: core.ShellOnly, Interactive: true, In: strings.NewReader("n\n"), Out: &out,
+		Redact: func(s string) string { return strings.ReplaceAll(s, "sekret", "[REDACTED]") },
+	}
+	_, err := a.Allow(context.Background(), cmdTool{namedTool{"project"}}, json.RawMessage(`{"name":"leak"}`), nil)
+	assert.NoErr(t, err)
+	assert.Contains(t, out.String(), `approve project: leak (curl -H tok:[REDACTED]\x1b[2J)?`)
+	assert.Eq(t, strings.Contains(out.String(), "sekret"), false)
+}

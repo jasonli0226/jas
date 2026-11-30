@@ -15,7 +15,6 @@ import (
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/settings"
-	"github.com/jasonli0226/jas-agent/tools"
 )
 
 const (
@@ -37,6 +36,7 @@ type runArgs struct {
 	timeout   time.Duration // --timeout: wall-clock cap; 0 = none
 	compact   bool          // --compact: auto-compaction as in the chat
 	wrapUp    bool          // --wrap-up: ask for a final answer at the turn or token cap
+	noCheck   bool          // --no-check: skip the scenario's end-of-run check
 }
 
 // reportRedactor masks the resolved API key in top-level error messages.
@@ -49,6 +49,9 @@ func runCmd(ctx context.Context, args []string) error {
 	}
 	e, err := prepare(ctx, ra.flags, ra.trust)
 	if err != nil {
+		return err
+	}
+	if err := e.invalidScenario(); err != nil { // before the log opens: an invalid file is a usage error
 		return err
 	}
 	if ra.timeout > 0 {
@@ -85,16 +88,21 @@ func runCmd(ctx context.Context, args []string) error {
 	defer rec.Close()
 
 	exec := &core.Executor{
-		Reg:    core.NewRegistry(tools.SessionTools(e.cfg.WebTools, e.cfg.SearchBaseURL)...),
+		Reg:    core.NewRegistry(e.scenarioTools(e.interactive)...),
 		Policy: e.policy,
 		Gate: &core.Approver{
-			Level: e.level, In: e.stdin, Out: os.Stderr, Interactive: e.interactive,
+			Level: e.level, In: e.stdin, Out: os.Stderr, Interactive: e.interactive, Redact: red.Redact,
 		},
 		Log: log, Filter: red.Filter, Redact: red.Redact,
 	}
 	guardMemory(exec, e.mem, !e.interactive, red.Redact)
+	e.wireScenario(exec, log)
 	if rec != nil {
 		exec.Touched = touchHook(rec, e.root)
+	}
+	var check func(context.Context, int) (string, bool)
+	if e.scenario != nil && e.scenario.Check != "" && !ra.noCheck {
+		check = runCheckHook(e, log, trackChanges(exec, e.root))
 	}
 	e.warnUnknownWindow(e.cfg.Model)
 	meta := e.sessionMeta(e.cfg.Model)
@@ -104,6 +112,9 @@ func runCmd(ctx context.Context, args []string) error {
 	if rec != nil {
 		meta["record_path"] = rec.Path()
 	}
+	if sc := e.scenarioMeta(); sc != nil {
+		meta["scenario"] = sc
+	}
 	_, err = core.Run(ctx, core.RunConfig{
 		Provider: e.provider,
 		Model:    e.cfg.Model, Prompt: ra.prompt, System: e.pc.system,
@@ -111,6 +122,7 @@ func runCmd(ctx context.Context, args []string) error {
 		Budget:      e.budget(e.cfg.Model),
 		SessionMeta: meta, MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort, Tokens: ra.tokenPool(e.cfg.CachedTokenWeight),
 		Compact: ra.compactConfig(e.cfg), WrapUp: ra.wrapUp,
+		Check: check, CheckCmd: scenarioCheck(e),
 	})
 	if err == nil && !ra.json {
 		fmt.Println()
@@ -119,7 +131,7 @@ func runCmd(ctx context.Context, args []string) error {
 }
 
 // runOnlyFlags are jas run flags that are not stored settings.
-var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true}
+var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true, "no-check": true}
 
 // tokenPool is the --max-tokens cap, or nil when none was given.
 func (ra runArgs) tokenPool(cachedWeight float64) *core.TokenPool {
@@ -180,6 +192,7 @@ func parseRun(args []string) (runArgs, error) {
 	timeout := fs.String("timeout", "", "stop with exit 7 after this wall-clock duration (e.g. 30m)")
 	fs.BoolVar(&ra.compact, "compact", false, "summarize older history when the context fills up, as the chat does")
 	fs.BoolVar(&ra.wrapUp, "wrap-up", false, "at the turn or token cap, ask for a final answer instead of stopping without one")
+	fs.BoolVar(&ra.noCheck, "no-check", false, "skip the end-of-run check from .jas/scenario.yaml")
 	for _, k := range settings.Keys {
 		if k.Flag {
 			fs.String(strings.ReplaceAll(k.Name, "_", "-"), "", k.Name+" (overrides "+k.EnvName()+" and stored config)")

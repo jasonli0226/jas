@@ -256,6 +256,7 @@ func (f *chatFarmer) Start(ctx context.Context, planPath, model string, level co
 		Ask: h.Ask, Cfg: cfg, Trusted: e.pc.trusted, NewSession: f.b.workerSession(e),
 		Policy: e.policy, Redact: e.red.Redact, Watch: hookWatcher{h},
 	}
+	opts.EditCheck, opts.ScenarioTool = e.farmScenario() // an invalid scenario: nil, the chat noticed it at start
 	// Grants live in the broker; the chat's prompts are its host.
 	var broker *farm.Broker
 	var host farm.HostAsker

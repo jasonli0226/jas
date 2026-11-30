@@ -660,7 +660,7 @@ func TestBroker_GrantNotices(t *testing.T) {
 	assert.Eq(t, got[2].Kind, GrantMustAsk)
 	assert.Eq(t, got[2].Text(), MustAskNotice)
 	assert.Eq(t, NoGrantNotice, "this command can't get an always grant; allowed once")
-	assert.Eq(t, MustAskNotice, "writes to the profile's skills always ask; allowed once")
+	assert.Eq(t, MustAskNotice, "this call always asks; allowed once")
 }
 
 // The approval_granted notice leaves the farm (attach), so it is redacted
@@ -733,4 +733,18 @@ func TestBroker_StopKeepsHostPrompting(t *testing.T) {
 	noResult(t, res)
 	answer <- AnswerYes
 	assert.Eq(t, waitResult(t, res).d, core.Granted)
+}
+
+// cmdBrokerTool reports the command a call runs, like the project tool.
+type cmdBrokerTool struct{ brokerTool }
+
+func (cmdBrokerTool) Command(json.RawMessage) string { return "deploy --token sekret123" }
+
+func TestBroker_ProjectCommandRedacted(t *testing.T) {
+	redact := func(s string) string { return strings.ReplaceAll(s, "sekret123", "[REDACTED]") }
+	h := &countHost{a: AnswerNo}
+	b := NewBroker(BrokerOptions{Level: core.ShellOnly, Host: h.ask, Redact: redact})
+	tl := cmdBrokerTool{brokerTool{name: "project", kind: core.Mutating}}
+	_, _ = mustGate(t, b, "p1", &recLog{}).Allow(context.Background(), tl, json.RawMessage(`{"name":"ship"}`), nil)
+	assert.Eq(t, h.reqs[0].Summary, "ship (deploy --token [REDACTED])")
 }

@@ -14,6 +14,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/jasonli0226/jas-agent/scenario"
 	"github.com/jasonli0226/jas-agent/tools"
 	"go.yaml.in/yaml/v3"
 )
@@ -21,6 +22,7 @@ import (
 // Source values for Var.Source.
 const (
 	SourceProject  = "project"
+	SourceScenario = "scenario"
 	SourceUser     = "user"
 	SourceDetected = "detected"
 	SourceUnset    = "unset"
@@ -46,7 +48,18 @@ const (
 // Var is one resolved variable.
 type Var struct {
 	Value  []string
-	Source string // project | user | detected | unset
+	Source string // project | scenario | user | detected | unset
+	// Overrides is SourceScenario when the project farm.yaml set a value
+	// the scenario also sets; "" otherwise.
+	Overrides string `json:",omitempty"` // omitted: ConfigDigest stays as before without a scenario
+}
+
+// scenarioVars are the farm variables the scenario sets, each with its
+// project farm.yaml and scenario key names for the override notice.
+var scenarioVars = []struct{ name, projKey, scKey string }{
+	{"check", "check", "check"},
+	{"build", "vars.build", "tools.build"},
+	{"lint", "vars.lint", "tools.lint"},
 }
 
 // BuiltinVars are the fixed variable names every config knows.
@@ -182,9 +195,12 @@ func defaults() Config {
 	}
 }
 
-// LoadConfig layers built-in defaults, <home>/farm.yaml and (when trusted)
-// <root>/.jas/farm.yaml, merged key by key. Notices are non-fatal messages.
-func LoadConfig(root, home string, projectTrusted bool) (Config, []string, error) {
+// LoadConfig layers built-in defaults, <home>/farm.yaml, the trusted
+// scenario sc (nil: none) and (when trusted) <root>/.jas/farm.yaml, merged
+// key by key. The scenario sets check, generated and the build and lint
+// variables (from its tools); a project farm.yaml value for one of them wins
+// with a notice. Notices are non-fatal messages.
+func LoadConfig(root, home string, projectTrusted bool, sc *scenario.Scenario) (Config, []string, error) {
 	cfg := defaults()
 	var notices []string
 	userVars := map[string][]string{}
@@ -193,18 +209,28 @@ func LoadConfig(root, home string, projectTrusted bool) (Config, []string, error
 	userPath := filepath.Join(home, farmFile)
 	projPath := filepath.Join(root, ".jas", farmFile)
 
-	if err := loadLayer(userPath, &cfg, userVars); err != nil {
+	if _, err := loadLayer(userPath, &cfg, userVars); err != nil {
 		return Config{}, nil, err
 	}
+	scVars := applyScenario(&cfg, sc)
 	if projectTrusted {
-		if err := loadLayer(projPath, &cfg, projVars); err != nil {
+		f, err := loadLayer(projPath, &cfg, projVars)
+		if err != nil {
 			return Config{}, nil, err
+		}
+		if sc != nil && sc.Generated != nil && f.Generated != nil {
+			notices = append(notices, overrideNotice("generated", "generated"))
 		}
 	} else if _, err := os.Stat(projPath); err == nil {
 		notices = append(notices, "ignoring untrusted project .jas/farm.yaml")
 	}
 
-	cfg.Vars = resolveVars(root, userVars, projVars)
+	cfg.Vars = resolveVars(root, userVars, scVars, projVars)
+	for _, v := range scenarioVars {
+		if cfg.Vars[v.name].Overrides != "" {
+			notices = append(notices, overrideNotice(v.projKey, v.scKey))
+		}
+	}
 	if v := cfg.Vars["check"]; len(v.Value) > 0 {
 		cfg.Check = v.Value[0]
 	}
@@ -220,25 +246,58 @@ func LoadConfig(root, home string, projectTrusted bool) (Config, []string, error
 	return cfg, notices, nil
 }
 
-// loadLayer reads one file (missing is fine) and applies it onto cfg.
-func loadLayer(path string, cfg *Config, vars map[string][]string) error {
+// overrideNotice says the project farm.yaml's projKey hides the scenario's
+// scKey.
+func overrideNotice(projKey, scKey string) string {
+	return fmt.Sprintf(".jas/farm.yaml %s overrides %s %s; move it to the scenario", projKey, scenario.File, scKey)
+}
+
+// applyScenario applies sc's generated list onto cfg (a set list, even [],
+// replaces the global one) and returns the variables it sets; nil sc sets
+// nothing.
+func applyScenario(cfg *Config, sc *scenario.Scenario) map[string][]string {
+	vars := map[string][]string{}
+	if sc == nil {
+		return vars
+	}
+	if sc.Generated != nil {
+		gen := make([]Generated, len(sc.Generated))
+		for i, g := range sc.Generated {
+			gen[i] = Generated{Path: g.Path, Regenerate: g.Regenerate}
+		}
+		cfg.Generated, cfg.generatedSet = gen, true
+	}
+	if sc.Check != "" {
+		vars["check"] = []string{sc.Check}
+	}
+	for _, name := range []string{"build", "lint"} {
+		if t, ok := sc.Tools[name]; ok && t.Run != "" {
+			vars[name] = []string{t.Run}
+		}
+	}
+	return vars
+}
+
+// loadLayer reads one file (missing is fine) and applies it onto cfg. It
+// returns the file as decoded (zero when missing).
+func loadLayer(path string, cfg *Config, vars map[string][]string) (fileCfg, error) {
+	var f fileCfg
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return f, nil
 	}
 	if err != nil {
-		return err
+		return f, err
 	}
-	var f fileCfg
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
 	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
-		return fmt.Errorf("%s: %w", path, err)
+		return f, fmt.Errorf("%s: %w", path, err)
 	}
 	if err := apply(cfg, f, vars); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+		return f, fmt.Errorf("%s: %w", path, err)
 	}
-	return nil
+	return f, nil
 }
 
 func set[T any](dst *T, src *T) {
@@ -333,12 +392,13 @@ func nodeStrings(n yaml.Node) ([]string, error) {
 	return nil, errors.New("must be a string or a list of strings")
 }
 
-// resolveVars applies project -> user -> detected -> unset per variable.
-func resolveVars(root string, user, proj map[string][]string) map[string]Var {
+// resolveVars applies project -> scenario -> user -> detected -> unset per
+// variable. A project value over a scenario one records the override.
+func resolveVars(root string, user, sc, proj map[string][]string) map[string]Var {
 	detected := Detect(root)
 	out := map[string]Var{}
 	names := map[string]bool{}
-	for _, m := range []map[string][]string{user, proj, detected} {
+	for _, m := range []map[string][]string{user, sc, proj, detected} {
 		for k := range m {
 			names[k] = true
 		}
@@ -349,13 +409,19 @@ func resolveVars(root string, user, proj map[string][]string) map[string]Var {
 	for name := range names {
 		switch {
 		case proj[name] != nil:
-			out[name] = Var{proj[name], SourceProject}
+			v := Var{Value: proj[name], Source: SourceProject}
+			if sc[name] != nil {
+				v.Overrides = SourceScenario
+			}
+			out[name] = v
+		case sc[name] != nil:
+			out[name] = Var{Value: sc[name], Source: SourceScenario}
 		case user[name] != nil:
-			out[name] = Var{user[name], SourceUser}
+			out[name] = Var{Value: user[name], Source: SourceUser}
 		case detected[name] != nil:
-			out[name] = Var{detected[name], SourceDetected}
+			out[name] = Var{Value: detected[name], Source: SourceDetected}
 		default:
-			out[name] = Var{nil, SourceUnset}
+			out[name] = Var{Source: SourceUnset}
 		}
 	}
 	return out

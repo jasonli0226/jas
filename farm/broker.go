@@ -111,7 +111,7 @@ type Notice struct {
 // chat printed the same texts before farms had a broker.
 const (
 	NoGrantNotice = "this command can't get an always grant; allowed once"
-	MustAskNotice = "writes to the profile's skills always ask; allowed once"
+	MustAskNotice = "this call always asks; allowed once"
 )
 
 // GrantKind is what an always or farm answer did.
@@ -419,7 +419,7 @@ func (g *brokerGate) Allow(ctx context.Context, t core.Tool, args json.RawMessag
 	id, seq := b.nextID()
 	req := ApprovalRequest{
 		ID: id, Part: g.part, Tool: t.Name(),
-		Summary: core.SummarizeTool(t, json.RawMessage(b.o.Redact(string(args)))),
+		Summary: core.SummarizeToolRedacted(t, json.RawMessage(b.o.Redact(string(args))), b.o.Redact),
 	}
 	if preview != nil {
 		req.Diff = preview()

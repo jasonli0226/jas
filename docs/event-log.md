@@ -151,9 +151,9 @@ an existing file logs added lines only. An `edit` logs no diff.
 - Required: `model`, `profile`, `provider`, `base_url`, `approve`, `root`,
   `context_files` (list of context file), `skills` (list of skill),
   `context_window` (int), `window_known` (bool), `web_tools`.
-- Optional: `title` (`jas run --name`), `record_path`, `memory` and `dream`
-  (below), the farm additions below, `profile_hash` and `profile_chain`
-  (below).
+- Optional: `title` (`jas run --name`), `record_path`, `memory`, `dream`
+  and `scenario` (below), the farm additions below, `profile_hash` and
+  `profile_chain` (below).
 - Logs from before profiles shipped lack `profile`. Readers treat it as
   missing, not as an error.
 
@@ -188,6 +188,19 @@ session `jas dream` runs to build a proposal):
 | `window_sessions` | int | how many sessions the dream reads |
 
 Readers that do not know `dream` ignore it.
+
+*Scenario* (optional `scenario` object on `session_started` and
+`context_reloaded`; present only when a trusted, valid
+`.jas/scenario.yaml` is loaded):
+
+| field | type | meaning |
+|---|---|---|
+| `path` | string | the scenario file's absolute path |
+| `hash` | string | hex SHA-256 of the file's bytes |
+| `types` | list of string | the file's `types` (`[]` when unset) |
+| `stacks` | list of string | the file's `stacks` (`[]` when unset) |
+
+Readers that do not know `scenario` ignore it.
 
 *Farm additions* (optional `session_started` fields, only in farm sessions):
 
@@ -224,7 +237,7 @@ Never carries a key.
 
 **`context_reloaded`** — `bytes` (system prompt size), plus `context_files`
 and `skills` after `/reload` or a profile switch; optional `profile_hash`,
-`profile_chain`.
+`profile_chain`, `scenario` (as on `session_started`).
 
 ### Turns
 
@@ -304,7 +317,21 @@ the cap as it would have. A `tokens` reply cut off at its output cap
 `tokens`, turn `budget_exceeded`, exit 7.
 
 **`check_ran`** — `cmd`, `dir`, `exit_code`, `duration_ms`, `timed_out`,
-`output` (redacted tail).
+`output` (redacted tail). `jas run`'s end-of-run scenario check adds
+`round`: 1, or 2 for the check after the fix round. The chat's scenario
+check (`/check`, or `scenario_check: turn` after a turn) logs `round` 1.
+The farm's checks omit it.
+
+**`protect_denied`** — `call_id`, `tool`, `path` (root-relative), `rule` (the
+protecting glob). A `write` or `edit` hit a scenario-protected path and was
+refused before the approval gate; its `tool_result` has status `denied`.
+
+**`edit_check_ran`** — `path` (root-relative), `cmd` (with `{file}`
+substituted), `exit_code`, `duration_ms`, `rolled_back`, `output` (redacted
+tail). A scenario `edit_check` ran after a `write` or `edit` landed, between
+that call's `tool_started` and `tool_result`. `rolled_back` is true when it
+failed: jas restored the file's previous content (or removed a file the call
+created), and the `tool_result` has status `error` with the check's output.
 
 ### Dreams
 
@@ -368,7 +395,8 @@ turn_ended
 `dream_discarded` and `dream_undone` follow when the owner acts.
 
 `budget_stop`, `compaction`, `model_changed`, `session_titled`,
-`context_reloaded`, `profile_changed`, `shell_ran` and `check_ran` can appear
+`context_reloaded`, `profile_changed`, `shell_ran`, `check_ran`,
+`protect_denied` and `edit_check_ran` can appear
 between or inside turns.
 
 fsync points:

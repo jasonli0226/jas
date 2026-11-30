@@ -278,11 +278,11 @@ func (s *Supervisor) runIntegratorFinal(ctx context.Context, path, msg string) (
 	pol.Env = append(pol.Env, farmGitEnv()...)
 	sid := core.NewSessionID(time.Now())
 	part := Part{ID: integratePart, Role: role.Name, Goal: "integrate the farm's part branches", Owns: owns}
-	sess, err := s.NewSession(WorkerSession{
+	sess, err := s.NewSession(s.withScenario(WorkerSession{
 		Part: part, Role: role, Root: path, System: IntegratorPrompt(s.Plan, role, s.baseSHA, s.WT.Branch(integratePart), s.Cfg.Check, owns),
 		SessionID: sid, Log: log, Pool: pool, Policy: pol, Tools: toolset, Gate: gate,
 		Meta: WorkerMeta(s.FarmID, integratePart, s.baseSHA, s.Manifest.PlanSHA256), MaxOutput: s.Cfg.Budget.MaxOutputTokens, Wrap: s.wrap, UI: ui,
-	})
+	}))
 	if err != nil {
 		return "", fmt.Errorf("start integrator session: %w", err)
 	}

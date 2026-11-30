@@ -59,7 +59,7 @@ and `ps`. Use `jas auth add` or `JAS_API_KEY`.
 |---|---|
 | `--continue` | resume this project's newest session |
 | `--name T` | title for the session (as `/name`) |
-| `--trust-project` | load `AGENTS.md` / `CLAUDE.md`, project skills and project settings without asking |
+| `--trust-project` | load `AGENTS.md` / `CLAUDE.md`, project skills, `.jas/scenario.yaml` and project settings without asking |
 
 ### `jas run`
 
@@ -74,6 +74,7 @@ and `ps`. Use `jas auth add` or `JAS_API_KEY`.
 | `--timeout D` | stop with exit 7 after wall-clock duration D (e.g. `30m`) |
 | `--compact` | summarize older history when the context fills, as the chat does |
 | `--wrap-up` | at the turn cap (`max_turns`) or `--max-tokens`, send one last request with tools off asking for the final answer, instead of stopping without one; an answer exits 0. Tool calls in that reply are not run, and the run exits 4 or 7 at the cap as it would have. The token wrap-up starts early, when the room left after the next request would drop below one output cap (`max_output_tokens`, or 32000 when none is set), so the answer gets a full output cap; it needs room for 1000 output tokens, else exit 7 as usual. A token wrap-up reply cut off at its output cap exits 7 (reason `tokens`), not 9 |
+| `--no-check` | skip the end-of-run `check` from a trusted `.jas/scenario.yaml`. Without it, a run that changed files (a `write` or `edit`, or in a git repo a changed `git status`) runs `check` after the final answer; a failure goes back to the model for one fix round in the same session (within the turns, tokens and time left), with `jas: check failed: <cmd> (exit N); one fix round` on stderr, and a second failure exits 6 |
 
 `jas run` prints diffs only on a terminal.
 
@@ -174,7 +175,7 @@ jas farm run <plan.yaml> [--json] [--allow-dirty] [--trust-project] [--approval-
 jas farm "<task>" [--review]      # plan, approve, run in one terminal
 jas farm status [<farm-id>]       # parts, tokens, check verdict (offline)
 jas farm clean [<farm-id>] [--branches]
-jas farm vars [--trust-project]   # each farm variable's value and source
+jas farm vars [--trust-project]   # each farm variable's value and source, e.g. (scenario)
 ```
 
 | flag | does |
@@ -373,11 +374,12 @@ in the transcript is the full text the model gets.
 | `/resume` | continue a recent session in this project: clears the screen and the terminal scrollback like `/new`, then reprints the banner and the session's transcript; always grants and level reset |
 | `/compact [focus]` | summarize older messages to free context; `focus` steers the summary |
 | `/reload` | reload `AGENTS.md` / `CLAUDE.md`, skills and project context into this session (same trust rules) |
-| `/profile [name]` | switch profile (skills, `AGENTS.md`, settings) in this session; bare `/profile` opens a picker marking the active one. Live settings (`approve`, `model`, `hints`, `farm_bell`) apply now; other changed keys take effect on `/new`. Switching to the active profile just reloads. A switch prints a new `[Profile]` row |
+| `/profile [name]` | switch profile (skills, `AGENTS.md`, settings) in this session; bare `/profile` opens a picker marking the active one. Live settings (`approve`, `model`, `hints`, `farm_bell`, `scenario_check`) apply now; other changed keys take effect on `/new`. Switching to the active profile just reloads. A switch prints a new `[Profile]` row |
 | `/settings` | settings picker; closed-set keys get a value picker |
-| `/settings <key> [value]` | show or set a setting (writes **local** unless `--global` / `--in-profile` / `--project` / `--local`; **global** in an untrusted project, where project and local writes are refused). `--in-profile` writes the chat's active profile's `config.json` (refused for `provider`, `base_url`, `search_base_url`, `profile` and `providers.*`). `approve`, `model`, `hints` and `farm_bell` apply to the current session; other keys take effect on `/new` |
+| `/settings <key> [value]` | show or set a setting (writes **local** unless `--global` / `--in-profile` / `--project` / `--local`; **global** in an untrusted project, where project and local writes are refused). `--in-profile` writes the chat's active profile's `config.json` (refused for `provider`, `base_url`, `search_base_url`, `profile` and `providers.*`). `approve`, `model`, `hints`, `farm_bell` and `scenario_check` apply to the current session; other keys take effect on `/new` |
 | `/settings unset <key>` | remove a setting from local (or `--global` / `--in-profile` / `--project`; global by default in an untrusted project) |
 | `/memory` | show the memory mode, the profile and project memory dirs, index size against the cap and note counts; says why when the dir is ignored. See [Memory](#memory) |
+| `/check` | run the scenario `check` (`check:` in a trusted `.jas/scenario.yaml`) now and print a one-line verdict: `check passed: <cmd> (<time>)` or `check failed: <cmd> (exit N)`; a failure asks `send the output to the model? [y/N]`, and `y` sends the output tail as the next message, worded as `jas run`'s fix round (Ctrl-O shows the tail). Without a check it prints `no check: add check: to .jas/scenario.yaml`. Logs `check_ran` with `round` 1 |
 | `/session` | session file, tokens used, context use |
 | `/thinking` | show or hide the model's thinking |
 | `/approve [level]` | show or set the approval level: `never` \| `shell` \| `mutating` |
@@ -392,10 +394,11 @@ in the transcript is the full text the model gets.
 | `/skill:<name> [text]` | run a skill with optional text |
 | `/quit` | save the session and quit |
 
-`/new`, `/model`, `/name`, `/resume`, `/compact`, `/reload` and `/profile` wait
-until no reply is running; `/new`, `/resume`, `/reload`, `/profile`,
-`/settings`, `/skill:<name>` and a farm start also wait while a reload or
-profile switch is in progress.
+`/new`, `/model`, `/name`, `/resume`, `/compact`, `/reload`, `/profile` and
+`/check` wait until no reply is running; `/new`, `/resume`, `/reload`,
+`/profile`, `/settings`, `/skill:<name>`, `/check` and a farm start also wait
+while a reload or profile switch is in progress, and `/new`, `/resume`,
+`/reload` and `/profile` wait for a running check.
 
 ### Shell commands
 
@@ -543,6 +546,7 @@ or `--local` shows the file as written.
 | `web_tools` | false | offer `web_fetch` + `web_search`; when on and `approve` is still the default, the level rises to `shell` |
 | `search_base_url` | — | SearXNG root for `web_search`; otherwise DuckDuckGo lite |
 | `hints` | true | one-time chat tips ([Hints](#hints)); `false` turns them off |
+| `scenario_check` | off | `off` \| `turn`: in the chat, `turn` runs the scenario `check` after a turn that ended ok and changed files (the agent's own `write` or `edit`; your edits and `shell` calls do not count) and sends a failure to the model as the next message, once per turn of yours: a failure after that fix turn is only offered (`send the output to the model? [y/N]`), never sent again. Off by default: a full suite after every turn slows pair programming; `/check` runs it on demand. Applies from the next turn end. `jas run` and the farm check either way |
 | `memory` | on | `on` \| `read` \| `off`: profile memory under `~/.jas/profiles/<name>/memory/` ([Memory](#memory)): the index goes in the system prompt, notes are readable, writes are asked every time; headless runs and farm sessions read only. `read` refuses writes; `off` removes it. `JAS_MEMORY` is the base above profile and global; project and local values can only narrow it (project `off` hides project index from the prompt and makes the store read-only; its notes stay readable on request) and apply only once the project is trusted. Not live: takes effect on `/reload`, `/new`, `/resume`, a profile switch or the next session |
 | `models.<name>.context_window` | catalog, else 128000 | context window for a model the catalog does not know |
 | `providers.<name>.base_url` | — | a named provider, addressed as `<name>/<model>` |
@@ -633,6 +637,7 @@ Docker recipes.
 | `edit` | replace text in a file (atomic) | `mutating` |
 | `shell` | run a command (`sh -c`; `cmd` on Windows), allowlisted env | `shell` |
 | `web_fetch`, `web_search` | fetch a page / search the web (only with `web_tools=true`) | — |
+| `project` | run a named command from the scenario's `tools` (only with scenario tools; see [Scenarios](#scenarios)) | `shell`; `approve: always` asks every time |
 | `suggest_farm` | chat only: show the drafted task and ask `plan this farm? [yes/no/change]` (change asks what should change and sends your answer to the agent, which revises the task and suggests it again; empty asks again); where a farm cannot run (untrusted project, no `check`, uncommitted changes, no commit yet) it tells the agent why and to ask you first | — |
 
 File tools are confined to the project and a deny floor (secrets, `~/.jas`,
@@ -645,17 +650,98 @@ agent installs a personal skill; a project-only skill goes in
 waits for the ones before it. Output is redacted (keys, tokens) before the
 model or the log sees it.
 
+## Scenarios
+
+`.jas/scenario.yaml` in the project root says what the repo is and which
+rules jas enforces there. `AGENTS.md` instructs the model; the scenario is
+enforced by jas. Commit it. Every key is optional:
+
+```yaml
+types: [web, server]            # web server cli library ml infra other
+stacks: [typescript, postgres]  # free text, for the prompt
+check: npm test                 # the verdict command
+edit_check:                     # fast per-file check after a write or edit
+  - {glob: "**/*.ts", run: "npx tsc --noEmit {file}"}
+protect:                        # write and edit refuse these paths
+  - prisma/migrations/**          # a directory needs dir/**
+generated:                      # files a tool writes (lockfiles)
+  - {path: package-lock.json, regenerate: npm install --package-lock-only}
+tools:                          # named commands, run through the project tool
+  build: {run: npm run build, description: build the app}
+  migrate: {run: npx prisma migrate dev, approve: always, timeout: 30m}
+```
+
+`tools.<name>` takes `run`, `description`, `approve` (only `always`) and
+`timeout` (default 10 minutes). Names match `[a-z0-9_-]+`. In `edit_check`,
+`{file}` in `run` is the edited path, shell-quoted by jas (write `{file}`, not
+`"{file}"`); each command stops after 30 seconds.
+Globs and paths are relative to the repo root and read in clean form
+(`./dist/**` is `dist/**`, `dist/` is `dist`). A glob matches files, not
+directories: `dist` protects only a file named `dist`; write `dist/**` for
+everything under it.
+
+**Validation.** Unknown keys, an unknown type, an empty `run`, a bad glob, a
+bad tool name, an empty or repeated `protect` glob or `generated` path, and
+one outside the repo root (absolute or `..`) are errors that name the file and key. The chat prints a
+notice and runs without the scenario. `jas run` and `jas farm` exit 2, so a
+headless run never drops rules the repo asked for.
+
+**Trust.** The scenario runs commands, so it is part of the project trust
+prompt ([Project context and skills](#project-context-and-skills)); the
+prompt lists the commands it runs: `check`, `edit_check` runs, `generated`
+`regenerate` commands (the farm runs them) and tool runs. Untrusted, it is ignored with a notice.
+`session_started.scenario` in the [event log](event-log.md) says which
+scenario a session used.
+
+**Enforcement.**
+
+- `protect` and `generated` paths: `write` and `edit` are refused with a tool
+  error naming the rule (for a generated file, the `regenerate` command).
+  Matching ignores case on macOS and Windows, as their filesystems do.
+  Only those two tools are covered. `shell` and `project` can still change
+  the files; they are governed by approvals, not by `protect`. Logs
+  `protect_denied`.
+- `edit_check`: after a `write` or `edit` lands, each matching command runs.
+  If one fails, the file is restored (a new file is removed) and the output
+  comes back as the tool error, so the model fixes its edit. These commands
+  do not prompt. Logs `edit_check_ran`.
+- `check`: `jas run` runs it after the final answer when the run changed
+  files, sends a failure back for one fix round and exits 6 if it fails
+  again (`--no-check` skips it). The chat has `/check` and the
+  `scenario_check` setting. The farm uses it as its verdict. See
+  [`jas run`](#jas-run), [Chat commands](#commands) and [Farm](#farm).
+
+**The `project` tool.** With `tools` set, the model gets one tool,
+`project`, taking a tool name; the scenario's tool names and descriptions
+are in its description. A call counts as `shell` for approvals and grants
+(grant key `project <name>`; `/reload` or a profile switch drops the grant of a tool whose `run` changed or that is gone). `approve: always` asks every time at every
+approval level and no grant covers it. In a run that cannot ask (`jas run` with no
+terminal) such a tool is refused with a tool error the model sees,
+not exit 5. Output is redacted like `shell`'s.
+
+**The farm layer.** The farm reads `check`, `generated` and `build` / `lint`
+from the scenario; project `.jas/farm.yaml` still wins. Workers and the
+integrator keep `protect` and `edit_check`, and scenario `generated` paths
+are refused to workers even inside `owns`. See [Farm](#farm).
+
 ## Project context and skills
 
 `AGENTS.md` (or `CLAUDE.md`) in the project root goes into the system
 prompt after a one-time trust prompt (stored in `~/.jas/trust.json`; a
 content change asks again). `--trust-project` skips the prompt. The same
-prompt covers project skills (listed by name), `.jas/farm.yaml` and the
-project and local settings files ([Settings](#settings)). For a skill only
+prompt covers project skills (listed by name), `.jas/farm.yaml`,
+`.jas/scenario.yaml` (listed with the commands it runs, at most 5) and the
+project and local settings files ([Settings](#settings)). An untrusted
+scenario is ignored with `skipping untrusted .jas/scenario.yaml`; a trusted
+one adds its one-line summary (repo types and stacks, protected paths,
+check) to the system prompt after the project instructions, its protect
+and generated paths to what `write` and `edit` refuse, its `edit_check`
+commands after each matching write, and its named tools as the `project`
+tool. `/reload` re-reads it. For a skill only
 its `SKILL.md` is hashed; files under its `scripts/` or `references/` are
 read on demand and can change without a new prompt. Trust an older jas recorded carries over when
 the project has only `AGENTS.md` / `CLAUDE.md`; with project skills,
-`.jas/farm.yaml` or settings files it is asked once more.
+`.jas/farm.yaml`, `.jas/scenario.yaml` or settings files it is asked once more.
 
 User skills are read only from the active profile's `skills/` folder. A jas that
 finds none there but some in `~/.agents/skills`, `~/.claude/skills` or
@@ -778,7 +864,7 @@ read at start and on `/profile <name>` (even for the active profile), not on
 
 **In the chat.** `/profile [name]` (bare: a picker marking the active one)
 switches in place: the conversation is kept, the profile's `AGENTS.md` and
-skills reload, live settings (`approve`, `model`, `hints`, `farm_bell`) apply
+skills reload, live settings (`approve`, `model`, `hints`, `farm_bell`, `scenario_check`) apply
 now and other changed keys wait for `/new`. The switch sticks for the chat
 (not saved); Ctrl+S in the picker also stores it as the default. `/resume`
 reopens a session on the chat's active profile, not the recorded one, and says
@@ -1011,7 +1097,34 @@ code generator) fails, its changes are undone, and `integrate_check` lists
 them under `changed`, so the integrator can commit the change itself and a
 pass always describes the saved branch. Untracked build output is fine. A
 pass is reused for the verdict only while the tree is still that commit. Configuration layers: built-in defaults,
-`~/.jas/farm.yaml`, then `<root>/.jas/farm.yaml` (trusted projects only).
+`~/.jas/farm.yaml`, a trusted `.jas/scenario.yaml`, then
+`<root>/.jas/farm.yaml` (trusted projects only).
+
+The scenario sets `check`, `generated` and the `build` and `lint` variables
+(from its `tools.build` / `tools.lint` commands). `.jas/farm.yaml` still wins
+for those keys, with a notice once per key, e.g.
+`.jas/farm.yaml check overrides .jas/scenario.yaml check; move it to the scenario`
+(`vars.build`, `vars.lint` and `generated` likewise). `generated` layers as a
+whole list: a project `farm.yaml` list (even `[]`) beats the scenario's, and a
+scenario list (even `[]`, which turns detection off) beats `~/.jas/farm.yaml`'s,
+so a global `[]` no longer hides a scenario's list. `part_check` still
+defaults to `check`. `jas farm vars` prints each value with its source:
+`(scenario)`, or `(project, overrides scenario)` when the project file hides
+a scenario value. An invalid trusted scenario stops `jas farm plan`, `run` and
+`vars` with exit 2; the chat's `/farm` runs without it (its notice came at
+chat start).
+
+Every worker and the integrator inherit the scenario's `protect` rules and
+run its `edit_check` after each matching write in their worktree; roles with
+`shell` also get its `project` tool (approved through the farm's gate). The
+planner and the read-only reviewer get neither. Paths the **scenario** lists
+under `generated` are refused to `write` and `edit` in every worker, even one
+whose `owns` covers the file: hand-editing a lockfile is never right, and the
+regenerate step still runs after the merge. Paths only `farm.yaml` lists (or
+detection finds) are not edit-protected. Commit `.jas/scenario.yaml` before
+running a farm: a worktree whose project context (`AGENTS.md`, skills, the
+scenario) differs from main's gets no project context at all, and an
+uncommitted scenario makes every worktree differ.
 A project with no `AGENTS.md`, project skills, `.jas/farm.yaml` or project settings never shows
 the trust prompt, so it stays untrusted: start jas with `--trust-project` to
 farm there. In the chat, start a farm with `/farm`, not `jas farm` in the
@@ -1044,10 +1157,10 @@ verdict. Merge the branch yourself and run the check.
 
 | key | default | does |
 |---|---|---|
-| `check` | detected | command whose exit code is the farm's verdict |
+| `check` | project `farm.yaml`, else scenario, else `~/.jas/farm.yaml`, else detected | command whose exit code is the farm's verdict |
 | `part_check` | `check` | run in each part's worktree before it counts as done; `""` turns it off. In its fix round a worker may answer `BLOCKED: <reason>` when the check needs other parts' work: the part is done and the merged `check` decides (`part_check_deferred` in `farm.jsonl`). Files the check writes outside the part's `owns` are undone, not blamed on the worker |
-| `generated` | detected | `[{path, regenerate}]`: files a tool writes as a side effect (lockfiles). A worker's changes to one outside its `owns` are undone without a fix round (`generated_restored`); after the merge, `regenerate` runs once at the repo root of the merged tree and only that file is committed, before `check` (`generated_regenerated`; a failing command is logged and `check` decides). Unset: detected from the base commit's root — `package-lock.json` (`npm install --package-lock-only --no-audit --no-fund`, also for a root `package.json` with no JS lockfile), `yarn.lock` (`yarn install --mode=update-lockfile` with `.yarnrc.yml`, else `yarn install --ignore-scripts --non-interactive`), `pnpm-lock.yaml` (`pnpm install --lockfile-only`), `Cargo.lock` (`cargo update --workspace`), `uv.lock` (`uv lock`). `[]` turns it off; set in `~/.jas/farm.yaml`, `[]` also turns it off for every project without its own list |
-| `vars` | detected | `check`, `test_globs`, `src_globs`, `build`, `lint` (see `jas farm vars`) |
+| `generated` | detected | `[{path, regenerate}]`: files a tool writes as a side effect (lockfiles). A worker's changes to one outside its `owns` are undone without a fix round (`generated_restored`); after the merge, `regenerate` runs once at the repo root of the merged tree and only that file is committed, before `check` (`generated_regenerated`; a failing command is logged and `check` decides). Unset: detected from the base commit's root — `package-lock.json` (`npm install --package-lock-only --no-audit --no-fund`, also for a root `package.json` with no JS lockfile), `yarn.lock` (`yarn install --mode=update-lockfile` with `.yarnrc.yml`, else `yarn install --ignore-scripts --non-interactive`), `pnpm-lock.yaml` (`pnpm install --lockfile-only`), `Cargo.lock` (`cargo update --workspace`), `uv.lock` (`uv lock`). `[]` turns it off; set in `~/.jas/farm.yaml`, `[]` also turns it off for every project without its own list in `.jas/farm.yaml` or `.jas/scenario.yaml` |
+| `vars` | detected | `check`, `test_globs`, `src_globs`, `build`, `lint` (see `jas farm vars`). Order per variable: project `farm.yaml`, trusted scenario, `~/.jas/farm.yaml`, detected. `build` and `lint` can come from the scenario's `tools.build` / `tools.lint` |
 | `split.max_workers` | 3 | parts running at once |
 | `split.min_parts` | 2 | fewer and the planner refuses (exit 8) |
 | `split.disjoint_files` | true | parts may not write the same files |
@@ -1123,11 +1236,11 @@ Full design:
 |---|---|
 | 0 | the model gave a final answer |
 | 1 | provider failure after retries, unreadable config/auth/trust file, or internal error |
-| 2 | usage error: bad flags, invalid setting, missing model or key, a profile chain that does not resolve (missing parent, loop, more than 3) |
+| 2 | usage error: bad flags, invalid setting, missing model or key, a profile chain that does not resolve (missing parent, loop, more than 3), an invalid `.jas/scenario.yaml` (`jas run`, `jas farm`; the chat shows a notice and runs without it) |
 | 3 | context full (`jas dream` still writes its partial proposal) |
 | 4 | turn cap (`max_turns`) hit (`jas dream` still writes its partial proposal) |
 | 5 | approval needed but no terminal to ask |
-| 6 | a check run by jas failed, or required work is unmet (farm: `check_failed`, `part_failed`, `review_unmet`) |
+| 6 | a check run by jas failed, or required work is unmet (farm: `check_failed`, `part_failed`, `review_unmet`; `jas run`: the scenario `check` failed again after the fix round) |
 | 7 | budget exceeded: `--max-tokens` / `--timeout` / farm budgets (`reason`: `tokens` or `timeout`; token caps count cached prompt tokens at `cached_token_weight`); `jas dream` still writes its partial proposal |
 | 8 | the farm planner refused to split the task |
 | 9 | the final reply was cut off at `max_output_tokens` (finish reason `length`); the cut-off text is still printed. Raise `max_output_tokens` (`jas dream` still writes its partial proposal) |
@@ -1145,7 +1258,7 @@ one bumps `v`.
 
 | type | payload |
 |---|---|
-| `session_started` | profile, model, provider, base_url, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), `profile_hash`, `profile_chain` |
+| `session_started` | profile, model, provider, base_url, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), scenario (`path`, `hash`, `types`, `stacks`: a trusted `.jas/scenario.yaml`), `profile_hash`, `profile_chain` |
 | `session_resumed` | as `session_started`, on each reopen (with `profile_hash`, `profile_chain`) |
 | `user_message` | content; `steer: true` for steering text |
 | `turn_started` | — |
@@ -1159,7 +1272,7 @@ one bumps `v`.
 | `model_changed` | model, provider, base_url |
 | `session_titled` | title |
 | `compaction` | summary, first_kept_id, tokens_before, tokens_after, usage |
-| `context_reloaded` | bytes, plus the reloaded context files and skills (`/reload`); `profile_hash`, `profile_chain` |
+| `context_reloaded` | bytes, plus the reloaded context files and skills (`/reload`); `profile_hash`, `profile_chain`; scenario as on `session_started` |
 | `profile_changed` | from, to, the reloaded context files and skills, settings deferred to `/new` (a profile switch in the chat); `profile_hash`, `profile_chain` |
 | `dream_proposed` | `jas dream` wrote a proposal: dream_id, counts, partial, report |
 | `dream_applied` | `jas dream apply` changed memory: dream_id, counts |
@@ -1169,7 +1282,9 @@ one bumps `v`.
 | `shell_ran` | your `!` / `!!` command finished: command, output, exit code, error, cancelled, truncated, local (`!!`) |
 | `budget_stop` | reason (`tokens` \| `timeout`); for tokens: pool, limit, used (cached prompt tokens at `cached_token_weight`; raw counts are on `usage`), want |
 | `wrap_up` | reason (`turn_cap` \| `tokens`), max_tokens: `--wrap-up` asked for the final answer at the turn cap, or before the token cap leaves less than one output cap; a cut-off `tokens` reply ends at the token cap (exit 7) |
-| `check_ran` | cmd, dir, exit_code, duration_ms, timed_out, output tail |
+| `check_ran` | cmd, dir, exit_code, duration_ms, timed_out, output tail; round (1, or 2 after the fix round) on `jas run`'s scenario check and 1 on the chat's (`/check`, `scenario_check: turn`), absent on the farm's |
+| `protect_denied` | call_id, tool, path, rule (a write or edit refused on a scenario-protected path, before the gate) |
+| `edit_check_ran` | path, cmd, exit_code, duration_ms, rolled_back, output tail (a scenario edit_check after a write or edit; a failure rolls the file back) |
 | `session_ended` | status, exit_code, turns, prompt_tokens, completion_tokens; reason on non-zero exits |
 
 Field-level detail, reader rules and the resume rules: [event-log.md](event-log.md).

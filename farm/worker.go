@@ -1,17 +1,22 @@
 package farm
 
 import (
+	"context"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/providers"
+	"github.com/jasonli0226/jas-agent/scenario"
 	"github.com/jasonli0226/jas-agent/tools"
 )
 
 const (
 	sessionsDeny = ".jas/sessions/**"
+	// shellToolName is the tool a role needs to get the scenario's project tool.
+	shellToolName = "shell"
 	// workRule closes every worker's first message.
 	workRule = "Work only in the files you own; post blocked if you need a change elsewhere."
 	// summaryRunes caps the done post's summary.
@@ -44,6 +49,9 @@ type WorkerSession struct {
 	// UI gets the session's streamed text and events (RunOptions.WorkerUI);
 	// nil: the caller sets a quiet UI.
 	UI core.UI
+	// PostWrite is the executor's post-write hook: the scenario's edit
+	// checks in the worktree (Supervisor.withScenario); nil: none.
+	PostWrite func(ctx context.Context, p core.ExecPolicy, resolved string) error
 }
 
 // Config is the session config for w over provider p and model. Callers set
@@ -53,13 +61,32 @@ func (w WorkerSession) Config(p providers.Provider, model string) core.SessionCo
 	if w.Wrap != nil {
 		p = w.Wrap(p)
 	}
-	ex := &core.Executor{Reg: core.NewRegistry(w.Tools...), Policy: w.Policy, Gate: w.Gate, Log: w.Log, Touched: w.Touched}
+	ex := &core.Executor{Reg: core.NewRegistry(w.Tools...), Policy: w.Policy, Gate: w.Gate, Log: w.Log, Touched: w.Touched, PostWrite: w.PostWrite}
 	return core.SessionConfig{
 		Provider: p, Model: model, System: w.System, Exec: ex, Log: w.Log,
 		Compact: &core.CompactConfig{Reserve: core.DefaultCompactReserve, Keep: core.DefaultCompactKeep},
 		Meta:    w.Meta, UI: w.UI,
 		MaxOutput: w.MaxOutput, Tokens: w.Pool, Inject: w.Inject,
 	}
+}
+
+// withScenario gives ws (a worker's or the integrator's session) the
+// scenario's edit checks as its post-write hook, logging to ws.Log in the
+// worktree, and the scenario's project tool when its role may run shell
+// commands. Without a scenario ws is unchanged. The planner and the
+// read-only reviewer never get either.
+func (s *Supervisor) withScenario(ws WorkerSession) WorkerSession {
+	c := &scenario.EditChecker{
+		Checks: s.EditCheck, Env: tools.ShellEnv(ws.Policy.Env), Log: ws.Log,
+		Redact: s.Redact, Run: tools.RunShell, Windows: runtime.GOOS == "windows",
+	}
+	if h := c.Hook(); h != nil {
+		ws.PostWrite = h
+	}
+	if s.ScenarioTool != nil && slices.Contains(ws.Role.Tools, shellToolName) {
+		ws.Tools = append(slices.Clone(ws.Tools), s.ScenarioTool)
+	}
+	return ws
 }
 
 // WorkerPolicy derives a worker's policy from the base policy: rooted at the

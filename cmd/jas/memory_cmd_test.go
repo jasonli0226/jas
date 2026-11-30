@@ -68,7 +68,7 @@ func TestMemoryCmd_ProjectSettingsNeedStoredTrust(t *testing.T) {
 	assert.Contains(t, out, "memory: on") // untrusted: the project cannot narrow memory
 	assert.Eq(t, stderr, "")
 
-	bundle := trustBundle(nil, nil, nil, readProjectSettings(dir))
+	bundle := trustBundle(nil, nil, nil, nil, readProjectSettings(dir))
 	assert.NoErr(t, trustStore(home).Trust(dir, bundle))
 	out, _, code = runJasIn(t, dir, env, "memory")
 	assert.Eq(t, code, 0)

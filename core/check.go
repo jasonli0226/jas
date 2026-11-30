@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 	"time"
@@ -60,14 +61,40 @@ func RunCheck(ctx context.Context, s CheckSpec, run func(ctx context.Context, di
 
 // LogCheck writes check_ran with the redacted output tail.
 func LogCheck(log EventLog, s CheckSpec, r CheckResult, redact func(string) string) error {
+	return log.Append(EvCheckRan, checkRanData(s, r, redact))
+}
+
+// LogCheckRound is LogCheck for jas run's end-of-run check, with its round
+// (1, or 2 for the check after the fix round).
+func LogCheckRound(log EventLog, s CheckSpec, r CheckResult, redact func(string) string, round int) error {
+	d := checkRanData(s, r, redact)
+	d["round"] = round
+	return log.Append(EvCheckRan, d)
+}
+
+// CheckFixMessage asks the model to fix a failed check, with its output
+// tail: jas run's fix round and the chat's send of a failed check.
+func CheckFixMessage(cmd string, r CheckResult, redact func(string) string) string {
+	status := fmt.Sprintf("exit %d", r.ExitCode)
+	if r.TimedOut {
+		status = "timed out"
+	}
 	out := r.Output
 	if redact != nil {
 		out = redact(out)
 	}
-	return log.Append(EvCheckRan, map[string]any{
+	return fmt.Sprintf("The project check failed: %s (%s). Fix the cause, then reply with your final answer.\n%s", cmd, status, out)
+}
+
+func checkRanData(s CheckSpec, r CheckResult, redact func(string) string) map[string]any {
+	out := r.Output
+	if redact != nil {
+		out = redact(out)
+	}
+	return map[string]any{
 		"cmd": s.Cmd, "dir": s.Dir, "exit_code": r.ExitCode, "duration_ms": r.Duration.Milliseconds(),
 		"timed_out": r.TimedOut, "output": out,
-	})
+	}
 }
 
 // tailBuffer keeps the last max bytes written to it.

@@ -37,8 +37,9 @@ func (e *env) reloadContext(ask func(string) string) (notices []string, roots []
 // for prof under the same trust rules as prepare; early are prof's load
 // warnings. ask is used when trust must be re-confirmed (nil refuses like a
 // non-interactive skip). On success env's profile state and hash, project
-// context, skill list, memory and policy (the profile read exceptions and
-// read roots: skill and memory dirs, returned as roots) are replaced; the
+// context, skill list, memory, scenario and policy (the profile read
+// exceptions, the scenario's protect rules and read roots: skill and memory
+// dirs, returned as roots) are replaced; an invalid scenario is a notice; the
 // settings stay as loaded; changed ones apply on /profile <name> or the
 // next start. On error no env field changes.
 func (e *env) reloadProfile(prof profileState, early []string, ask func(string) string) (notices []string, roots []string, err error) {
@@ -55,15 +56,22 @@ func (e *env) reloadProfile(prof profileState, early []string, ask func(string) 
 		warn(w)
 	}
 	interactive := ask != nil
-	pc, err := loadProjectContext(e.root, e.home, projectSkills, userSkills, prof, interactive, e.trust, ask, e.red.Redact, warn)
+	pt, err := decideProjectTrust(e.root, e.home, projectSkills, interactive, e.trust, ask)
 	if err != nil {
 		return nil, nil, err
 	}
+	pc := buildProjectContext(pt, projectSkills, userSkills, prof, e.red.Redact, warn)
+	sc, scErr := resolveScenario(pt, warn)
+	if scErr != nil {
+		warn(scenarioErrNotice(scErr))
+	}
+	policy.Protect = protectRules(sc)
 	skillList, skillDirs := listedSkills(pc.skills)
 	policy.ReadRoots = skillDirs
 	policy, mem := loadMemory(policy, e.home, prof.name, e.root, e.layers, e.red.Redact, warn)
 	pc = withMemory(pc, mem, !e.interactive)
 	e.policy, e.pc, e.skillList, e.prof, e.mem = policy, pc, skillList, prof, mem
+	e.scenario, e.scenarioErr = sc, scErr
 	e.profHash = hashProfile(prof, chainSkills, e.layers, e.red.Redact)
 	notices = append(notices, formatReloadNotice(pc))
 	if pc.trusted != e.settingsTrusted && len(readProjectSettings(e.root)) > 0 {

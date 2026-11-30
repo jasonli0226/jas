@@ -13,7 +13,7 @@ func planCfg(t *testing.T) Config {
 	t.Helper()
 	root := t.TempDir()
 	assert.NoErr(t, os.WriteFile(filepath.Join(root, "go.mod"), []byte("module x\n"), 0o644))
-	cfg, _, err := LoadConfig(root, t.TempDir(), true)
+	cfg, _, err := LoadConfig(root, t.TempDir(), true, nil)
 	assert.NoErr(t, err)
 	cfg.Check = "go test ./..."
 	return cfg
@@ -60,7 +60,7 @@ func TestValidate_Problems(t *testing.T) {
 		})
 	}
 	// Tester unavailable without test globs.
-	bare, _, err := LoadConfig(t.TempDir(), t.TempDir(), true)
+	bare, _, err := LoadConfig(t.TempDir(), t.TempDir(), true, nil)
 	assert.NoErr(t, err)
 	probs := Validate(mustPlan(t, plan(part("t", "tester", `"a/**"`, ""))), bare, nil)
 	assert.Eq(t, len(probs), 1)

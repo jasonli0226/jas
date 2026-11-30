@@ -75,6 +75,7 @@ var Keys = []KeySpec{
 	{Name: "search_base_url", Validate: emptyOrURL},
 	{Name: "hints", Default: "true", Options: []string{"true", "false"}, Validate: oneOf("true", "false")},        // one-time chat tips                                                                  // optional SearXNG root for web_search
 	{Name: "memory", Default: "on", Options: []string{"on", "read", "off"}, Validate: oneOf("on", "read", "off")}, // profile memory (memory.ResolveMode)
+	{Name: "scenario_check", Default: "off", Options: []string{"off", "turn"}, Validate: oneOf("off", "turn")},    // the chat checks after a turn that changed files
 }
 
 // LookupKey finds a plain key spec by name.

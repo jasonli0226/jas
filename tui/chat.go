@@ -102,6 +102,8 @@ type Model struct {
 	reply        string       // the last final reply, for /copy
 	bang         *bangRun     // the owner's running ! command
 	bangNotes    []string     // ! command outputs the agent has not seen, for the next message
+	checking     *checkRun    // the scenario check while it runs
+	fixTurn      bool         // the running turn answers an auto-sent check failure
 
 	slashFor    string // input text the / menu cursor belongs to
 	slashCursor int
@@ -277,6 +279,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onFarmWorkerEvent(msg)
 	case bangDoneMsg:
 		return m, m.onBangDone(msg)
+	case checkDoneMsg:
+		return m, m.onCheckDone(msg)
 	case noticeMsg:
 		return m, m.print(m.tr.Notice(dimStyle.Render(msg.s))...)
 	case printedMsg:
@@ -318,6 +322,9 @@ func (m *Model) View() tea.View {
 		}
 	}
 	if l := m.bangLine(); l != "" {
+		parts = append(parts, l)
+	}
+	if l := m.checkLine(); l != "" {
 		parts = append(parts, l)
 	}
 	if l := m.loader(); l != "" {

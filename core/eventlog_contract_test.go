@@ -158,3 +158,33 @@ func TestEventLogFixture_DreamField(t *testing.T) {
 	assert.NoErr(t, sc.Err())
 	assert.Eq(t, found, 1)
 }
+
+// session_started and context_reloaded may carry an optional scenario
+// object (docs/event-log.md); the fixture shows both.
+func TestEventLogFixture_ScenarioField(t *testing.T) {
+	f, err := os.Open(eventLogFixture)
+	assert.NoErr(t, err)
+	defer f.Close()
+	seen := map[string]bool{}
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		var e struct {
+			Type     string                     `json:"type"`
+			Scenario map[string]json.RawMessage `json:"scenario"`
+		}
+		assert.NoErr(t, json.Unmarshal(sc.Bytes(), &e))
+		if e.Scenario == nil {
+			continue
+		}
+		seen[e.Type] = true
+		keys := make([]string, 0, len(e.Scenario))
+		for k := range e.Scenario {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		assert.Eq(t, strings.Join(keys, " "), "hash path stacks types")
+	}
+	assert.NoErr(t, sc.Err())
+	assert.Eq(t, seen[EvSessionStarted], true)
+	assert.Eq(t, seen[EvContextReloaded], true)
+}
