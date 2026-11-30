@@ -637,6 +637,7 @@ Docker recipes.
 | `edit` | replace text in a file (atomic) | `mutating` |
 | `shell` | run a command (`sh -c`; `cmd` on Windows), allowlisted env | `shell` |
 | `web_fetch`, `web_search` | fetch a page / search the web (only with `web_tools=true`) | — |
+| `project` | run a named command from the scenario's `tools` (only with scenario tools; see [Scenarios](#scenarios)) | `shell`; `approve: always` asks every time |
 | `suggest_farm` | chat only: show the drafted task and ask `plan this farm? [yes/no/change]` (change asks what should change and sends your answer to the agent, which revises the task and suggests it again; empty asks again); where a farm cannot run (untrusted project, no `check`, uncommitted changes, no commit yet) it tells the agent why and to ask you first | — |
 
 File tools are confined to the project and a deny floor (secrets, `~/.jas`,
@@ -648,6 +649,73 @@ agent installs a personal skill; a project-only skill goes in
 `.agents/skills/` as before. Read-only calls in a row run in parallel; each mutating call
 waits for the ones before it. Output is redacted (keys, tokens) before the
 model or the log sees it.
+
+## Scenarios
+
+`.jas/scenario.yaml` in the project root says what the repo is and which
+rules jas enforces there. `AGENTS.md` instructs the model; the scenario is
+enforced by jas. Commit it. Every key is optional:
+
+```yaml
+types: [web, server]            # web server cli library ml infra other
+stacks: [typescript, postgres]  # free text, for the prompt
+check: npm test                 # the verdict command
+edit_check:                     # fast per-file check after a write or edit
+  - {glob: "**/*.ts", run: "npx tsc --noEmit {file}"}
+protect:                        # write and edit refuse these paths
+  - prisma/migrations/**
+generated:                      # files a tool writes (lockfiles)
+  - {path: package-lock.json, regenerate: npm install --package-lock-only}
+tools:                          # named commands, run through the project tool
+  build: {run: npm run build, description: build the app}
+  migrate: {run: npx prisma migrate dev, approve: always, timeout: 30m}
+```
+
+`tools.<name>` takes `run`, `description`, `approve` (only `always`) and
+`timeout` (default 10 minutes). Names match `[a-z0-9_-]+`. In `edit_check`,
+`{file}` in `run` is the edited path; each command stops after 30 seconds.
+
+**Validation.** Unknown keys, an unknown type, an empty `run`, a bad glob, a
+bad tool name and a `protect` glob or `generated` path outside the repo root
+(absolute or `..`) are errors that name the file and key. The chat prints a
+notice and runs without the scenario. `jas run` and `jas farm` exit 2, so a
+headless run never drops rules the repo asked for.
+
+**Trust.** The scenario runs commands, so it is part of the project trust
+prompt ([Project context and skills](#project-context-and-skills)); the
+prompt lists the commands it runs. Untrusted, it is ignored with a notice.
+`session_started.scenario` in the [event log](event-log.md) says which
+scenario a session used.
+
+**Enforcement.**
+
+- `protect` and `generated` paths: `write` and `edit` are refused with a tool
+  error naming the rule (for a generated file, the `regenerate` command).
+  Only those two tools are covered. `shell` and `project` can still change
+  the files; they are governed by approvals, not by `protect`. Logs
+  `protect_denied`.
+- `edit_check`: after a `write` or `edit` lands, each matching command runs.
+  If one fails, the file is restored (a new file is removed) and the output
+  comes back as the tool error, so the model fixes its edit. These commands
+  do not prompt. Logs `edit_check_ran`.
+- `check`: `jas run` runs it after the final answer when the run changed
+  files, sends a failure back for one fix round and exits 6 if it fails
+  again (`--no-check` skips it). The chat has `/check` and the
+  `scenario_check` setting. The farm uses it as its verdict. See
+  [`jas run`](#jas-run), [Chat commands](#commands) and [Farm](#farm).
+
+**The `project` tool.** With `tools` set, the model gets one tool,
+`project`, taking a tool name; the scenario's tool names and descriptions
+are in its description. A call counts as `shell` for approvals and grants
+(grant key `project <name>`). `approve: always` asks every time at every
+approval level and no grant covers it. In a run that cannot ask (`jas run`,
+the farm planner) such a tool is refused with a tool error the model sees,
+not exit 5. Output is redacted like `shell`'s.
+
+**The farm layer.** The farm reads `check`, `generated` and `build` / `lint`
+from the scenario; project `.jas/farm.yaml` still wins. Workers and the
+integrator keep `protect` and `edit_check`, and scenario `generated` paths
+are refused to workers even inside `owns`. See [Farm](#farm).
 
 ## Project context and skills
 
@@ -1082,10 +1150,10 @@ verdict. Merge the branch yourself and run the check.
 
 | key | default | does |
 |---|---|---|
-| `check` | scenario, else detected | command whose exit code is the farm's verdict |
+| `check` | project `farm.yaml`, else scenario, else `~/.jas/farm.yaml`, else detected | command whose exit code is the farm's verdict |
 | `part_check` | `check` | run in each part's worktree before it counts as done; `""` turns it off. In its fix round a worker may answer `BLOCKED: <reason>` when the check needs other parts' work: the part is done and the merged `check` decides (`part_check_deferred` in `farm.jsonl`). Files the check writes outside the part's `owns` are undone, not blamed on the worker |
 | `generated` | detected | `[{path, regenerate}]`: files a tool writes as a side effect (lockfiles). A worker's changes to one outside its `owns` are undone without a fix round (`generated_restored`); after the merge, `regenerate` runs once at the repo root of the merged tree and only that file is committed, before `check` (`generated_regenerated`; a failing command is logged and `check` decides). Unset: detected from the base commit's root — `package-lock.json` (`npm install --package-lock-only --no-audit --no-fund`, also for a root `package.json` with no JS lockfile), `yarn.lock` (`yarn install --mode=update-lockfile` with `.yarnrc.yml`, else `yarn install --ignore-scripts --non-interactive`), `pnpm-lock.yaml` (`pnpm install --lockfile-only`), `Cargo.lock` (`cargo update --workspace`), `uv.lock` (`uv lock`). `[]` turns it off; set in `~/.jas/farm.yaml`, `[]` also turns it off for every project without its own list in `.jas/farm.yaml` or `.jas/scenario.yaml` |
-| `vars` | detected | `check`, `test_globs`, `src_globs`, `build`, `lint` (see `jas farm vars`) |
+| `vars` | detected | `check`, `test_globs`, `src_globs`, `build`, `lint` (see `jas farm vars`). Order per variable: project `farm.yaml`, trusted scenario, `~/.jas/farm.yaml`, detected. `build` and `lint` can come from the scenario's `tools.build` / `tools.lint` |
 | `split.max_workers` | 3 | parts running at once |
 | `split.min_parts` | 2 | fewer and the planner refuses (exit 8) |
 | `split.disjoint_files` | true | parts may not write the same files |

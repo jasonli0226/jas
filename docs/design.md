@@ -468,86 +468,23 @@ is jas's thesis. See #13. Results: [benchmarks.md](benchmarks.md).
 | primary | tokens / task | same 3 fixed tasks: total prompt+completion tokens reported vs pi |
 | secondary | wall-clock / TTFT | reported alongside, not optimized for |
 
-## 8. Scenarios: declarative runtime policy (v2)
+## 8. Scenarios: declarative runtime policy
 
-> **Superseded** by `docs/design/2026-11-26-scenarios-design.md` (approved
-> 2026-11-26), which replaces §8 and §8.3. The text below is the original
-> sketch, kept until the implementation shrinks it to a pointer.
+Specified in `docs/design/2026-11-26-scenarios-design.md` (file, trust,
+protect, checks, the `project` tool, the farm layer). The runtime is shipped;
+the manual's Scenarios section describes it.
 
-A scenario = a preset bundle of (system prompt + toolset + sandbox policy + hooks).
-**Scenarios are data, never hard-coded.** `.jas/scenario.yaml` in a repo governs
-how jas operates there — the **single runtime-policy format** (deny patterns,
-sandbox, toolsets, hooks, mcp). See #9.
+### 8.1 Discovery & precedence
 
-- **AGENTS.md** (adopted in v1, #8) complements scenario.yaml: project
-  instructions for the model. It cannot express runtime policy.
-- **SKILL.md** skills shipped (§3) and **`.mcp.json`** stays on the v3 roadmap
-  for interop; neither replaces `scenario.yaml`.
-- **Blueprints** (scaffold-from-preset / `jas new` / `jas scenario save`) are
-  **dropped** — they don't advance the agent loop. `jas bootstrap` (below)
-  still drafts a scenario from an existing project.
+One file per project, `.jas/scenario.yaml`; see the spec.
 
-### 8.1 Discovery & precedence (most specific wins, layer-merge)
+### 8.2 Scenario file
 
-Scenario **policy** discovery (separate from prefs in §10):
-
-```
-CLI flag            jas run --scenario <name|path>  explicit, wins (name → ~/.jas/scenarios/<name>/ or built-in)
-└── project         .jas/scenario.yaml              tools/hooks/sandbox/MCP only — not prefs
-    └── global      ~/.jas/scenarios/<name>/
-        └── built-in scenarios/ (Go-compiled)       2-3 starter presets
-```
-
-Plain prefs (`model`, `approve`, …) use the Claude 3-way config files in §10
-(`config.local.json` / project `config.json` / `~/.jas/config.json`), not
-`scenario.yaml`.
-
-### 8.2 Scenario file (declarative YAML, checked into the repo)
-
-```yaml
-# .jas/scenario.yaml
-name: my-ml-project
-system: |
-  You work on an ML research repo. Experiments live in experiments/;
-  never touch data/ directly; log every run to results.jsonl.
-tools:
-  core: [shell, files, grep]
-  python: {exec: uv, venv: .venv}
-sandbox:
-  deny: ["data/**:write", ".git/**:write", ".env*", "secrets/**", "**/.env"]
-hooks:
-  post_run:    [{script: .jas/hooks/summarize-metrics.sh}]
-  pre_apply:   [{script: .jas/hooks/lint.sh}]   # before file-mutation applied (#10)
-mcp:
-  - {command: uvx, args: [mcp-server-git]}
-```
-
-`pre_apply` runs before any file-mutation tool result is applied to disk
-(renamed from the earlier `pre_commit`). See #10. **Commit rule:** jas never
-commits to a branch it did not create. The only commits jas makes are farm
-commits on its own `jas/farm/<farm-id>/*` branches, with a stated identity
-and `Jas-Farm:` / `Jas-Part:` trailers; the owner's branch changes only when
-the owner picks *merge* (farm spec, Commits).
+See the spec's Scenario file section.
 
 ### 8.3 `jas bootstrap` — scenario from an existing project (no LLM)
 
-Deterministic heuristics, instant and repeatable. Writes a draft
-`.jas/scenario.yaml` the user hand-edits:
-
-| Signal | Generated |
-|---|---|
-| `pyproject.toml`/`requirements.txt` | python toolset (uv), venv path, pytest hook |
-| `package.json` | node toolset, npm script shortcuts, jest/vitest hook |
-| `go.mod` | go toolset, `go test ./...` pre_apply hook |
-| `Makefile` targets | named tool shortcuts (`make train` → tool `train`) |
-| `experiments/` + `results.jsonl` / MLflow/W&B config | ML guardrails (data/ deny, run logging) |
-| `next.config.*`/`vite.config.*` | web-app preset: dev-server + screenshot tools |
-| `AGENTS.md`/`CLAUDE.md` | noted; already loaded in v1 — bootstrap may mirror into `system` |
-| `.env` present | listed as required env + added to sandbox deny (never read) |
-| `.mcp.json`/Hermes config | converted into the `mcp:` block |
-
-What stays compiled-in: only tool *implementations* and the loader/merger.
-Scenarios are 100% data.
+Designed in the spec (`jas bootstrap`), not built yet.
 
 ## 9. Secrets & sensitive data (layers 1, 2, 4 shipped; layer 3 blind secret access = v2)
 
