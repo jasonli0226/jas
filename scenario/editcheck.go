@@ -10,6 +10,10 @@ import (
 	"github.com/jasonli0226/jas-agent/core"
 )
 
+// editCheckOutput is the output tail kept from a failing edit_check: it is
+// a per-edit tool error, so it stays short.
+const editCheckOutput = 4 * 1024
+
 // EditChecker runs the scenario's edit_check commands after a write or
 // edit; its Hook is core.Executor.PostWrite.
 type EditChecker struct {
@@ -47,9 +51,13 @@ func (c *EditChecker) Hook() func(ctx context.Context, p core.ExecPolicy, resolv
 
 // check runs one edit_check on rel and logs edit_check_ran.
 func (c *EditChecker) check(ctx context.Context, root, rel string, ec EditCheck) error {
+	arg := rel
+	if strings.HasPrefix(arg, "-") { // never let a file name read as a flag
+		arg = "./" + arg
+	}
 	spec := core.CheckSpec{
-		Cmd: strings.ReplaceAll(ec.Run, "{file}", QuoteArg(rel, c.Windows)),
-		Dir: root, Env: c.Env, Timeout: DefaultEditCheckTimeout,
+		Cmd: strings.ReplaceAll(ec.Run, "{file}", QuoteArg(arg, c.Windows)),
+		Dir: root, Env: c.Env, Timeout: DefaultEditCheckTimeout, MaxOutput: editCheckOutput,
 	}
 	res := core.RunCheck(ctx, spec, c.Run)
 	failed := res.ExitCode != 0

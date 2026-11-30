@@ -196,3 +196,26 @@ func TestEditChecker_WorkerRoot(t *testing.T) {
 		t.Fatalf("calls = %v", fake.calls)
 	}
 }
+
+func TestEditChecker_LeadingDashNotAFlag(t *testing.T) {
+	root := realRoot(t)
+	fake := &scriptedRun{}
+	c := &EditChecker{Checks: []EditCheck{{Glob: "*.ts", Run: "fmt {file}"}}, Log: &memLog{}, Run: fake.run}
+	if err := c.Hook()(context.Background(), core.ExecPolicy{Root: root}, filepath.Join(root, "--plugin=x.ts")); err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.calls) != 1 || fake.calls[0].cmd != "fmt './--plugin=x.ts'" {
+		t.Fatalf("calls = %v", fake.calls)
+	}
+}
+
+func TestEditChecker_OutputTailCapped(t *testing.T) {
+	root := realRoot(t)
+	long := strings.Repeat("x", 3*editCheckOutput) + "END"
+	fake := &scriptedRun{codes: []int{1}, output: []string{long}}
+	c := &EditChecker{Checks: []EditCheck{{Glob: "*.ts", Run: "fmt {file}"}}, Log: &memLog{}, Run: fake.run}
+	err := c.Hook()(context.Background(), core.ExecPolicy{Root: root}, filepath.Join(root, "a.ts"))
+	if err == nil || !strings.HasSuffix(err.Error(), "END") || len(err.Error()) > editCheckOutput+200 {
+		t.Fatalf("error length %d, want the last %d bytes", len(fmt.Sprint(err)), editCheckOutput)
+	}
+}

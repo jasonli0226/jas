@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jasonli0226/jas-agent/core"
@@ -120,4 +121,49 @@ func TestPostWrite_NotCalledOnFailedWrite(t *testing.T) {
 	assert.Eq(t, res.IsError, true)
 	assert.Eq(t, status, "error")
 	assert.Eq(t, called, 0)
+}
+
+// postWriteCancelled runs a write whose hook cancels the turn, then runs
+// after(path) before failing; it returns the result block.
+func postWriteCancelled(t *testing.T, root, args string, after func(string)) providers.ContentBlock {
+	t.Helper()
+	log, err := core.OpenEventLog(filepath.Join(t.TempDir(), "e.jsonl"), nil, nil)
+	assert.NoErr(t, err)
+	defer log.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ex := &core.Executor{
+		Reg:    core.NewRegistry(append(tools.ReadOnly(), tools.Mutating()...)...),
+		Policy: core.ExecPolicy{Root: root}, Gate: core.AllowAll{}, Log: log,
+		PostWrite: func(_ context.Context, _ core.ExecPolicy, resolved string) error {
+			cancel()
+			after(resolved)
+			return errors.New("lint: cancelled")
+		},
+	}
+	res, _ := ex.Run(ctx, []providers.ContentBlock{{
+		Type: providers.BlockToolUse, ToolUseID: "1", Name: "write", Input: json.RawMessage(args),
+	}})
+	return res[0]
+}
+
+func TestPostWrite_CancelledStillRestores(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "a.txt")
+	assert.NoErr(t, os.WriteFile(path, []byte("old"), 0o644))
+	res := postWriteCancelled(t, root, `{"path":"a.txt","content":"new"}`, func(string) {})
+	got, _ := os.ReadFile(path)
+	assert.Eq(t, string(got), "old")
+	assert.Eq(t, res.IsError, true)
+	assert.Eq(t, res.Text, "cancelled")
+}
+
+func TestPostWrite_CancelledKeepsRollbackFailure(t *testing.T) {
+	root := t.TempDir()
+	// The hook deletes the new file, so removing it on rollback fails.
+	res := postWriteCancelled(t, root, `{"path":"new.txt","content":"x"}`, func(p string) { _ = os.Remove(p) })
+	assert.Eq(t, res.IsError, true)
+	if !strings.HasPrefix(res.Text, "cancelled\nrollback failed: ") {
+		t.Fatalf("output = %q, want cancelled with the rollback failure", res.Text)
+	}
 }

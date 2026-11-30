@@ -343,15 +343,14 @@ func (r *run) postWrite(ctx context.Context, s *slot, pre preImage) bool {
 	if err == nil {
 		return true
 	}
-	msg := err.Error()
+	msg, status := err.Error(), statusError
+	if ctx.Err() != nil {
+		msg, status = cancelledOutput, statusCancelled
+	}
 	if rerr := pre.restore(); rerr != nil {
 		msg += "\nrollback failed: " + rerr.Error()
 	}
-	if ctx.Err() != nil {
-		s.settle(Result{Output: cancelledOutput, IsError: true}, statusCancelled)
-		return false
-	}
-	s.settle(Result{Output: msg, IsError: true}, statusError)
+	s.settle(Result{Output: msg, IsError: true}, status)
 	return false
 }
 
