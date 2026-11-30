@@ -386,6 +386,51 @@ func (p ExecPolicy) WriteAllowed(resolved string) bool {
 	return MatchWriteRules(p.Writes, filepath.ToSlash(rel))
 }
 
+// ProtectedBy returns the first Protect rule matching the resolved absolute
+// path. Unlike WriteAllowed it does not depend on Writes: protection holds
+// in a session with no write limit. Matching is case-sensitive.
+func (p ExecPolicy) ProtectedBy(resolved string) (ProtectRule, bool) {
+	if len(p.Protect) == 0 {
+		return ProtectRule{}, false
+	}
+	rel, ok := p.RelPath(resolved)
+	if !ok {
+		return ProtectRule{}, false
+	}
+	for _, r := range p.Protect {
+		if ok, _ := doublestar.Match(r.Glob, rel); ok {
+			return r, true
+		}
+	}
+	return ProtectRule{}, false
+}
+
+// RelPath returns the Root-relative slash path of the resolved absolute
+// path, or false when it lies outside the (symlink-resolved) root.
+func (p ExecPolicy) RelPath(resolved string) (string, bool) {
+	root, err := filepath.EvalSymlinks(p.Root)
+	if err != nil {
+		root = p.Root
+	}
+	if !filepath.IsAbs(resolved) || !within(root, resolved) {
+		return "", false
+	}
+	rel, err := filepath.Rel(root, resolved)
+	if err != nil {
+		return "", false
+	}
+	return filepath.ToSlash(rel), true
+}
+
+// ProtectMessage is the tool error for a write or edit refused by r; rel is
+// the root-relative slash path.
+func ProtectMessage(rel string, r ProtectRule) string {
+	if r.Regenerate != "" {
+		return fmt.Sprintf("%s is generated; run: %s", rel, r.Regenerate)
+	}
+	return fmt.Sprintf("%s is protected by .jas/scenario.yaml (%s)", rel, r.Glob)
+}
+
 // MatchWriteRules reports whether the repo-relative slash path rel matches
 // every glob of at least one rule.
 func MatchWriteRules(rules []WriteRule, rel string) bool {

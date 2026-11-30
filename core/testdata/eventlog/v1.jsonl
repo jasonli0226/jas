@@ -29,3 +29,4 @@
 {"dream_id":"20261112T090000Z-c3d4","id":"e000029","parent_id":"e000028","seq":29,"ts":"2026-11-13T08:12:00Z","type":"dream_discarded","v":1}
 {"dream_id":"20261112T090000Z-a1b2","id":"e000030","parent_id":"e000029","seq":30,"ts":"2026-11-13T08:13:00Z","type":"dream_undone","v":1}
 {"v":1,"id":"e000031","parent_id":"e000030","seq":31,"ts":"2026-11-13T08:14:00Z","type":"wrap_up","max_tokens":4000,"reason":"tokens"}
+{"v":1,"id":"e000032","parent_id":"e000031","seq":32,"ts":"2026-11-13T08:15:00Z","type":"protect_denied","call_id":"c9","tool":"write","path":"prisma/migrations/1/migration.sql","rule":"prisma/migrations/**"}

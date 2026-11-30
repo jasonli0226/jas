@@ -231,6 +231,10 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 	if gate == nil {
 		gate = AllowAll{}
 	}
+	if r.refuseProtected(s) {
+		r.emitResult(s)
+		return
+	}
 	if r.refuseMemoryWrite(ctx, s) {
 		r.emitResult(s)
 		return
@@ -296,6 +300,25 @@ func (r *run) writeTarget(s *slot) (string, bool) {
 	}
 	full, err := r.e.Policy.Resolve(a.Path)
 	return full, err == nil
+}
+
+// refuseProtected settles s as denied, before the gate, when it is a write
+// or edit to a path in Policy.Protect, and reports true.
+func (r *run) refuseProtected(s *slot) bool {
+	full, ok := r.writeTarget(s)
+	if !ok {
+		return false
+	}
+	rule, hit := r.e.Policy.ProtectedBy(full)
+	if !hit {
+		return false
+	}
+	rel, _ := r.e.Policy.RelPath(full)
+	r.noteLogErr(r.e.Log.Append(EvProtectDenied, map[string]any{
+		"call_id": s.call.ToolUseID, "tool": s.call.Name, "path": rel, "rule": rule.Glob,
+	}))
+	s.settle(Result{Output: ProtectMessage(rel, rule), IsError: true}, statusDenied)
+	return true
 }
 
 // profileWrite reports whether s is a write or edit that lands in the active

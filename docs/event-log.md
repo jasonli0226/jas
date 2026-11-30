@@ -306,6 +306,10 @@ the cap as it would have. A `tokens` reply cut off at its output cap
 **`check_ran`** — `cmd`, `dir`, `exit_code`, `duration_ms`, `timed_out`,
 `output` (redacted tail).
 
+**`protect_denied`** — `call_id`, `tool`, `path` (root-relative), `rule` (the
+protecting glob). A `write` or `edit` hit a scenario-protected path and was
+refused before the approval gate; its `tool_result` has status `denied`.
+
 ### Dreams
 
 `jas dream` proposes memory changes, and the owner applies or drops them.
@@ -368,7 +372,8 @@ turn_ended
 `dream_discarded` and `dream_undone` follow when the owner acts.
 
 `budget_stop`, `compaction`, `model_changed`, `session_titled`,
-`context_reloaded`, `profile_changed`, `shell_ran` and `check_ran` can appear
+`context_reloaded`, `profile_changed`, `shell_ran`, `check_ran` and
+`protect_denied` can appear
 between or inside turns.
 
 fsync points:

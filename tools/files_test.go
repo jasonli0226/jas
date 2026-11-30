@@ -475,3 +475,35 @@ func TestEdit_OutsideLimitDenied(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(p.Root, "cmd", "a.go"))
 	assert.Eq(t, string(b), "old")
 }
+
+func protectingPolicy(t *testing.T) core.ExecPolicy {
+	p := policy(t)
+	p.Protect = []core.ProtectRule{{Glob: "prisma/migrations/**"}}
+	return p
+}
+
+const protectedRel = "prisma/migrations/1/migration.sql"
+
+func TestWrite_Protected(t *testing.T) {
+	p := protectingPolicy(t)
+	write(t, p, protectedRel, "old")
+	r := call(t, Write{}, p, `{"path":"`+protectedRel+`","content":"new"}`)
+	assert.Eq(t, r.IsError, true)
+	assert.Eq(t, r.Denied, true)
+	assert.Eq(t, r.Output, core.ProtectMessage(protectedRel, p.Protect[0]))
+	b, err := os.ReadFile(filepath.Join(p.Root, protectedRel))
+	assert.NoErr(t, err)
+	assert.Eq(t, string(b), "old")
+}
+
+func TestEdit_Protected(t *testing.T) {
+	p := protectingPolicy(t)
+	write(t, p, protectedRel, "old")
+	r := call(t, Edit{}, p, `{"path":"`+protectedRel+`","old_string":"old","new_string":"new"}`)
+	assert.Eq(t, r.IsError, true)
+	assert.Eq(t, r.Denied, true)
+	assert.Eq(t, r.Output, core.ProtectMessage(protectedRel, p.Protect[0]))
+	b, err := os.ReadFile(filepath.Join(p.Root, protectedRel))
+	assert.NoErr(t, err)
+	assert.Eq(t, string(b), "old")
+}

@@ -42,6 +42,7 @@ const (
 	EvDreamDiscarded   = "dream_discarded" // jas dream discard dropped a proposal
 	EvDreamUndone      = "dream_undone"    // jas dream undo restored memory
 	EvWrapUp           = "wrap_up"         // a capped run's last request asks for the final answer
+	EvProtectDenied    = "protect_denied"  // a write or edit hit a scenario-protected path
 )
 
 const (
