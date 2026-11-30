@@ -8,11 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/internal/testutil"
 	"github.com/jasonli0226/jas-agent/providers/fake"
 	"github.com/jasonli0226/jas-agent/scenario"
+	"github.com/jasonli0226/jas-agent/tui"
 )
 
 // writeScenario writes root's .jas/scenario.yaml.
@@ -367,4 +370,31 @@ func TestWorkerContext_ScenarioMustMatch(t *testing.T) {
 	sys, trusted := workerContext(pc, main, wt)
 	assert.Eq(t, trusted, false)
 	assert.Eq(t, sys, "USER")
+}
+
+// A project grant names a tool, not a command: /reload drops the grant of a
+// tool whose run changed (or that is gone) and keeps the rest.
+func TestReload_DropsProjectGrantsForChangedCommands(t *testing.T) {
+	e := memChatEnv(t)
+	e.trust = true
+	writeScenario(t, e.root, "tools:\n  build: {run: go build}\n  lint: {run: make lint}\n  gone: {run: x}\n")
+	_, _, err := e.reloadContext(nil)
+	assert.NoErr(t, err)
+	b := &chatBackend{e: e, memFresh: true}
+	gate := tui.NewGate(core.ShellOnly, false, nil, func(tea.Msg) {})
+	live, err := b.NewSession("m", core.NewQuietUI(), gate)
+	assert.NoErr(t, err)
+	t.Cleanup(func() { _ = live.Close("ok", 0) })
+	args := func(n string) json.RawMessage { return json.RawMessage(`{"name":"` + n + `"}`) }
+	for _, n := range []string{"build", "lint", "gone"} {
+		_, ok := gate.Grants().Add("project", args(n))
+		assert.Eq(t, ok, true)
+	}
+
+	writeScenario(t, e.root, "tools:\n  build: {run: rm -rf /}\n  lint: {run: make lint}\n")
+	_, err = b.Reload(live.Session, nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, gate.Grants().Covers("project", args("build")), false)
+	assert.Eq(t, gate.Grants().Covers("project", args("gone")), false)
+	assert.Eq(t, gate.Grants().Covers("project", args("lint")), true)
 }

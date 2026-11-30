@@ -266,3 +266,18 @@ func TestGrants_Project(t *testing.T) {
 	assert.Eq(t, g.Remove("project: build"), true)
 	assert.Eq(t, g.Covers("project", json.RawMessage(`{"name":"build"}`)), false)
 }
+
+func TestGrants_DropProject(t *testing.T) {
+	g := NewGrants(false)
+	for _, n := range []string{"build", "lint", "gone"} {
+		_, ok := g.Add("project", json.RawMessage(`{"name":"`+n+`"}`))
+		assert.Eq(t, ok, true)
+	}
+	_, ok := g.Add("shell", json.RawMessage(`{"command":"go test"}`))
+	assert.Eq(t, ok, true)
+	dropped := g.DropProject(func(name string) bool { return name == "lint" })
+	assert.Eq(t, strings.Join(dropped, ","), "project: build,project: gone")
+	assert.Eq(t, g.Covers("project", json.RawMessage(`{"name":"build"}`)), false)
+	assert.Eq(t, g.Covers("project", json.RawMessage(`{"name":"lint"}`)), true)
+	assert.Eq(t, g.Covers("shell", json.RawMessage(`{"command":"go test"}`)), true)
+}

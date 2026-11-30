@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -197,10 +198,42 @@ func (e *env) rewireScenario(s *core.Session) {
 		return
 	}
 	if x.Reg != nil {
-		x.Reg = x.Reg.Replace(scenario.ToolName, e.projectTool(true))
+		old, _ := x.Reg.Get(scenario.ToolName)
+		next := e.projectTool(true)
+		dropChangedProjectGrants(x.Gate, old, next)
+		x.Reg = x.Reg.Replace(scenario.ToolName, next)
 	}
 	x.Policy.Protect = slices.Clone(e.policy.Protect)
 	e.wireScenario(x, x.Log)
+}
+
+// dropChangedProjectGrants drops the gate's project grants (the chat's
+// gate holds them) for tools whose command differs between the old and next
+// project tool, or that next no longer has: a grant names the tool, and the
+// owner approved the old command.
+func dropChangedProjectGrants(gate core.Gate, old, next core.Tool) {
+	g, ok := gate.(interface{ Grants() *core.Grants })
+	if !ok {
+		return
+	}
+	g.Grants().DropProject(func(name string) bool {
+		cmd := projectCommand(old, name)
+		return cmd != "" && cmd == projectCommand(next, name)
+	})
+}
+
+// projectCommand is the command the project tool t runs for name, "" when
+// t is nil or has no such tool.
+func projectCommand(t core.Tool, name string) string {
+	c, ok := t.(core.Commander)
+	if !ok {
+		return ""
+	}
+	args, err := json.Marshal(map[string]string{"name": name})
+	if err != nil {
+		return ""
+	}
+	return c.Command(args)
 }
 
 // reloadMeta is m with the profile receipt and the scenario object, for

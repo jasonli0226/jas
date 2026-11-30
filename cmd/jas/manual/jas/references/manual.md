@@ -712,7 +712,7 @@ scenario a session used.
 **The `project` tool.** With `tools` set, the model gets one tool,
 `project`, taking a tool name; the scenario's tool names and descriptions
 are in its description. A call counts as `shell` for approvals and grants
-(grant key `project <name>`). `approve: always` asks every time at every
+(grant key `project <name>`; `/reload` or a profile switch drops the grant of a tool whose `run` changed or that is gone). `approve: always` asks every time at every
 approval level and no grant covers it. In a run that cannot ask (`jas run` with no
 terminal, the farm planner) such a tool is refused with a tool error the model sees,
 not exit 5. Output is redacted like `shell`'s.

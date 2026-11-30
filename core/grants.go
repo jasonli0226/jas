@@ -105,7 +105,7 @@ func projectKey(args json.RawMessage) (key, display string, ok bool) {
 	if a.Name == "" || strings.ContainsFunc(a.Name, unicode.IsControl) {
 		return "", "", false
 	}
-	return "project\x00" + a.Name, "project: " + Sanitize(a.Name), true
+	return projectKeyPrefix + a.Name, "project: " + Sanitize(a.Name), true
 }
 
 // simple reports whether the raw command text is free of operators that could
@@ -236,4 +236,26 @@ func (g *Grants) Remove(grant string) bool {
 		}
 	}
 	return found
+}
+
+// projectKeyPrefix starts the internal key of a project tool grant.
+const projectKeyPrefix = "project\x00"
+
+// DropProject removes every project tool grant whose tool name keep
+// rejects and returns their display text, sorted. A grant names a tool, not
+// its command, so a reloaded scenario that changes or removes a tool's run
+// must drop its grant.
+func (g *Grants) DropProject(keep func(name string) bool) []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var dropped []string
+	for k, d := range g.items {
+		name, ok := strings.CutPrefix(k, projectKeyPrefix)
+		if ok && !keep(name) {
+			delete(g.items, k)
+			dropped = append(dropped, d)
+		}
+	}
+	sort.Strings(dropped)
+	return dropped
 }
