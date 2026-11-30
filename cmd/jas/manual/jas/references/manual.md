@@ -74,7 +74,7 @@ and `ps`. Use `jas auth add` or `JAS_API_KEY`.
 | `--timeout D` | stop with exit 7 after wall-clock duration D (e.g. `30m`) |
 | `--compact` | summarize older history when the context fills, as the chat does |
 | `--wrap-up` | at the turn cap (`max_turns`) or `--max-tokens`, send one last request with tools off asking for the final answer, instead of stopping without one; an answer exits 0. Tool calls in that reply are not run, and the run exits 4 or 7 at the cap as it would have. The token wrap-up starts early, when the room left after the next request would drop below one output cap (`max_output_tokens`, or 32000 when none is set), so the answer gets a full output cap; it needs room for 1000 output tokens, else exit 7 as usual. A token wrap-up reply cut off at its output cap exits 7 (reason `tokens`), not 9 |
-| `--no-check` | skip the end-of-run `check` from a trusted `.jas/scenario.yaml`. Without it, a run that changed files (a `write` or `edit`, or in a git repo a changed `git status`) runs `check` after the final answer; a failure goes back to the model for one fix round in the same session (within the turns, tokens and time left), and a second failure exits 6 |
+| `--no-check` | skip the end-of-run `check` from a trusted `.jas/scenario.yaml`. Without it, a run that changed files (a `write` or `edit`, or in a git repo a changed `git status`) runs `check` after the final answer; a failure goes back to the model for one fix round in the same session (within the turns, tokens and time left), with `jas: check failed: <cmd> (exit N); one fix round` on stderr, and a second failure exits 6 |
 
 `jas run` prints diffs only on a terminal.
 

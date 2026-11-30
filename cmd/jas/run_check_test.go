@@ -67,8 +67,9 @@ func TestRunCheck_NoChangeSkips(t *testing.T) {
 
 func TestRunCheck_WriteTriggers(t *testing.T) {
 	proj := checkProject(t, false)
-	out, _, code, _ := runCheckJas(t, proj, []fake.Turn{writeOK, {Text: "done"}})
+	out, errOut, code, _ := runCheckJas(t, proj, []fake.Turn{writeOK, {Text: "done"}})
 	assert.Eq(t, code, 0)
+	assert.Eq(t, strings.Contains(errOut, "check failed"), false)
 	runs := checkRuns(t, out)
 	assert.Eq(t, len(runs), 1)
 	assert.Eq(t, runs[0]["round"], any(1.0))
@@ -95,7 +96,7 @@ func TestRunCheck_ShellChangeOutsideGitIgnored(t *testing.T) {
 func TestRunCheck_FixRound(t *testing.T) {
 	proj := checkProject(t, true)
 	writeScenario(t, proj, "check: echo CHECK-OUT-73; test -f ok\n")
-	out, _, code, bodies := runCheckJas(t, proj, []fake.Turn{
+	out, errOut, code, bodies := runCheckJas(t, proj, []fake.Turn{
 		{Calls: []fake.Call{{Name: "shell", Args: `{"command":"touch x"}`}}}, {Text: "first"},
 		writeOK, {Text: "second"},
 	})
@@ -110,6 +111,7 @@ func TestRunCheck_FixRound(t *testing.T) {
 	fix := string(bodies()[2])
 	assert.Contains(t, fix, "check failed: echo CHECK-OUT-73; test -f ok (exit 1)")
 	assert.Contains(t, fix, "CHECK-OUT-73\\n")
+	assert.Contains(t, errOut, "jas: check failed: echo CHECK-OUT-73; test -f ok (exit 1); one fix round\n")
 	evs := jsonEvents(t, out)
 	end := evs[len(evs)-1]
 	assert.Eq(t, end["type"], any("session_ended"))
@@ -119,9 +121,10 @@ func TestRunCheck_FixRound(t *testing.T) {
 func TestRunCheck_FixRoundPrintsFinalAnswer(t *testing.T) {
 	proj := checkProject(t, false)
 	url, _ := testutil.FakeOpenAI(t, []fake.Turn{writeX, {Text: "FIRST-ANSWER"}, writeOK, {Text: "SECOND-ANSWER"}})
-	out, _, code := runJasIn(t, proj, runEnv(t, url), "run", "--trust-project", "--approve=never", "q")
+	out, errOut, code := runJasIn(t, proj, runEnv(t, url), "run", "--trust-project", "--approve=never", "q")
 	assert.Eq(t, code, 0)
 	assert.Contains(t, out, "SECOND-ANSWER")
+	assert.Contains(t, errOut, "jas: check failed: test -f ok (exit 1); one fix round\n")
 }
 
 func TestRunCheck_Exit6(t *testing.T) {

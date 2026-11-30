@@ -67,7 +67,9 @@ func gitStatusSnapshot(root string) (string, bool) {
 
 // runCheckHook is jas run's RunConfig.Check: round 1 runs the scenario's
 // check only when changed reports a change; each run is logged as
-// check_ran with its round. A failure returns the fix-round message.
+// check_ran with its round. A failure returns the fix-round message; a
+// round-1 failure also says so on stderr (both modes: --json readers take
+// stdout only).
 func runCheckHook(e *env, log core.EventLog, changed func() bool) func(ctx context.Context, round int) (string, bool) {
 	spec := core.CheckSpec{
 		Cmd: e.scenario.Check, Dir: e.root, Env: tools.ShellEnv(e.policy.Env), Timeout: scenario.DefaultTimeout,
@@ -83,6 +85,19 @@ func runCheckHook(e *env, log core.EventLog, changed func() bool) func(ctx conte
 		if r.ExitCode == 0 {
 			return "", false
 		}
+		if round == 1 && ctx.Err() == nil {
+			fmt.Fprintln(os.Stderr, checkFailedNotice(spec.Cmd, r, e.red.Redact))
+		}
 		return core.CheckFixMessage(spec.Cmd, r, e.red.Redact), true
 	}
+}
+
+// checkFailedNotice is the stderr line for a round-1 check failure,
+// redacted and safe for a terminal.
+func checkFailedNotice(cmd string, r core.CheckResult, redact func(string) string) string {
+	status := fmt.Sprintf("exit %d", r.ExitCode)
+	if r.TimedOut {
+		status = "timed out"
+	}
+	return core.SanitizeLine(redact(fmt.Sprintf("jas: check failed: %s (%s); one fix round", cmd, status)))
 }
