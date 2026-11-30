@@ -180,6 +180,10 @@ type chatBackend struct {
 	// memFresh is true while env's memory is the one prepare just loaded:
 	// the chat's first session starts on it without loading it again.
 	memFresh bool
+	// wrote is set when a write or edit succeeds; TakeTouched resets it.
+	wrote atomic.Bool
+	// checkLog is the live session's log, for /check's check_ran.
+	checkLog atomic.Pointer[checkLogRef]
 }
 
 // loadSessionMemory reloads memory for a session about to start (/new,
@@ -259,6 +263,7 @@ func (b *chatBackend) NewSession(model string, ui core.UI, gate core.Gate) (*tui
 	memNotices := b.loadSessionMemory()
 	c := b.configProv(prov, provName, baseURL, bare, log, ui, gate)
 	rec.attach(&c, b.e.root)
+	b.trackWrites(c.Exec) // after attach, which sets Touched
 	s, err := core.NewSession(c)
 	if err != nil {
 		err = errors.Join(err, rec.close(), log.Close())
@@ -309,6 +314,7 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	memNotices := b.loadSessionMemory() // a resumed session sees the current index
 	c := b.configProv(prov, provName, baseURL, bare, log, ui, gate)
 	rec.attach(&c, b.e.root)
+	b.trackWrites(c.Exec) // after attach, which sets Touched
 	s, err := core.ResumeSession(c, st)
 	if err != nil {
 		return nil, nil, errors.Join(err, rec.close(), log.Close())
@@ -356,6 +362,7 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 }
 
 func (b *chatBackend) live(provName, path, model string, log core.EventLog, s *core.Session, bud *core.Budget, rec chatRecord) *tui.Live {
+	b.checkLog.Store(&checkLogRef{log: log})
 	return &tui.Live{
 		Session: s, ID: filepath.Base(filepath.Dir(path)), Path: path, Model: model, Provider: provName, Budget: bud,
 		Close: func(status string, code int) error {

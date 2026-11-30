@@ -30,6 +30,7 @@ type Run struct {
 	ReasoningEffort   string   // "" = omit; off|low|medium|high caps a reasoning model's thinking
 	FarmBell          bool     // ring the terminal bell when a chat farm needs the owner
 	Hints             bool     // one-time chat tips that teach a command when it would help
+	ScenarioCheck     string   // off|turn: the chat runs the scenario check after a turn that changed files
 	WebTools          bool     // enable web_fetch + web_search
 	SearchBaseURL     string   // optional SearXNG root for web_search
 	Warnings          []string // resolution notes the caller prints (e.g. a vendor-shadowing provider)
@@ -90,6 +91,7 @@ func (e Effective) Build() (Run, error) {
 	r.ReasoningEffort = e["reasoning_effort"].Raw
 	r.FarmBell = e["farm_bell"].Raw != "false"
 	r.Hints = e["hints"].Raw != "false"
+	r.ScenarioCheck = e["scenario_check"].Raw
 	for _, p := range strings.Split(e["redact_skip_paths"].Raw, ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			r.RedactSkipPaths = append(r.RedactSkipPaths, p)

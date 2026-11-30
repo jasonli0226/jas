@@ -177,6 +177,8 @@ func intField(data map[string]any, key string) int {
 func (m *Model) onRunDone(msg runDoneMsg) tea.Cmd {
 	m.run.cancel()
 	m.run = nil
+	fix := m.fixTurn
+	m.fixTurn = false
 	m.queued = nil
 	if m.approval != nil && m.approval.part == "" { // a farm part's prompt stays open
 		m.approval = nil
@@ -212,7 +214,7 @@ func (m *Model) onRunDone(msg runDoneMsg) tea.Cmd {
 		}
 		return tea.Batch(printCmd, m.startRun(follow, shown))
 	}
-	return tea.Batch(closeCmd, printCmd, m.openFarmAsk())
+	return tea.Batch(closeCmd, printCmd, m.openFarmAsk(), m.turnCheck(msg.res, msg.err, fix))
 }
 
 // restoreQueued puts steering that never reached the model, then follow-ups
@@ -332,6 +334,7 @@ func (m *Model) quit() tea.Cmd {
 	}
 	m.viewing = "" // the last blocks print wherever the owner was
 	m.cancelFarmAsks()
+	m.cancelCheck()
 	m.quitting = true
 	if m.bang != nil {
 		m.bang.cancel() // the owner's ! command dies with the chat
@@ -387,6 +390,7 @@ func (m *Model) shutdown() error {
 	if m.bang != nil {
 		m.bang.cancel()
 	}
+	m.cancelCheck()
 	if m.run != nil {
 		m.run.cancel()
 		<-m.run.done

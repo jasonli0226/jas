@@ -318,8 +318,9 @@ the cap as it would have. A `tokens` reply cut off at its output cap
 
 **`check_ran`** — `cmd`, `dir`, `exit_code`, `duration_ms`, `timed_out`,
 `output` (redacted tail). `jas run`'s end-of-run scenario check adds
-`round`: 1, or 2 for the check after the fix round. The farm's checks omit
-it.
+`round`: 1, or 2 for the check after the fix round. The chat's scenario
+check (`/check`, or `scenario_check: turn` after a turn) logs `round` 1.
+The farm's checks omit it.
 
 **`protect_denied`** — `call_id`, `tool`, `path` (root-relative), `rule` (the
 protecting glob). A `write` or `edit` hit a scenario-protected path and was

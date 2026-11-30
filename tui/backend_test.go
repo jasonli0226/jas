@@ -76,6 +76,12 @@ type testBackend struct {
 	ctxTrust     bool                   // ReloadContext asks a trust question
 	ctxAsk       []string               // answers ReloadContext's ask got, in order
 	ctxReloads   atomic.Int32           // ReloadContext calls
+	check        *CheckOutcome          // what RunCheck reports; nil: no check configured
+	checkCalls   atomic.Int32           // RunCheck calls
+	checkMode    string                 // CheckMode; "" is off
+	wrote        atomic.Bool            // what TakeTouched reports (and resets, unless keepTouched)
+	keepTouched  bool                   // TakeTouched never resets: every turn changed files
+	takes        atomic.Int32           // TakeTouched calls
 }
 
 const testWindow = 100000
@@ -401,6 +407,29 @@ func TestTestBackend_SessionRoundTrip(t *testing.T) {
 	assert.Eq(t, res.Final, "B")
 	assert.NoErr(t, live2.Close(res.Status, res.Code))
 	assert.Eq(t, b.closes.Load(), 2)
+}
+
+func (b *testBackend) RunCheck(context.Context) (CheckOutcome, bool) {
+	b.checkCalls.Add(1)
+	if b.check == nil {
+		return CheckOutcome{}, false
+	}
+	return *b.check, true
+}
+
+func (b *testBackend) CheckMode() string {
+	if b.checkMode == "" {
+		return "off"
+	}
+	return b.checkMode
+}
+
+func (b *testBackend) TakeTouched() bool {
+	b.takes.Add(1)
+	if b.keepTouched {
+		return b.wrote.Load()
+	}
+	return b.wrote.Swap(false)
 }
 
 func (b *testBackend) Shell(ctx context.Context, command string, out io.Writer) (int, error) {

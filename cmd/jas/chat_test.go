@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/internal/testutil"
 	"github.com/jasonli0226/jas-agent/providers/fake"
+	"github.com/jasonli0226/jas-agent/scenario"
 	"github.com/jasonli0226/jas-agent/settings"
 	"github.com/jasonli0226/jas-agent/skills"
 	"github.com/jasonli0226/jas-agent/tui"
@@ -455,4 +457,68 @@ func TestChatCmd_TerminalCheckComesBeforeTrustPrompt(t *testing.T) {
 	assert.Eq(t, code, core.ExitUsage)
 	assert.Contains(t, errOut, "the chat needs a terminal")
 	assert.NotContains(t, errOut, "trust") // no trust prompt or skip message first
+}
+
+func TestChatBackend_TakeTouched(t *testing.T) {
+	url, _ := testutil.FakeOpenAI(t, []fake.Turn{
+		{Calls: []fake.Call{{Name: "shell", Args: `{"command":"true"}`}}}, {Text: "a"},
+		{Calls: []fake.Call{{Name: "write", Args: `{"path":"f.txt","content":"x"}`}}}, {Text: "b"},
+	})
+	e := testEnv(t)
+	e.cfg.BaseURL = url
+	b := &chatBackend{e: e}
+	live, err := b.NewSession("m", core.NewQuietUI(), core.AllowAll{})
+	assert.NoErr(t, err)
+	t.Cleanup(func() { _ = live.Close("ok", 0) })
+	assert.Eq(t, b.TakeTouched(), false)
+	res, err := live.Session.Send(context.Background(), "run it")
+	assert.NoErr(t, err)
+	assert.Eq(t, res.Final, "a")
+	assert.Eq(t, b.TakeTouched(), false) // a shell call does not count
+	res, err = live.Session.Send(context.Background(), "write it")
+	assert.NoErr(t, err)
+	assert.Eq(t, res.Final, "b")
+	assert.Eq(t, b.TakeTouched(), true)
+	assert.Eq(t, b.TakeTouched(), false) // the read resets it
+}
+
+func TestChatBackend_CheckMode(t *testing.T) {
+	e := testEnv(t)
+	b := &chatBackend{e: e}
+	assert.Eq(t, b.CheckMode(), "off")
+	e.cfg.ScenarioCheck = "turn"
+	assert.Eq(t, b.CheckMode(), "turn")
+}
+
+func TestChatBackend_RunCheck(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the check uses POSIX sh")
+	}
+	e := testEnv(t)
+	b := &chatBackend{e: e}
+	live, err := b.NewSession("m", core.NewQuietUI(), core.AllowAll{})
+	assert.NoErr(t, err)
+	if _, ok := b.RunCheck(context.Background()); ok {
+		t.Fatal("RunCheck ran with no scenario")
+	}
+	e.scenario = &scenario.Scenario{Check: "echo token=" + chatTestKey + "; exit 3"}
+	out, ok := b.RunCheck(context.Background())
+	if !ok {
+		t.Fatal("RunCheck did not run the scenario check")
+	}
+	assert.Eq(t, out.Cmd, e.scenario.Check)
+	assert.Eq(t, out.ExitCode, 3)
+	assert.Eq(t, out.TimedOut, false)
+	assert.NotContains(t, out.Tail, chatTestKey) // redacted like shell output
+	assert.Contains(t, out.Tail, "token=")
+	assert.NoErr(t, live.Close("ok", 0))
+	var runs []map[string]any
+	for _, ev := range testutil.ReadEvents(t, live.Path) {
+		if ev["type"] == core.EvCheckRan {
+			runs = append(runs, ev)
+		}
+	}
+	assert.Eq(t, len(runs), 1)
+	assert.Eq(t, runs[0]["round"], any(1.0))
+	assert.Eq(t, runs[0]["exit_code"], any(3.0))
 }

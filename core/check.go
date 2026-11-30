@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 	"time"
@@ -69,6 +70,20 @@ func LogCheckRound(log EventLog, s CheckSpec, r CheckResult, redact func(string)
 	d := checkRanData(s, r, redact)
 	d["round"] = round
 	return log.Append(EvCheckRan, d)
+}
+
+// CheckFixMessage asks the model to fix a failed check, with its output
+// tail: jas run's fix round and the chat's send of a failed check.
+func CheckFixMessage(cmd string, r CheckResult, redact func(string) string) string {
+	status := fmt.Sprintf("exit %d", r.ExitCode)
+	if r.TimedOut {
+		status = "timed out"
+	}
+	out := r.Output
+	if redact != nil {
+		out = redact(out)
+	}
+	return fmt.Sprintf("The project check failed: %s (%s). Fix the cause, then reply with your final answer.\n%s", cmd, status, out)
 }
 
 func checkRanData(s CheckSpec, r CheckResult, redact func(string) string) map[string]any {

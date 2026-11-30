@@ -70,6 +70,7 @@ show it.
 | `/compact [focus]` | summarize older messages to free context |
 | `/reload` | reload `AGENTS.md` / `CLAUDE.md`, skills and project context into this session |
 | `/memory` | memory mode, memory dirs, index size and note counts (same as `jas memory`) |
+| `/check` | run the scenario `check` now; on failure, offer to send its output to the model |
 | `/session` | session file, tokens used, context use |
 | `/thinking` | show or hide thinking |
 | `/approve [level]` | `never` / `shell` / `mutating` |
@@ -86,7 +87,8 @@ global > default. Keys: `profile`, `provider`, `model`, `base_url`, `approve`,
 `max_turns`, `max_tool_output`, `max_output_tokens`, `reasoning_effort`,
 `elide_at`, `keep_tool_results`, `cached_token_weight`, `redact_skip_paths`,
 `compact_reserve_tokens`, `compact_keep_tokens`, `compact_model`, `memory`,
-`web_tools`, `search_base_url`, `hints`, `farm_bell`, per-model
+`web_tools`, `search_base_url`, `hints`, `farm_bell`, `scenario_check`
+(`off` | `turn`: the chat checks after a turn that changed files), per-model
 `models.<name>.context_window` and named endpoints
 `providers.<name>.base_url`. Project (`<root>/.jas/config.json`) and local
 (`config.local.json`) files apply only in a trusted project; endpoint keys

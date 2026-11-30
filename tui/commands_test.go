@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/providers"
@@ -859,4 +860,80 @@ func TestCommand_Memory(t *testing.T) {
 	assert.Contains(t, c.printedText(), "profile: /m/p")
 	assert.Eq(t, commandDesc["memory"], "show memory dirs and index size")
 	assert.Eq(t, idleOnly["memory"], false)
+}
+
+func TestCheck_NoScenario(t *testing.T) {
+	b := newTestBackend(t)
+	c := newTestChat(t, b)
+	c.submit("/check")
+	assert.Contains(t, c.printedText(), "no check: add check: to .jas/scenario.yaml")
+	assert.Eq(t, b.checkCalls.Load(), 1)
+	assert.Eq(t, c.m.ask == nil, true)
+}
+
+func TestCheck_Pass(t *testing.T) {
+	b := newTestBackend(t)
+	b.check = &CheckOutcome{Cmd: "go test ./...", Duration: 2 * time.Second}
+	c := newTestChat(t, b)
+	c.submit("/check")
+	assert.Contains(t, c.printedText(), "check passed: go test ./... (2s)")
+	assert.Eq(t, c.m.ask == nil, true)
+	assert.Eq(t, len(b.prov.Requests), 0)
+}
+
+func TestCheck_Fail(t *testing.T) {
+	b := newTestBackend(t, fake.Turn{Text: "fixed"})
+	b.check = &CheckOutcome{Cmd: "go test ./...", ExitCode: 1, Tail: "FAIL x_test.go:3"}
+	c := newTestChat(t, b)
+	c.typeText("/check")
+	_, cmd := c.m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("/check returned no command")
+	}
+	assert.Eq(t, b.checkCalls.Load(), 0) // the check runs in the command, not in Update
+	c.run(cmd)
+	assert.Eq(t, b.checkCalls.Load(), 1)
+	assert.Contains(t, c.printedText(), "check failed: go test ./... (exit 1)")
+	assert.Eq(t, c.m.lastTool.Output, "FAIL x_test.go:3") // Ctrl-O shows the tail
+	if c.m.ask == nil {
+		t.Fatal("no send-to-model question")
+	}
+	assert.Contains(t, ansi.Strip(c.m.askPrompt()), "send the output to the model? [y/N]")
+	c.submit("y")
+	c.pump()
+	assert.Eq(t, len(b.prov.Requests), 1)
+	got := requestText(b.prov.Requests[0])
+	want := core.CheckFixMessage("go test ./...", core.CheckResult{ExitCode: 1, Output: "FAIL x_test.go:3"}, nil)
+	assert.Contains(t, got, want)
+	if !strings.HasPrefix(want, "The project check failed:") {
+		t.Fatalf("fix message %q", want)
+	}
+}
+
+func TestCheck_FailDeclined(t *testing.T) {
+	b := newTestBackend(t)
+	b.check = &CheckOutcome{Cmd: "make test", TimedOut: true, ExitCode: -1}
+	c := newTestChat(t, b)
+	c.submit("/check")
+	assert.Contains(t, c.printedText(), "check failed: make test (timed out)")
+	c.submit("")
+	assert.Eq(t, c.m.ask == nil, true)
+	assert.Eq(t, len(b.prov.Requests), 0)
+	assert.Eq(t, c.m.running(), false)
+}
+
+func TestCheck_WaitsForRun(t *testing.T) {
+	b := newTestBackend(t, fake.Turn{Block: true})
+	b.check = &CheckOutcome{Cmd: "go test ./..."}
+	c := newTestChat(t, b)
+	c.submit("hi")
+	c.submit("/check")
+	assert.Contains(t, c.printedText(), "wait for the reply or press Esc first")
+	assert.Eq(t, b.checkCalls.Load(), 0)
+	assert.Eq(t, len(c.m.queued), 0)
+}
+
+func TestCheck_InHelpAndMenu(t *testing.T) {
+	assert.Contains(t, helpText, "/check ")
+	assert.Eq(t, commandDesc["check"], "run the project check")
 }

@@ -17,7 +17,7 @@ const switchProfileSource = settings.Source("/profile")
 
 // liveSettings are the keys the chat applies to a running session (tui
 // applyLive); every other key waits for /new.
-var liveSettings = []string{"approve", "model", "hints", "farm_bell"}
+var liveSettings = []string{"approve", "model", "hints", "farm_bell", "scenario_check"}
 
 // MemoryReport is the /memory text, read fresh from the memory files. A
 // failure is the text, so /memory still answers.

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"io"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
 )
@@ -90,11 +91,32 @@ type Backend interface {
 	// and an error with an ExitCode method for a non-zero exit, or why the
 	// command could not run.
 	Shell(ctx context.Context, command string, out io.Writer) (code int, err error)
+	// RunCheck runs the scenario's check command (.jas/scenario.yaml
+	// check:) and logs check_ran to the live session; false when there is
+	// none. The chat calls it from a command, never from Update.
+	RunCheck(ctx context.Context) (CheckOutcome, bool)
+	// CheckMode is the scenario_check setting: "off" or "turn" (check after
+	// a turn that changed files).
+	CheckMode() string
+	// TakeTouched reports whether a write or edit succeeded since the last
+	// call, and resets it. Shell calls do not count.
+	TakeTouched() bool
+}
+
+// CheckOutcome is how a scenario check ended. ExitCode is -1 when it never
+// ran to an exit; Tail is the end of its output, redacted.
+type CheckOutcome struct {
+	Cmd      string
+	ExitCode int
+	TimedOut bool
+	Duration time.Duration
+	Tail     string
+	LogErr   error // logging check_ran failed
 }
 
 // ProfileSwitch is what a profile switch changed. Notices describe what
 // loaded. Live holds the new effective values of the live settings
-// (approve, model, hints, farm_bell) that differ from before the switch;
+// (approve, model, hints, farm_bell, scenario_check) that differ from before the switch;
 // Deferred names the other settings whose effective value changed, which
 // wait for /new.
 type ProfileSwitch struct {

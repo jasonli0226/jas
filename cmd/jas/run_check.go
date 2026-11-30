@@ -83,19 +83,6 @@ func runCheckHook(e *env, log core.EventLog, changed func() bool) func(ctx conte
 		if r.ExitCode == 0 {
 			return "", false
 		}
-		return fixMessage(spec.Cmd, r, e.red.Redact), true
+		return core.CheckFixMessage(spec.Cmd, r, e.red.Redact), true
 	}
-}
-
-// fixMessage asks the model to fix a failed check, with its output tail.
-func fixMessage(cmd string, r core.CheckResult, redact func(string) string) string {
-	status := fmt.Sprintf("exit %d", r.ExitCode)
-	if r.TimedOut {
-		status = "timed out"
-	}
-	out := r.Output
-	if redact != nil {
-		out = redact(out)
-	}
-	return fmt.Sprintf("The project check failed: %s (%s). Fix the cause, then reply with your final answer.\n%s", cmd, status, out)
 }
