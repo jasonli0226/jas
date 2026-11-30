@@ -28,13 +28,16 @@ func init() {
 // main module version Go stamps into the build: the tag for
 // `go install ...@v1.2.0`, or a pseudo-version with the commit (and
 // "+dirty" for uncommitted changes) for a build in a git checkout. It
-// stays "dev" when Go stamped nothing.
+// stays "dev" when Go stamped nothing. A tag's leading "v" is dropped so
+// every build reads like a release build (the banner adds its own "v").
 func buildVersion(v string, info *debug.BuildInfo) string {
-	if v != "dev" || info == nil {
-		return v
+	if v == "dev" && info != nil {
+		if mv := info.Main.Version; mv != "" && mv != "(devel)" {
+			v = mv
+		}
 	}
-	if mv := info.Main.Version; mv != "" && mv != "(devel)" {
-		return mv
+	if len(v) > 1 && v[0] == 'v' && v[1] >= '0' && v[1] <= '9' {
+		return v[1:]
 	}
 	return v
 }

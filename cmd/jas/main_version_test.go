@@ -14,9 +14,11 @@ func TestBuildVersion(t *testing.T) {
 		info    *debug.BuildInfo
 		want    string
 	}{
-		{"ldflags wins", "v1.3.0", stamped("v1.2.1-0.20261124154813-40e14e5a2f8c"), "v1.3.0"},
-		{"go install tag", "dev", stamped("v1.2.0"), "v1.2.0"},
-		{"checkout pseudo-version", "dev", stamped("v1.2.1-0.20261124154813-40e14e5a2f8c+dirty"), "v1.2.1-0.20261124154813-40e14e5a2f8c+dirty"},
+		{"ldflags wins", "1.3.0", stamped("v1.2.1-0.20261124154813-40e14e5a2f8c"), "1.3.0"},
+		{"ldflags git describe drops v", "v1.4.0-3-gdad297f", nil, "1.4.0-3-gdad297f"},
+		{"go install tag drops v", "dev", stamped("v1.2.0"), "1.2.0"},
+		{"checkout pseudo-version drops v", "dev", stamped("v1.2.1-0.20261124154813-40e14e5a2f8c+dirty"), "1.2.1-0.20261124154813-40e14e5a2f8c+dirty"},
+		{"bare commit kept", "dad297f", nil, "dad297f"},
 		{"devel stays dev", "dev", stamped("(devel)"), "dev"},
 		{"empty stays dev", "dev", stamped(""), "dev"},
 		{"no build info", "dev", nil, "dev"},
