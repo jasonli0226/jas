@@ -151,9 +151,9 @@ an existing file logs added lines only. An `edit` logs no diff.
 - Required: `model`, `profile`, `provider`, `base_url`, `approve`, `root`,
   `context_files` (list of context file), `skills` (list of skill),
   `context_window` (int), `window_known` (bool), `web_tools`.
-- Optional: `title` (`jas run --name`), `record_path`, `memory` and `dream`
-  (below), the farm additions below, `profile_hash` and `profile_chain`
-  (below).
+- Optional: `title` (`jas run --name`), `record_path`, `memory`, `dream`
+  and `scenario` (below), the farm additions below, `profile_hash` and
+  `profile_chain` (below).
 - Logs from before profiles shipped lack `profile`. Readers treat it as
   missing, not as an error.
 
@@ -188,6 +188,19 @@ session `jas dream` runs to build a proposal):
 | `window_sessions` | int | how many sessions the dream reads |
 
 Readers that do not know `dream` ignore it.
+
+*Scenario* (optional `scenario` object on `session_started` and
+`context_reloaded`; present only when a trusted, valid
+`.jas/scenario.yaml` is loaded):
+
+| field | type | meaning |
+|---|---|---|
+| `path` | string | the scenario file's absolute path |
+| `hash` | string | hex SHA-256 of the file's bytes |
+| `types` | list of string | the file's `types` (`[]` when unset) |
+| `stacks` | list of string | the file's `stacks` (`[]` when unset) |
+
+Readers that do not know `scenario` ignore it.
 
 *Farm additions* (optional `session_started` fields, only in farm sessions):
 
@@ -224,7 +237,7 @@ Never carries a key.
 
 **`context_reloaded`** — `bytes` (system prompt size), plus `context_files`
 and `skills` after `/reload` or a profile switch; optional `profile_hash`,
-`profile_chain`.
+`profile_chain`, `scenario` (as on `session_started`).
 
 ### Turns
 

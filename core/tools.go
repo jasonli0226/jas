@@ -140,6 +140,21 @@ func (r *Registry) Get(name string) (Tool, bool) {
 	return t, ok
 }
 
+// Replace returns a copy of r with the tool called name swapped for t, or
+// removed when t is nil; r itself is unchanged.
+func (r *Registry) Replace(name string, t Tool) *Registry {
+	m := make(map[string]Tool, len(r.tools)+1)
+	for n, tool := range r.tools {
+		if n != name {
+			m[n] = tool
+		}
+	}
+	if t != nil {
+		m[t.Name()] = t
+	}
+	return &Registry{tools: m}
+}
+
 // Specs returns tool specs sorted by name so the prompt prefix is stable.
 func (r *Registry) Specs() []providers.ToolSpec {
 	specs := make([]providers.ToolSpec, 0, len(r.tools))

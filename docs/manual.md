@@ -59,7 +59,7 @@ and `ps`. Use `jas auth add` or `JAS_API_KEY`.
 |---|---|
 | `--continue` | resume this project's newest session |
 | `--name T` | title for the session (as `/name`) |
-| `--trust-project` | load `AGENTS.md` / `CLAUDE.md`, project skills and project settings without asking |
+| `--trust-project` | load `AGENTS.md` / `CLAUDE.md`, project skills, `.jas/scenario.yaml` and project settings without asking |
 
 ### `jas run`
 
@@ -650,12 +650,19 @@ model or the log sees it.
 `AGENTS.md` (or `CLAUDE.md`) in the project root goes into the system
 prompt after a one-time trust prompt (stored in `~/.jas/trust.json`; a
 content change asks again). `--trust-project` skips the prompt. The same
-prompt covers project skills (listed by name), `.jas/farm.yaml` and the
-project and local settings files ([Settings](#settings)). For a skill only
+prompt covers project skills (listed by name), `.jas/farm.yaml`,
+`.jas/scenario.yaml` (listed with the commands it runs, at most 5) and the
+project and local settings files ([Settings](#settings)). An untrusted
+scenario is ignored with `skipping untrusted .jas/scenario.yaml`; a trusted
+one adds its one-line summary (repo types and stacks, protected paths,
+check) to the system prompt after the project instructions, its protect
+and generated paths to what `write` and `edit` refuse, its `edit_check`
+commands after each matching write, and its named tools as the `project`
+tool. `/reload` re-reads it. For a skill only
 its `SKILL.md` is hashed; files under its `scripts/` or `references/` are
 read on demand and can change without a new prompt. Trust an older jas recorded carries over when
 the project has only `AGENTS.md` / `CLAUDE.md`; with project skills,
-`.jas/farm.yaml` or settings files it is asked once more.
+`.jas/farm.yaml`, `.jas/scenario.yaml` or settings files it is asked once more.
 
 User skills are read only from the active profile's `skills/` folder. A jas that
 finds none there but some in `~/.agents/skills`, `~/.claude/skills` or
@@ -1123,7 +1130,7 @@ Full design:
 |---|---|
 | 0 | the model gave a final answer |
 | 1 | provider failure after retries, unreadable config/auth/trust file, or internal error |
-| 2 | usage error: bad flags, invalid setting, missing model or key, a profile chain that does not resolve (missing parent, loop, more than 3) |
+| 2 | usage error: bad flags, invalid setting, missing model or key, a profile chain that does not resolve (missing parent, loop, more than 3), an invalid `.jas/scenario.yaml` (`jas run`; the chat shows a notice and runs without it) |
 | 3 | context full (`jas dream` still writes its partial proposal) |
 | 4 | turn cap (`max_turns`) hit (`jas dream` still writes its partial proposal) |
 | 5 | approval needed but no terminal to ask |
@@ -1145,7 +1152,7 @@ one bumps `v`.
 
 | type | payload |
 |---|---|
-| `session_started` | profile, model, provider, base_url, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), `profile_hash`, `profile_chain` |
+| `session_started` | profile, model, provider, base_url, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), scenario (`path`, `hash`, `types`, `stacks`: a trusted `.jas/scenario.yaml`), `profile_hash`, `profile_chain` |
 | `session_resumed` | as `session_started`, on each reopen (with `profile_hash`, `profile_chain`) |
 | `user_message` | content; `steer: true` for steering text |
 | `turn_started` | — |
@@ -1159,7 +1166,7 @@ one bumps `v`.
 | `model_changed` | model, provider, base_url |
 | `session_titled` | title |
 | `compaction` | summary, first_kept_id, tokens_before, tokens_after, usage |
-| `context_reloaded` | bytes, plus the reloaded context files and skills (`/reload`); `profile_hash`, `profile_chain` |
+| `context_reloaded` | bytes, plus the reloaded context files and skills (`/reload`); `profile_hash`, `profile_chain`; scenario as on `session_started` |
 | `profile_changed` | from, to, the reloaded context files and skills, settings deferred to `/new` (a profile switch in the chat); `profile_hash`, `profile_chain` |
 | `dream_proposed` | `jas dream` wrote a proposal: dream_id, counts, partial, report |
 | `dream_applied` | `jas dream apply` changed memory: dream_id, counts |

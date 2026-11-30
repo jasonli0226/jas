@@ -660,7 +660,7 @@ func TestBroker_GrantNotices(t *testing.T) {
 	assert.Eq(t, got[2].Kind, GrantMustAsk)
 	assert.Eq(t, got[2].Text(), MustAskNotice)
 	assert.Eq(t, NoGrantNotice, "this command can't get an always grant; allowed once")
-	assert.Eq(t, MustAskNotice, "writes to the profile's skills always ask; allowed once")
+	assert.Eq(t, MustAskNotice, "this call always asks; allowed once")
 }
 
 // The approval_granted notice leaves the farm (attach), so it is redacted

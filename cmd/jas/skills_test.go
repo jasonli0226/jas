@@ -214,8 +214,8 @@ func TestTrustLabel_NamesProjectSkills(t *testing.T) {
 		}
 		return out
 	}
-	assert.Eq(t, trustLabel("/p/AGENTS.md", named("deploy"), false, nil), "AGENTS.md and 1 project skill (deploy)")
-	assert.Eq(t, trustLabel("", named("b", "a"), true, nil), "2 project skills (a, b) and .jas/farm.yaml")
-	assert.Eq(t, trustLabel("", named("a", "b", "c", "d", "e", "f", "g"), false, nil),
+	assert.Eq(t, trustLabel("/p/AGENTS.md", named("deploy"), false, "", nil), "AGENTS.md and 1 project skill (deploy)")
+	assert.Eq(t, trustLabel("", named("b", "a"), true, "", nil), "2 project skills (a, b) and .jas/farm.yaml")
+	assert.Eq(t, trustLabel("", named("a", "b", "c", "d", "e", "f", "g"), false, "", nil),
 		"7 project skills (a, b, c, d, e and 2 more)")
 }

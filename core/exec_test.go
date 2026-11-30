@@ -472,3 +472,16 @@ func TestExec_AutoGrantedRunsWithoutApprovalEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistry_ReplaceIsACopy(t *testing.T) {
+	r := NewRegistry(&fakeTool{name: "a"}, &fakeTool{name: "p"})
+	added := r.Replace("q", &fakeTool{name: "q"})
+	removed := r.Replace("p", nil)
+	_, ok := r.Get("q")
+	assert.Eq(t, ok, false) // r itself never changes
+	_, ok = added.Get("q")
+	assert.Eq(t, ok, true)
+	_, ok = removed.Get("p")
+	assert.Eq(t, ok, false)
+	assert.Eq(t, len(removed.Specs()), 1)
+}

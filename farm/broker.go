@@ -111,7 +111,7 @@ type Notice struct {
 // chat printed the same texts before farms had a broker.
 const (
 	NoGrantNotice = "this command can't get an always grant; allowed once"
-	MustAskNotice = "writes to the profile's skills always ask; allowed once"
+	MustAskNotice = "this call always asks; allowed once"
 )
 
 // GrantKind is what an always or farm answer did.

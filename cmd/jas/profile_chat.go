@@ -90,7 +90,8 @@ func (b *chatBackend) SwitchProfile(s *core.Session, name string, ask func(strin
 	s.SetReadRoots(roots)
 	s.SetProfileSkills(e.policy.ProfileSkills, e.policy.InheritedSkills)
 	s.SetProfileMemory(e.policy.ProfileMemory)
-	err = s.SetSystem(e.pc.system, e.withProfileReceipt(map[string]any{"context_files": files, "skills": e.skillList}))
+	e.rewireScenario(s)
+	err = s.SetSystem(e.pc.system, e.reloadMeta(map[string]any{"context_files": files, "skills": e.skillList}))
 	if lerr := s.LogProfileChanged(e.withProfileReceipt(map[string]any{
 		"from": from, "to": e.activeProfile(), "context_files": files, "skills": e.skillList, "deferred": sw.Deferred,
 	})); err == nil {

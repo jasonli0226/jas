@@ -15,7 +15,6 @@ import (
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/settings"
-	"github.com/jasonli0226/jas-agent/tools"
 )
 
 const (
@@ -51,6 +50,9 @@ func runCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	if e.scenarioErr != nil { // before the log opens: an invalid file is a usage error
+		return &core.ExitError{Code: core.ExitUsage, Reason: e.scenarioErr.Error()}
+	}
 	if ra.timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, ra.timeout)
@@ -85,7 +87,7 @@ func runCmd(ctx context.Context, args []string) error {
 	defer rec.Close()
 
 	exec := &core.Executor{
-		Reg:    core.NewRegistry(tools.SessionTools(e.cfg.WebTools, e.cfg.SearchBaseURL)...),
+		Reg:    core.NewRegistry(e.scenarioTools(e.interactive)...),
 		Policy: e.policy,
 		Gate: &core.Approver{
 			Level: e.level, In: e.stdin, Out: os.Stderr, Interactive: e.interactive,
@@ -93,6 +95,7 @@ func runCmd(ctx context.Context, args []string) error {
 		Log: log, Filter: red.Filter, Redact: red.Redact,
 	}
 	guardMemory(exec, e.mem, !e.interactive, red.Redact)
+	e.wireScenario(exec, log)
 	if rec != nil {
 		exec.Touched = touchHook(rec, e.root)
 	}
@@ -103,6 +106,9 @@ func runCmd(ctx context.Context, args []string) error {
 	}
 	if rec != nil {
 		meta["record_path"] = rec.Path()
+	}
+	if sc := e.scenarioMeta(); sc != nil {
+		meta["scenario"] = sc
 	}
 	_, err = core.Run(ctx, core.RunConfig{
 		Provider: e.provider,

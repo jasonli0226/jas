@@ -334,6 +334,11 @@ func (s *Session) SetSystem(system string, meta map[string]any) error {
 	return nil
 }
 
+// Executor is the session's executor (nil when it has none), for a
+// /reload that rewires its tools, protect rules and post-write hook. Like
+// the other setters it is changed only between turns.
+func (s *Session) Executor() *Executor { return s.c.Exec }
+
 // SetReadRoots replaces the executor's extra read roots (skill directories
 // after /reload). A nil executor is a no-op.
 func (s *Session) SetReadRoots(roots []string) {

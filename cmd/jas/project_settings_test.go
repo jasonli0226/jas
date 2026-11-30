@@ -170,11 +170,11 @@ func TestChatBackend_OwnWriteKeepsRememberedTrust(t *testing.T) {
 func TestTrustBundle_SectionsCannotHideInContextFile(t *testing.T) {
 	cfg := []projectFile{{name: ".jas/config.json", content: []byte(`{"approve":"never"}`)}}
 	forged := []byte("rules\n\x00.jas/config.json 19:{\"approve\":\"never\"}")
-	if string(trustBundle(forged, nil, nil, nil)) == string(trustBundle([]byte("rules\n"), nil, nil, cfg)) {
+	if string(trustBundle(forged, nil, nil, nil, nil)) == string(trustBundle([]byte("rules\n"), nil, nil, nil, cfg)) {
 		t.Fatal("a context file ending in a settings section hashes like a real settings file")
 	}
 	farmForged := []byte("rules\n\x00farm.yaml 6:check:")
-	if string(trustBundle(farmForged, nil, nil, nil)) == string(trustBundle([]byte("rules\n"), nil, []byte("check:"), nil)) {
+	if string(trustBundle(farmForged, nil, nil, nil, nil)) == string(trustBundle([]byte("rules\n"), nil, []byte("check:"), nil, nil)) {
 		t.Fatal("a context file ending in a farm section hashes like a real farm.yaml")
 	}
 }
@@ -185,7 +185,7 @@ func TestTrust_LegacyContextOnlyTrustCarriesOver(t *testing.T) {
 	store := core.TrustStore{Path: filepath.Join(home, trustFile)}
 	assert.NoErr(t, store.Trust(root, []byte("rules\n"))) // recorded by an older jas
 	assert.Eq(t, loadCtx(t, root, home, false, false, "").trusted, true)
-	ok, err := trustStore(home).Check(root, trustBundle([]byte("rules\n"), nil, nil, nil))
+	ok, err := trustStore(home).Check(root, trustBundle([]byte("rules\n"), nil, nil, nil, nil))
 	assert.NoErr(t, err)
 	assert.Eq(t, ok, true) // re-recorded in the framed form
 

@@ -66,6 +66,9 @@ func chatCmd(ctx context.Context, args []string) error {
 	if ctx.Err() != nil { // Ctrl-C at the trust prompt: never start the chat
 		return interrupted()
 	}
+	if e.scenarioErr != nil {
+		e.warn(scenarioErrNotice(e.scenarioErr))
+	}
 	e.warnUnknownWindow(e.cfg.Model)
 	return chatExit(ctx, tui.Run(ctx, &chatBackend{e: e, memFresh: true}, tui.Options{
 		Level: e.level, Model: e.cfg.Model, Root: e.root, Windows: runtime.GOOS == "windows", Version: version,
@@ -328,8 +331,8 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 	e := b.e
 	ui = core.NewRedactingUI(ui, e.red.Redact)
 	log = core.NewUILog(log, ui)
-	toolset := tools.SessionTools(e.cfg.WebTools, e.cfg.SearchBaseURL)
-	b.Farmer() // sets b.farmer
+	toolset := e.scenarioTools(true) // the chat asks for an approve: always tool
+	b.Farmer()                       // sets b.farmer
 	toolset = append(toolset, suggestFarm{ui: ui, available: b.farmer.Available, tree: b.farmer.TreeReady})
 	b.publishMemoryGuard()
 	exec := &core.Executor{
@@ -337,8 +340,12 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 		Policy: e.policy, Gate: gate, Log: log, Filter: e.red.Filter, Redact: e.red.Redact,
 		WriteGuard: b.checkMemoryWrite, WritePrecheck: b.precheckMemoryWrite,
 	}
+	e.wireScenario(exec, log)
 	meta := e.sessionMeta(model)
 	meta["provider"], meta["base_url"] = provName, baseURL
+	if sc := e.scenarioMeta(); sc != nil {
+		meta["scenario"] = sc
+	}
 	return core.SessionConfig{
 		Provider: prov, Model: model, System: e.pc.system,
 		Exec: exec, Log: log, UI: ui, MaxTurns: e.cfg.MaxTurns,
@@ -719,8 +726,9 @@ func (b *chatBackend) Reload(s *core.Session, ask func(string) string) ([]string
 	s.SetReadRoots(roots)
 	s.SetProfileSkills(b.e.policy.ProfileSkills, b.e.policy.InheritedSkills) // the chain may have changed
 	s.SetProfileMemory(b.e.policy.ProfileMemory)                             // memory may have turned on or off
+	b.e.rewireScenario(s)                                                    // before SetSystem: the tools count in its overhead
 	files := contextFilesMeta(b.e.pc.files)
-	meta := b.e.withProfileReceipt(map[string]any{"context_files": files, "skills": b.e.skillList})
+	meta := b.e.reloadMeta(map[string]any{"context_files": files, "skills": b.e.skillList})
 	if err := s.SetSystem(b.e.pc.system, meta); err != nil {
 		return notices, err
 	}

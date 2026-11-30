@@ -545,3 +545,13 @@ func TestSession_OutputCapReasonWithoutMaxOutput(t *testing.T) {
 	assert.Eq(t, res.Reason, "reply cut off at the provider's output limit")
 	assert.NoErr(t, s.Close(res.Status, res.Code))
 }
+
+// Executor is the session's own executor, so a /reload can rewire it
+// between turns.
+func TestSession_ExecutorIsTheConfigured(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Text: "ok"}})
+	s := newSession(t, r)
+	if s.Executor() != r.cfg.Exec {
+		t.Fatal("Executor is not the configured executor")
+	}
+}
