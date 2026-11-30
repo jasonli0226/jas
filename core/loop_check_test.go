@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -156,4 +157,58 @@ func TestLogCheckRound(t *testing.T) {
 	assert.Eq(t, ev["round"].(float64), 2.0)
 	assert.Eq(t, ev["exit_code"].(float64), 2.0)
 	assert.Eq(t, ev["output"].(string), "***")
+}
+
+// cancelCheck fails round 1 after cancelling the run's context, as Ctrl-C
+// or --timeout during the check does.
+func cancelCheck(cancel context.CancelFunc, c *checkScript) func(context.Context, int) (string, bool) {
+	return func(ctx context.Context, round int) (string, bool) {
+		cancel()
+		return c.check(ctx, round)
+	}
+}
+
+func TestRun_CheckCancelledNoTurnsLeft(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Text: "first"}, {Text: "never"}})
+	r.cfg.MaxTurns = 1
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c := &checkScript{fails: []bool{true}, fix: "F"}
+	r.cfg.Check = cancelCheck(cancel, c)
+	_, err := core.Run(ctx, r.cfg)
+	assert.Eq(t, exitCode(t, err), core.ExitInterrupted)
+	end := lastEnded(t, r.events(t))
+	assert.Eq(t, end["status"].(string), "interrupted")
+}
+
+func TestRun_CheckCancelledTurnsLeft(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Text: "first"}, {Text: "never"}})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c := &checkScript{fails: []bool{true}, fix: "F"}
+	r.cfg.Check = cancelCheck(cancel, c)
+	_, err := core.Run(ctx, r.cfg)
+	assert.Eq(t, exitCode(t, err), core.ExitInterrupted)
+	evs := r.events(t)
+	assert.Eq(t, count(evs, "user_message"), 1) // the fix text is not sent
+	assert.Eq(t, len(r.prov.Requests), 1)
+	assert.Eq(t, lastEnded(t, evs)["status"].(string), "interrupted")
+}
+
+// --timeout expiring during the round-1 check is a budget stop (exit 7).
+func TestRun_CheckTimedOut(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Text: "first"}, {Text: "never"}})
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	c := &checkScript{fails: []bool{true}, fix: "F"}
+	r.cfg.Check = func(ctx context.Context, round int) (string, bool) {
+		<-ctx.Done()
+		return c.check(ctx, round)
+	}
+	_, err := core.Run(ctx, r.cfg)
+	assert.Eq(t, exitCode(t, err), core.ExitBudget)
+	assert.Eq(t, len(r.prov.Requests), 1)
+	evs := r.events(t)
+	assert.Eq(t, count(evs, "user_message"), 1) // the fix text is not sent
+	assert.Eq(t, lastEnded(t, evs)["reason"].(string), "timeout")
 }

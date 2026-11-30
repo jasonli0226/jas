@@ -108,6 +108,9 @@ func (s *Session) checkRounds(ctx context.Context, c RunConfig) (end outcome, fi
 	if !failed {
 		return outcome{status: endOK}, false, nil
 	}
+	if ctx.Err() != nil { // --timeout or Ctrl-C cut the check off: no fix round
+		return s.stopWith(s.ctxEnd(ctx)), false, s.logErr
+	}
 	left := s.c.MaxTurns - s.turns
 	if left <= 0 {
 		return s.stopWith(endTurnCap, ExitTurnCap, s.turnCapReason()), false, nil
@@ -122,8 +125,7 @@ func (s *Session) checkRounds(ctx context.Context, c RunConfig) (end outcome, fi
 		return end, true, nil
 	}
 	if ctx.Err() != nil { // the check was cut off by --timeout or Ctrl-C
-		st, code, reason := s.ctxEnd(ctx)
-		out := s.stopWith(st, code, reason)
+		out := s.stopWith(s.ctxEnd(ctx))
 		out.final = res.Final
 		return out, true, s.logErr
 	}
