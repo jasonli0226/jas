@@ -191,7 +191,12 @@ worktree; a failure gets one fix round, in which the worker may answer
 then decides). Writes outside `owns`, shell ones too, also go back for that
 round. Root lockfiles (`generated`, detected by default) are undone in
 part worktrees without a fix round and regenerated once on the merged tree
-before `check`. A clean merge whose `check` fails is
+before `check`. A trusted `.jas/scenario.yaml` supplies `check`, `generated`
+and the `build`/`lint` vars (a project `.jas/farm.yaml` value still wins, with
+a notice; `jas farm vars` shows `(scenario)`); workers keep its `protect`
+rules and `edit_check`, and its `generated` paths are never writable, even
+inside a part's `owns`. Commit the scenario before a farm, or worktrees lose
+the project context. A clean merge whose `check` fails is
 handed to the integrator. A merged-tree `check` that edits or commits tracked
 files fails (changes undone, files listed); untracked build output is fine.
 At the failure prompt, answer `retry`, `drop` or
@@ -212,7 +217,7 @@ owner's next message says what to change: revise the task and call `suggest_farm
 (untrusted project, no `check`) it returns why: stop and ask the owner
 instead of doing the task yourself. On uncommitted changes or a repository
 with no commit, offer to commit (with the owner's ok), then suggest again. In a new or empty project, offer to set
-up a `check` first (`check:` in `.jas/farm.yaml`, committed), then suggest
+up a `check` first (`check:` in `.jas/scenario.yaml` or `.jas/farm.yaml`, committed), then suggest
 the farm again. A project
 with no `AGENTS.md`, project skills, `.jas/farm.yaml` or project settings is only trusted with
 `jas --trust-project`.

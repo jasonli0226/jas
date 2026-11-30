@@ -175,7 +175,7 @@ jas farm run <plan.yaml> [--json] [--allow-dirty] [--trust-project] [--approval-
 jas farm "<task>" [--review]      # plan, approve, run in one terminal
 jas farm status [<farm-id>]       # parts, tokens, check verdict (offline)
 jas farm clean [<farm-id>] [--branches]
-jas farm vars [--trust-project]   # each farm variable's value and source
+jas farm vars [--trust-project]   # each farm variable's value and source, e.g. (scenario)
 ```
 
 | flag | does |
@@ -1022,7 +1022,34 @@ code generator) fails, its changes are undone, and `integrate_check` lists
 them under `changed`, so the integrator can commit the change itself and a
 pass always describes the saved branch. Untracked build output is fine. A
 pass is reused for the verdict only while the tree is still that commit. Configuration layers: built-in defaults,
-`~/.jas/farm.yaml`, then `<root>/.jas/farm.yaml` (trusted projects only).
+`~/.jas/farm.yaml`, a trusted `.jas/scenario.yaml`, then
+`<root>/.jas/farm.yaml` (trusted projects only).
+
+The scenario sets `check`, `generated` and the `build` and `lint` variables
+(from its `tools.build` / `tools.lint` commands). `.jas/farm.yaml` still wins
+for those keys, with a notice once per key, e.g.
+`.jas/farm.yaml check overrides .jas/scenario.yaml check; move it to the scenario`
+(`vars.build`, `vars.lint` and `generated` likewise). `generated` layers as a
+whole list: a project `farm.yaml` list (even `[]`) beats the scenario's, and a
+scenario list (even `[]`, which turns detection off) beats `~/.jas/farm.yaml`'s,
+so a global `[]` no longer hides a scenario's list. `part_check` still
+defaults to `check`. `jas farm vars` prints each value with its source:
+`(scenario)`, or `(project, overrides scenario)` when the project file hides
+a scenario value. An invalid trusted scenario stops `jas farm plan`, `run` and
+`vars` with exit 2; the chat's `/farm` runs without it (its notice came at
+chat start).
+
+Every worker and the integrator inherit the scenario's `protect` rules and
+run its `edit_check` after each matching write in their worktree; roles with
+`shell` also get its `project` tool (approved through the farm's gate). The
+planner and the read-only reviewer get neither. Paths the **scenario** lists
+under `generated` are refused to `write` and `edit` in every worker, even one
+whose `owns` covers the file: hand-editing a lockfile is never right, and the
+regenerate step still runs after the merge. Paths only `farm.yaml` lists (or
+detection finds) are not edit-protected. Commit `.jas/scenario.yaml` before
+running a farm: a worktree whose project context (`AGENTS.md`, skills, the
+scenario) differs from main's gets no project context at all, and an
+uncommitted scenario makes every worktree differ.
 A project with no `AGENTS.md`, project skills, `.jas/farm.yaml` or project settings never shows
 the trust prompt, so it stays untrusted: start jas with `--trust-project` to
 farm there. In the chat, start a farm with `/farm`, not `jas farm` in the
@@ -1055,9 +1082,9 @@ verdict. Merge the branch yourself and run the check.
 
 | key | default | does |
 |---|---|---|
-| `check` | detected | command whose exit code is the farm's verdict |
+| `check` | scenario, else detected | command whose exit code is the farm's verdict |
 | `part_check` | `check` | run in each part's worktree before it counts as done; `""` turns it off. In its fix round a worker may answer `BLOCKED: <reason>` when the check needs other parts' work: the part is done and the merged `check` decides (`part_check_deferred` in `farm.jsonl`). Files the check writes outside the part's `owns` are undone, not blamed on the worker |
-| `generated` | detected | `[{path, regenerate}]`: files a tool writes as a side effect (lockfiles). A worker's changes to one outside its `owns` are undone without a fix round (`generated_restored`); after the merge, `regenerate` runs once at the repo root of the merged tree and only that file is committed, before `check` (`generated_regenerated`; a failing command is logged and `check` decides). Unset: detected from the base commit's root — `package-lock.json` (`npm install --package-lock-only --no-audit --no-fund`, also for a root `package.json` with no JS lockfile), `yarn.lock` (`yarn install --mode=update-lockfile` with `.yarnrc.yml`, else `yarn install --ignore-scripts --non-interactive`), `pnpm-lock.yaml` (`pnpm install --lockfile-only`), `Cargo.lock` (`cargo update --workspace`), `uv.lock` (`uv lock`). `[]` turns it off; set in `~/.jas/farm.yaml`, `[]` also turns it off for every project without its own list |
+| `generated` | detected | `[{path, regenerate}]`: files a tool writes as a side effect (lockfiles). A worker's changes to one outside its `owns` are undone without a fix round (`generated_restored`); after the merge, `regenerate` runs once at the repo root of the merged tree and only that file is committed, before `check` (`generated_regenerated`; a failing command is logged and `check` decides). Unset: detected from the base commit's root — `package-lock.json` (`npm install --package-lock-only --no-audit --no-fund`, also for a root `package.json` with no JS lockfile), `yarn.lock` (`yarn install --mode=update-lockfile` with `.yarnrc.yml`, else `yarn install --ignore-scripts --non-interactive`), `pnpm-lock.yaml` (`pnpm install --lockfile-only`), `Cargo.lock` (`cargo update --workspace`), `uv.lock` (`uv lock`). `[]` turns it off; set in `~/.jas/farm.yaml`, `[]` also turns it off for every project without its own list in `.jas/farm.yaml` or `.jas/scenario.yaml` |
 | `vars` | detected | `check`, `test_globs`, `src_globs`, `build`, `lint` (see `jas farm vars`) |
 | `split.max_workers` | 3 | parts running at once |
 | `split.min_parts` | 2 | fewer and the planner refuses (exit 8) |
@@ -1134,7 +1161,7 @@ Full design:
 |---|---|
 | 0 | the model gave a final answer |
 | 1 | provider failure after retries, unreadable config/auth/trust file, or internal error |
-| 2 | usage error: bad flags, invalid setting, missing model or key, a profile chain that does not resolve (missing parent, loop, more than 3), an invalid `.jas/scenario.yaml` (`jas run`; the chat shows a notice and runs without it) |
+| 2 | usage error: bad flags, invalid setting, missing model or key, a profile chain that does not resolve (missing parent, loop, more than 3), an invalid `.jas/scenario.yaml` (`jas run`, `jas farm`; the chat shows a notice and runs without it) |
 | 3 | context full (`jas dream` still writes its partial proposal) |
 | 4 | turn cap (`max_turns`) hit (`jas dream` still writes its partial proposal) |
 | 5 | approval needed but no terminal to ask |

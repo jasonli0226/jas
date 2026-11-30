@@ -117,6 +117,9 @@ func farmRunCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := e.invalidScenario(); err != nil {
+		return err
+	}
 	return runPlan(ctx, e, ra.plan, ra.json, ra.allowDirty, ra.approvalWait, ra.review)
 }
 
@@ -157,11 +160,13 @@ func runPlan(ctx context.Context, e *env, planPath string, jsonOut, allowDirty b
 		bo.OnGrant = tty.granted(e.red.Redact)
 	}
 	broker = farm.NewBroker(bo)
+	editCheck, scTool := e.farmScenario()
 	code, reason, err := farm.RunFarm(ctx, farm.RunOptions{
 		PlanPath: planPath, Home: e.home, Main: e.root, JSON: jsonOut, AllowDirty: allowDirty,
 		Stdout: os.Stdout, Stderr: os.Stderr, Ask: ask,
 		Cfg: cfg, Trusted: e.pc.trusted, NewSession: farmSession(e),
 		Broker: broker, Hard: hard, Policy: e.policy, Redact: e.red.Redact, Width: stdoutWidth,
+		EditCheck: editCheck, ScenarioTool: scTool,
 	})
 	if err != nil {
 		return err // a refusal is already an exit 2 ExitError
@@ -237,10 +242,11 @@ func stdoutWidth() int {
 	return w
 }
 
-// loadFarmConfig is farm.LoadConfig with the host's cached_token_weight,
-// which every farm pool charges cached prompt tokens at.
+// loadFarmConfig is farm.LoadConfig over the session's trusted scenario
+// (nil when none, untrusted or invalid) with the host's
+// cached_token_weight, which every farm pool charges cached prompt tokens at.
 func (e *env) loadFarmConfig(trusted bool) (farm.Config, []string, error) {
-	cfg, notices, err := farm.LoadConfig(e.root, e.home, trusted)
+	cfg, notices, err := farm.LoadConfig(e.root, e.home, trusted, e.scenario)
 	if err != nil {
 		return cfg, notices, err
 	}

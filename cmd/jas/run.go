@@ -51,8 +51,8 @@ func runCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if e.scenarioErr != nil { // before the log opens: an invalid file is a usage error
-		return &core.ExitError{Code: core.ExitUsage, Reason: e.scenarioErr.Error()}
+	if err := e.invalidScenario(); err != nil { // before the log opens: an invalid file is a usage error
+		return err
 	}
 	if ra.timeout > 0 {
 		var cancel context.CancelFunc

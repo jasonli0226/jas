@@ -329,7 +329,8 @@ jas attach [<farm-id> [<part>]]             # watch and control a running farm f
 ```
 
 Farm splits one big task into parts that run in parallel worktrees, then
-merges them behind a `check` gate. Each part must also pass `part_check`
+merges them behind a `check` gate (from a committed `.jas/scenario.yaml`,
+`.jas/farm.yaml`, or detected). Each part must also pass `part_check`
 (defaults to `check`; `part_check: ""` in `.jas/farm.yaml` turns it off) in
 its own worktree before it counts as done; a failure goes back to the worker
 for one fix round, where it may answer `BLOCKED: <reason>` if the check needs

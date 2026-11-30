@@ -174,11 +174,15 @@ func farmVarsCmd(ctx context.Context, args []string) error {
 	warn := func(w string) { fmt.Fprintln(os.Stderr, core.Sanitize(red.Redact("jas: "+w))) }
 	interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd()))
 	ask := func(p string) string { return askLine(ctx, bufio.NewReader(os.Stdin), os.Stderr, p) }
-	pc, err := loadProjectContext(root, home, nil, nil, profileState{}, interactive, *trust, ask, red.Redact, warn)
+	pt, err := decideProjectTrust(root, home, nil, interactive, *trust, ask)
 	if err != nil {
 		return err
 	}
-	cfg, notices, err := farm.LoadConfig(root, home, pc.trusted)
+	sc, err := resolveScenario(pt, warn)
+	if err != nil {
+		return &core.ExitError{Code: core.ExitUsage, Reason: err.Error()}
+	}
+	cfg, notices, err := farm.LoadConfig(root, home, pt.trusted, sc)
 	if err != nil {
 		return usageErr("farm config: %v", err)
 	}
@@ -186,10 +190,20 @@ func farmVarsCmd(ctx context.Context, args []string) error {
 		fmt.Fprintln(os.Stderr, core.Sanitize(red.Redact("jas: "+n)))
 	}
 	for _, name := range sortedVarNames(cfg.Vars) {
-		v := cfg.Vars[name]
-		fmt.Printf("%-12s %-9s %s\n", name, v.Source, strings.Join(v.Value, ", "))
+		fmt.Println(core.Sanitize(red.Redact(varRow(name, cfg.Vars[name]))))
 	}
 	return nil
+}
+
+// varRow is one jas farm vars line: the name, the value and, in brackets,
+// where it came from ("project, overrides scenario" when the project
+// farm.yaml hides a scenario value).
+func varRow(name string, v farm.Var) string {
+	src := v.Source
+	if v.Overrides != "" {
+		src += ", overrides " + v.Overrides
+	}
+	return strings.TrimRight(fmt.Sprintf("%-12s %s", name, strings.Join(v.Value, ", ")), " ") + "  (" + src + ")"
 }
 
 // sortedVarNames returns the variable names in print order.

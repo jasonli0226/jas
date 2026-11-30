@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/scenario"
 )
 
 // farm_ended reasons beyond the budget stops and part failure reasons.
@@ -105,6 +106,11 @@ type RunOptions struct {
 	Broker *Broker
 	Policy core.ExecPolicy // base policy for workers
 	Redact func(string) string
+	// EditCheck and ScenarioTool are the trusted scenario's edit checks and
+	// project tool (canAsk true: the farm's gate asks); nil: no scenario.
+	// Every worker and the integrator get them (Supervisor.withScenario).
+	EditCheck    []scenario.EditCheck
+	ScenarioTool core.Tool
 }
 
 // RunFarm runs an approved plan end to end: refusal checks, parts, the
@@ -225,7 +231,7 @@ func planRunnable(plan Plan, cfg Config) error {
 		return refuseRun("plan has no parts")
 	}
 	if strings.TrimSpace(cfg.Check) == "" {
-		return refuseRun("no check command: set check: in .jas/farm.yaml (needs a trusted project) or in the jas home farm.yaml")
+		return refuseRun("no check command: set check: in .jas/scenario.yaml or .jas/farm.yaml (needs a trusted project) or in the jas home farm.yaml")
 	}
 	for _, p := range plan.Parts {
 		if _, err := ResolveRole(cfg, p.Role, p.Owns); err != nil {
@@ -343,6 +349,7 @@ func openFarm(git GitRunner, o RunOptions, pre preflighted, gen []Generated, id,
 		NewSession: o.NewSession, Ask: o.Ask, Pools: NewPools(o.Cfg), Hard: o.Hard,
 		Policy: o.Policy, Redact: o.Redact, Watch: watch,
 		WorkerUI: o.WorkerUI, Broker: broker, Gen: gen,
+		EditCheck: o.EditCheck, ScenarioTool: o.ScenarioTool,
 	}
 	r := &farmRun{o: o, git: git, pre: pre, s: s, log: log, board: board, start: now}
 	s.event(EvFarmStarted, map[string]any{

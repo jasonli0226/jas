@@ -414,7 +414,7 @@ func (s *Supervisor) openWorker(w *worker, attempt int) error {
 		Tools: toolset, Gate: gate, Touched: touchHook(w.rec, w.path),
 		MaxOutput: s.Cfg.Budget.MaxOutputTokens, Wrap: s.wrapPart(id), UI: ui,
 	}
-	sess, err := s.NewSession(ws)
+	sess, err := s.NewSession(s.withScenario(ws))
 	if err != nil {
 		return fmt.Errorf("start worker session: %w", err)
 	}

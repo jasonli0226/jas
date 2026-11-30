@@ -90,6 +90,25 @@ func resolveScenario(pt projectTrust, warn func(string)) (*scenario.Scenario, er
 	return pt.scenario, nil
 }
 
+// invalidScenario is the exit-2 error for a trusted but invalid scenario
+// file (jas run, jas farm), nil otherwise.
+func (e *env) invalidScenario() error {
+	if e.scenarioErr == nil {
+		return nil
+	}
+	return &core.ExitError{Code: core.ExitUsage, Reason: e.scenarioErr.Error()}
+}
+
+// farmScenario is the scenario's edit checks and project tool for every
+// farm worker and the integrator (the farm's gate asks, so canAsk is true);
+// nil, nil without a scenario.
+func (e *env) farmScenario() ([]scenario.EditCheck, core.Tool) {
+	if e.scenario == nil {
+		return nil, nil
+	}
+	return e.scenario.EditCheck, e.projectTool(true)
+}
+
 // scenarioErrNotice is the chat's notice for an invalid scenario file.
 func scenarioErrNotice(err error) string {
 	return err.Error() + "; this session runs without it"

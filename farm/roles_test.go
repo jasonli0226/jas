@@ -27,7 +27,7 @@ func writable(rules []core.WriteRule, path string) bool {
 }
 
 func TestRoles_TesterUnavailableWithoutTestGlobs(t *testing.T) {
-	cfg, _, err := LoadConfig(t.TempDir(), t.TempDir(), true)
+	cfg, _, err := LoadConfig(t.TempDir(), t.TempDir(), true, nil)
 	assert.NoErr(t, err)
 	avail, unavail := Available(cfg)
 	if _, ok := avail["tester"]; ok {
@@ -42,7 +42,7 @@ func TestRoles_TesterUnavailableWithoutTestGlobs(t *testing.T) {
 func TestRoles_TesterWritesIntersect(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "go.mod"), "module x\n")
-	cfg, _, err := LoadConfig(root, t.TempDir(), true)
+	cfg, _, err := LoadConfig(root, t.TempDir(), true, nil)
 	assert.NoErr(t, err)
 	r, err := ResolveRole(cfg, "tester", []string{"core/**"})
 	assert.NoErr(t, err)
@@ -52,7 +52,7 @@ func TestRoles_TesterWritesIntersect(t *testing.T) {
 }
 
 func TestRoles_CoderWritesOwns(t *testing.T) {
-	cfg, _, err := LoadConfig(t.TempDir(), t.TempDir(), true)
+	cfg, _, err := LoadConfig(t.TempDir(), t.TempDir(), true, nil)
 	assert.NoErr(t, err)
 	r, err := ResolveRole(cfg, "coder", []string{"core/**", "docs/*.md"})
 	assert.NoErr(t, err)
@@ -65,7 +65,7 @@ func TestRoles_CoderWritesOwns(t *testing.T) {
 func TestRoles_ProjectReplacesBuiltin(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, ".jas", "farm.yaml"), "roles:\n  coder:\n    tools: [read]\n")
-	cfg, _, err := LoadConfig(root, t.TempDir(), true)
+	cfg, _, err := LoadConfig(root, t.TempDir(), true, nil)
 	assert.NoErr(t, err)
 	r, err := ResolveRole(cfg, "coder", []string{"a/**"})
 	assert.NoErr(t, err)
@@ -76,7 +76,7 @@ func TestRoles_ProjectReplacesBuiltin(t *testing.T) {
 func TestRoles_PromptKeepsDollarBraces(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, ".jas", "farm.yaml"), "roles:\n  coder:\n    prompt: 'echo ${HOME}'\n")
-	cfg, _, err := LoadConfig(root, t.TempDir(), true)
+	cfg, _, err := LoadConfig(root, t.TempDir(), true, nil)
 	assert.NoErr(t, err)
 	r, err := ResolveRole(cfg, "coder", []string{"a/**"})
 	assert.NoErr(t, err)
@@ -84,7 +84,7 @@ func TestRoles_PromptKeepsDollarBraces(t *testing.T) {
 }
 
 func TestRoles_UnknownRoleAndUnavailable(t *testing.T) {
-	cfg, _, err := LoadConfig(t.TempDir(), t.TempDir(), true)
+	cfg, _, err := LoadConfig(t.TempDir(), t.TempDir(), true, nil)
 	assert.NoErr(t, err)
 	if _, err := ResolveRole(cfg, "nope", nil); err == nil {
 		t.Fatal("want error for unknown role")
@@ -97,13 +97,13 @@ func TestRoles_UnknownRoleAndUnavailable(t *testing.T) {
 func TestRoles_DigestStable(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "go.mod"), "module x\n")
-	a, _, err := LoadConfig(root, t.TempDir(), true)
+	a, _, err := LoadConfig(root, t.TempDir(), true, nil)
 	assert.NoErr(t, err)
-	b, _, err := LoadConfig(root, t.TempDir(), true)
+	b, _, err := LoadConfig(root, t.TempDir(), true, nil)
 	assert.NoErr(t, err)
 	assert.Eq(t, RolesDigest(a), RolesDigest(b))
 	write(t, filepath.Join(root, ".jas", "farm.yaml"), "roles:\n  coder:\n    prompt: hi\n")
-	c, _, err := LoadConfig(root, t.TempDir(), true)
+	c, _, err := LoadConfig(root, t.TempDir(), true, nil)
 	assert.NoErr(t, err)
 	if RolesDigest(a) == RolesDigest(c) {
 		t.Fatal("digest should change with prompt")
@@ -111,7 +111,7 @@ func TestRoles_DigestStable(t *testing.T) {
 }
 
 func TestRoles_UnknownToolMakesRoleUnavailable(t *testing.T) {
-	cfg, _, err := LoadConfig(t.TempDir(), t.TempDir(), true)
+	cfg, _, err := LoadConfig(t.TempDir(), t.TempDir(), true, nil)
 	assert.NoErr(t, err)
 	cfg.Roles = map[string]RoleDef{"gated": {Tools: []string{"read", "find"}, Approve: "shell"}}
 	_, unavail := Available(cfg)
