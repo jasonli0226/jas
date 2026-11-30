@@ -94,3 +94,15 @@ func TestTool_RefuseHeadless(t *testing.T) {
 	chat := NewTool(testTools, true).(core.Refuser)
 	assert.Eq(t, chat.Refuse(json.RawMessage(`{"name":"migrate"}`)), "")
 }
+
+func TestTool_Command(t *testing.T) {
+	tl := NewTool(testTools, true).(core.Commander)
+	assert.Eq(t, tl.Command(json.RawMessage(`{"name":"build"}`)), "go build ./...")
+	assert.Eq(t, tl.Command(json.RawMessage(`{"name":"nope"}`)), "")
+
+	var out strings.Builder
+	a := &core.Approver{Level: core.ShellOnly, Interactive: true, In: strings.NewReader("n\n"), Out: &out}
+	_, err := a.Allow(context.Background(), NewTool(testTools, true), json.RawMessage(`{"name":"build"}`), nil)
+	assert.NoErr(t, err)
+	assert.Contains(t, out.String(), "approve project: build (go build ./...)?")
+}

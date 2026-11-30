@@ -29,11 +29,14 @@ type projectTool struct {
 var (
 	_ core.AlwaysAsker = (*projectTool)(nil)
 	_ core.Refuser     = (*projectTool)(nil)
+	_ core.Commander   = (*projectTool)(nil)
 )
 
 // NewTool returns the project tool for the scenario's named tools, or nil
-// when there are none. canAsk is false for a run that cannot prompt (jas run,
-// a farm part); an approve: always tool is then refused before the gate.
+// when there are none. canAsk is false for a run that cannot put a call to
+// the user (headless jas run, the farm planner); an approve: always tool is
+// then refused before the gate. The chat and farm workers, which ask through
+// their gates, pass true.
 func NewTool(named map[string]Tool, canAsk bool) core.Tool {
 	if len(named) == 0 {
 		return nil
@@ -88,6 +91,13 @@ func (p *projectTool) lookup(args json.RawMessage) (string, Tool, bool) {
 func (p *projectTool) AlwaysAsk(args json.RawMessage) bool {
 	_, t, ok := p.lookup(args)
 	return ok && t.Approve == approveAlways
+}
+
+// Command implements core.Commander: the command the named tool runs, shown
+// in its approval prompt, or "" for an unknown name.
+func (p *projectTool) Command(args json.RawMessage) string {
+	_, t, _ := p.lookup(args)
+	return t.Run
 }
 
 // Refuse implements core.Refuser: a run that cannot ask refuses an

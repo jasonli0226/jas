@@ -207,3 +207,36 @@ func TestSummarizeCall_Project(t *testing.T) {
 	assert.Eq(t, d, core.Granted)
 	assert.Contains(t, out.String(), "approve project: build?")
 }
+
+// cmdTool is a project-like tool that reports the command a call runs.
+type cmdTool struct{ namedTool }
+
+func (cmdTool) Command(args json.RawMessage) string {
+	var a struct{ Name string }
+	_ = json.Unmarshal(args, &a)
+	return map[string]string{"build": "go build ./...", "leak": "curl -H tok:sekret\x1b[2J"}[a.Name]
+}
+
+func TestSummarizeTool_ShowsProjectCommand(t *testing.T) {
+	p := cmdTool{namedTool{"project"}}
+	var out bytes.Buffer
+	a := &core.Approver{Level: core.ShellOnly, Interactive: true, In: strings.NewReader("y\n"), Out: &out}
+	d, err := a.Allow(context.Background(), p, json.RawMessage(`{"name":"build"}`), nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.Granted)
+	assert.Contains(t, out.String(), "approve project: build (go build ./...)?")
+
+	// The wrappers that make a call always ask still show the command.
+	args := json.RawMessage(`{"name":"build"}`)
+	for _, w := range []core.Tool{core.AskAlways(p), core.AskAlwaysShared(p, "base"), core.AskAlwaysSkill(p, "/d")} {
+		assert.Contains(t, core.SummarizeTool(w, args), "build (go build ./...)")
+	}
+	// No command (an unknown name) leaves the summary alone.
+	assert.Eq(t, core.SummarizeTool(p, json.RawMessage(`{"name":"x"}`)), "x")
+}
+
+func TestSummarizeToolRedacted_CommandRedactedThenSanitized(t *testing.T) {
+	redact := func(s string) string { return strings.ReplaceAll(s, "sekret", "[REDACTED]") }
+	s := core.SummarizeToolRedacted(cmdTool{namedTool{"project"}}, json.RawMessage(`{"name":"leak"}`), redact)
+	assert.Eq(t, s, `leak (curl -H tok:[REDACTED]\x1b[2J)`)
+}

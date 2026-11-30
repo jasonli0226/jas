@@ -734,3 +734,17 @@ func TestBroker_StopKeepsHostPrompting(t *testing.T) {
 	answer <- AnswerYes
 	assert.Eq(t, waitResult(t, res).d, core.Granted)
 }
+
+// cmdBrokerTool reports the command a call runs, like the project tool.
+type cmdBrokerTool struct{ brokerTool }
+
+func (cmdBrokerTool) Command(json.RawMessage) string { return "deploy --token sekret123" }
+
+func TestBroker_ProjectCommandRedacted(t *testing.T) {
+	redact := func(s string) string { return strings.ReplaceAll(s, "sekret123", "[REDACTED]") }
+	h := &countHost{a: AnswerNo}
+	b := NewBroker(BrokerOptions{Level: core.ShellOnly, Host: h.ask, Redact: redact})
+	tl := cmdBrokerTool{brokerTool{name: "project", kind: core.Mutating}}
+	_, _ = mustGate(t, b, "p1", &recLog{}).Allow(context.Background(), tl, json.RawMessage(`{"name":"ship"}`), nil)
+	assert.Eq(t, h.reqs[0].Summary, "ship (deploy --token [REDACTED])")
+}

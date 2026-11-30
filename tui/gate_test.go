@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -301,4 +302,20 @@ func TestGate_AskFarmWithdrawnWhileQueued(t *testing.T) {
 		t.Fatalf("the withdrawn queued call posted %T", m)
 	default:
 	}
+}
+
+type cmdTool struct{ core.Tool }
+
+func (cmdTool) Name() string                   { return "project" }
+func (cmdTool) Command(json.RawMessage) string { return "deploy --token sekret123" }
+
+func TestGate_ProjectPromptShowsRedactedCommand(t *testing.T) {
+	msgs := make(chan tea.Msg, 16)
+	redact := func(s string) string { return strings.ReplaceAll(s, "sekret123", "[REDACTED]") }
+	g := NewGate(core.ShellOnly, false, redact, func(m tea.Msg) { msgs <- m })
+	res := allowAsync(context.Background(), g, cmdTool{toolNamed(t, "shell")}, json.RawMessage(`{"name":"ship"}`))
+	a := nextApproval(t, msgs)
+	assert.Eq(t, a.prompt, "approve project: ship (deploy --token [REDACTED])? [y/N/always]")
+	a.reply <- "n"
+	<-res
 }

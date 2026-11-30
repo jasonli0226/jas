@@ -120,11 +120,46 @@ func MustAskSkill(t Tool) string {
 	return ""
 }
 
-// SummarizeTool is SummarizeCall for a call to t, plus the note that a write
-// into a parent profile's skills is shared. Every prompt builds its summary
-// here, so the note shows once.
+// Commander is a tool whose call runs a command not written in its args (the
+// scenario's project tool); the prompt shows it as shell prompts show theirs.
+// Command returns "" when the args name no command.
+type Commander interface {
+	Command(args json.RawMessage) string
+}
+
+// unwrapAsk returns the tool inside a must-ask wrapper, or t itself.
+func unwrapAsk(t Tool) Tool {
+	switch w := t.(type) {
+	case mustAsk:
+		return w.Tool
+	case sharedAsk:
+		return w.Tool
+	case skillAsk:
+		return w.Tool
+	}
+	return t
+}
+
+// SummarizeTool is SummarizeToolRedacted with no redaction.
 func SummarizeTool(t Tool, args json.RawMessage) string {
+	return SummarizeToolRedacted(t, args, nil)
+}
+
+// SummarizeToolRedacted is SummarizeCall for a call to t, plus the command
+// it runs when t is a Commander, redacted by redact (nil is identity) and
+// then sanitized, and the note that a write into a parent profile's skills
+// is shared. args must already be redacted. Every prompt builds its summary
+// here, so the note shows once.
+func SummarizeToolRedacted(t Tool, args json.RawMessage, redact func(string) string) string {
 	s := SummarizeCall(t.Name(), args)
+	if c, ok := unwrapAsk(t).(Commander); ok {
+		if cmd := c.Command(args); cmd != "" {
+			if redact != nil {
+				cmd = redact(cmd)
+			}
+			s += " (" + capSummary(SanitizeLine(cmd)) + ")"
+		}
+	}
 	if owner := MustAskShared(t); owner != "" {
 		s += " (in profile " + Sanitize(owner) + "'s skills, shared with every profile that extends it)"
 	}
@@ -237,6 +272,11 @@ func SummarizeCall(tool string, args json.RawMessage) string {
 	if s == "" {
 		s = Sanitize(string(args))
 	}
+	return capSummary(s)
+}
+
+// capSummary cuts s to summaryMax runes, marking the cut.
+func capSummary(s string) string {
 	if r := []rune(s); len(r) > summaryMax {
 		s = fmt.Sprintf("%s …[+%d more chars]", string(r[:summaryMax]), len(r)-summaryMax)
 	}
