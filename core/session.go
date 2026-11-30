@@ -77,6 +77,9 @@ type Session struct {
 	closed   bool
 	reason   string // reason of the last non-ok turn, for session_ended
 	pool     string // pool that refused the current user message, if any
+	// shownCap is the turn cap named in turn_cap reasons: c.MaxTurns, kept
+	// when a jas run fix round lowers c.MaxTurns to the turns left.
+	shownCap int
 
 	pendingShell []ShellRun // from the replay; read once by the chat at resume
 
@@ -155,7 +158,7 @@ func newSession(c SessionConfig) *Session {
 	if c.Budget != nil && c.Exec != nil {
 		c.Budget.Overhead = PromptOverhead(c.System, c.Exec.Reg.Specs())
 	}
-	return &Session{c: c, model: c.Model}
+	return &Session{c: c, model: c.Model, shownCap: c.MaxTurns}
 }
 
 // Send adds a user message and runs the agent loop until a final answer, the
@@ -406,6 +409,11 @@ func (s *Session) Close(status string, code int) error {
 	return nil
 }
 
+// turnCapReason is the reason of a turn_cap stop.
+func (s *Session) turnCapReason() string {
+	return fmt.Sprintf("turn cap of %d reached", s.shownCap)
+}
+
 // note records the first event-log failure.
 func (s *Session) note(err error) {
 	if err != nil && s.logErr == nil {
@@ -425,7 +433,7 @@ func (s *Session) loop(ctx context.Context, m *msgState) (status string, code in
 			return st, code, reason
 		}
 	}
-	return endTurnCap, ExitTurnCap, fmt.Sprintf("turn cap of %d reached", s.c.MaxTurns)
+	return endTurnCap, ExitTurnCap, s.turnCapReason()
 }
 
 // turn runs one provider round-trip plus its tool calls. done reports that the
