@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jasonli0226/jas-agent/core"
@@ -83,4 +84,21 @@ func TestTurnEnd_ScenarioCheckPasses(t *testing.T) {
 	assert.Contains(t, c.printedText(), "check passed: go test ./...")
 	assert.Eq(t, len(b.prov.Requests), 1)
 	assert.Eq(t, c.m.running(), false)
+}
+
+// A turn that wrote files but ended non-ok still drains the changed-files
+// flag, so the next turn (no writes, ok) does not run the check for it.
+func TestTurnEnd_TouchedDrainedOnNonOkTurn(t *testing.T) {
+	b := newTestBackend(t, fake.Turn{Err: errors.New("boom")}, fake.Turn{Text: "done"})
+	b.checkMode = "turn"
+	b.wrote.Store(true)
+	b.check = &CheckOutcome{Cmd: "go test ./..."}
+	c := newTestChat(t, b)
+	c.submit("one")
+	c.pump()
+	assert.Eq(t, b.checkCalls.Load(), 0)
+	c.submit("two")
+	c.pump()
+	assert.Eq(t, b.checkCalls.Load(), 0)
+	assert.Eq(t, len(b.prov.Requests), 2)
 }

@@ -56,11 +56,11 @@ func (m *Model) startCheck(auto bool) tea.Cmd {
 // turnCheck starts the check after a turn that ended ok and changed files,
 // when scenario_check is turn. fix marks the turn that answered an
 // auto-sent failure: its own failure is offered, never sent (no loop).
-func (m *Model) turnCheck(res core.TurnResult, err error, fix bool) tea.Cmd {
+// touched is the changed-files flag onRunDone drained at this turn end.
+func (m *Model) turnCheck(res core.TurnResult, err error, fix, touched bool) tea.Cmd {
 	if err != nil || res.Status != "ok" || m.quitting || m.reloading || m.checking != nil {
 		return nil
 	}
-	touched := m.b.TakeTouched() // read every turn, so a later switch to turn starts clean
 	if !touched || m.b.CheckMode() != checkModeTurn {
 		return nil
 	}

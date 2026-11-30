@@ -177,6 +177,7 @@ func intField(data map[string]any, key string) int {
 func (m *Model) onRunDone(msg runDoneMsg) tea.Cmd {
 	m.run.cancel()
 	m.run = nil
+	touched := m.b.TakeTouched() // drained at every turn end, so no path leaks it into the next turn
 	fix := m.fixTurn
 	m.fixTurn = false
 	m.queued = nil
@@ -214,7 +215,7 @@ func (m *Model) onRunDone(msg runDoneMsg) tea.Cmd {
 		}
 		return tea.Batch(printCmd, m.startRun(follow, shown))
 	}
-	return tea.Batch(closeCmd, printCmd, m.openFarmAsk(), m.turnCheck(msg.res, msg.err, fix))
+	return tea.Batch(closeCmd, printCmd, m.openFarmAsk(), m.turnCheck(msg.res, msg.err, fix, touched))
 }
 
 // restoreQueued puts steering that never reached the model, then follow-ups
