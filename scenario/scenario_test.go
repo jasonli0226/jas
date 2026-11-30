@@ -127,6 +127,7 @@ func TestCommands(t *testing.T) {
 	want := []string{
 		"npx prisma validate && npm run lint && npm test",
 		"npx prettier --check {file}",
+		"npm install --package-lock-only --no-audit --no-fund",
 		"npm run build",
 		"npx prisma generate",
 		"npm run lint",

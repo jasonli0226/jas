@@ -294,7 +294,9 @@ func (s Scenario) Summary() string {
 }
 
 // Commands lists every command the file runs: check, each edit_check run in
-// file order, each tool run sorted by tool name.
+// file order, each generated regenerate command in file order, each tool run
+// sorted by tool name. The farm runs the regenerate commands, so the trust
+// prompt lists them.
 func (s Scenario) Commands() []string {
 	var out []string
 	if s.Check != "" {
@@ -302,6 +304,9 @@ func (s Scenario) Commands() []string {
 	}
 	for _, e := range s.EditCheck {
 		out = append(out, e.Run)
+	}
+	for _, g := range s.Generated {
+		out = append(out, g.Regenerate)
 	}
 	for _, n := range s.toolNames() {
 		out = append(out, s.Tools[n].Run)

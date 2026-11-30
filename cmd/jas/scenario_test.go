@@ -59,6 +59,8 @@ func TestTrustLabel_ListsScenarioCommands(t *testing.T) {
 	assert.Eq(t, scenarioTrustLabel(raw), ".jas/scenario.yaml (runs: npm test; npm run build)")
 	assert.Eq(t, trustLabel("/p/AGENTS.md", nil, false, scenarioTrustLabel(raw), nil),
 		"AGENTS.md and .jas/scenario.yaml (runs: npm test; npm run build)")
+	regen := []byte("check: npm test\ngenerated:\n  - {path: go.sum, regenerate: go mod tidy}\ntools:\n  build:\n    run: npm run build\n")
+	assert.Eq(t, scenarioTrustLabel(regen), ".jas/scenario.yaml (runs: npm test; go mod tidy; npm run build)")
 	assert.Eq(t, scenarioTrustLabel([]byte{}), ".jas/scenario.yaml")
 	assert.Eq(t, scenarioTrustLabel([]byte("bogus: 1\n")), ".jas/scenario.yaml (invalid)")
 }

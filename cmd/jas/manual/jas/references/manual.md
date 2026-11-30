@@ -688,7 +688,8 @@ headless run never drops rules the repo asked for.
 
 **Trust.** The scenario runs commands, so it is part of the project trust
 prompt ([Project context and skills](#project-context-and-skills)); the
-prompt lists the commands it runs. Untrusted, it is ignored with a notice.
+prompt lists the commands it runs: `check`, `edit_check` runs, `generated`
+`regenerate` commands (the farm runs them) and tool runs. Untrusted, it is ignored with a notice.
 `session_started.scenario` in the [event log](event-log.md) says which
 scenario a session used.
 
