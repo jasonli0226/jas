@@ -140,7 +140,8 @@ func Gated(level Level, t Tool) bool {
 	case AllMutating:
 		return t.Kind() == Mutating
 	case ShellOnly:
-		return t.Name() == "shell"
+		// A project tool runs a command too, so it is gated like shell.
+		return t.Name() == "shell" || t.Name() == "project"
 	}
 	return false
 }
@@ -225,8 +226,11 @@ func SummarizeCall(tool string, args json.RawMessage) string {
 	var m map[string]any
 	_ = json.Unmarshal(args, &m)
 	key := "path"
-	if tool == "shell" {
+	switch tool {
+	case "shell":
 		key = "command"
+	case "project":
+		key = "name"
 	}
 	raw, _ := m[key].(string)
 	s := SanitizeLine(raw) // the user approves the command as written

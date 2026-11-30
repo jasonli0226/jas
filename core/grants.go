@@ -94,6 +94,20 @@ func (g *Grants) shellKey(args json.RawMessage) (key, display string, ok bool) {
 	return "shell\x00" + strings.Join(words, "\x00"), "shell: " + strings.Join(words, " "), true
 }
 
+// projectKey returns the internal key and display text for a call to the
+// scenario's project tool: one grant per named tool. ok is false for
+// ambiguous or unparseable arguments, or a missing or unprintable name.
+func projectKey(args json.RawMessage) (key, display string, ok bool) {
+	var a struct{ Name string }
+	if _, dup := duplicateKey(args); dup || json.Unmarshal(args, &a) != nil {
+		return "", "", false
+	}
+	if a.Name == "" || strings.ContainsFunc(a.Name, unicode.IsControl) {
+		return "", "", false
+	}
+	return "project\x00" + a.Name, "project: " + Sanitize(a.Name), true
+}
+
 // simple reports whether the raw command text is free of operators that could
 // chain, redirect or substitute another command, and of control characters:
 // a NUL inside a word would forge the key of two words.
@@ -121,6 +135,12 @@ func (g *Grants) Covers(tool string, args json.RawMessage) bool {
 			return false
 		}
 		key = k
+	case "project":
+		k, _, ok := projectKey(args)
+		if !ok {
+			return false
+		}
+		key = k
 	default:
 		return false
 	}
@@ -132,7 +152,8 @@ func (g *Grants) Covers(tool string, args json.RawMessage) bool {
 
 // Add records a grant for this call and returns its display text. ok is false
 // when the call can't be granted: a non-simple or unparseable shell command,
-// or a tool other than shell, edit or write.
+// a project call without a name, or a tool other than shell, project, edit
+// or write.
 func (g *Grants) Add(tool string, args json.RawMessage) (grant string, ok bool) {
 	var key string
 	switch tool {
@@ -143,6 +164,11 @@ func (g *Grants) Add(tool string, args json.RawMessage) (grant string, ok bool) 
 		key, grant = tool, tool
 	case "shell":
 		key, grant, ok = g.shellKey(args)
+		if !ok {
+			return "", false
+		}
+	case "project":
+		key, grant, ok = projectKey(args)
 		if !ok {
 			return "", false
 		}

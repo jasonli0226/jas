@@ -248,3 +248,21 @@ func TestGrants_WholeToolGrantMissesSkill(t *testing.T) {
 	assert.Eq(t, g.CoversSkill("write"), false)
 	assert.Eq(t, g.CoversSkill("/h/skills/demo"), false)
 }
+
+func TestGrants_Project(t *testing.T) {
+	g := NewGrants(false)
+	grant, ok := g.Add("project", json.RawMessage(`{"name":"build"}`))
+	assert.Eq(t, ok, true)
+	assert.Eq(t, grant, "project: build")
+	assert.Eq(t, g.Covers("project", json.RawMessage(`{"name":"build"}`)), true)
+	assert.Eq(t, g.Covers("project", json.RawMessage(`{"name":"lint"}`)), false)
+	assert.Eq(t, g.Covers("project", json.RawMessage(`{"name":"build","name":"lint"}`)), false)
+	_, ok = g.Add("project", json.RawMessage(`{"name":"build","Name":"x"}`))
+	assert.Eq(t, ok, false)
+	_, ok = g.Add("project", json.RawMessage(`{}`))
+	assert.Eq(t, ok, false)
+	// A project grant never covers a shell call, nor the reverse.
+	assert.Eq(t, g.Covers("shell", json.RawMessage(`{"command":"build"}`)), false)
+	assert.Eq(t, g.Remove("project: build"), true)
+	assert.Eq(t, g.Covers("project", json.RawMessage(`{"name":"build"}`)), false)
+}

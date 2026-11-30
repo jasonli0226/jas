@@ -229,6 +229,26 @@ func (r *run) runBatch(ctx context.Context, batch []*slot) {
 	}
 }
 
+// AlwaysAsker is a tool some of whose calls are put to the user at every
+// approval level and are never covered by, nor recorded as, a standing grant.
+type AlwaysAsker interface {
+	AlwaysAsk(args json.RawMessage) bool
+}
+
+// Refuser is a tool that can refuse a call before the approval gate; a
+// non-empty reason is the call's tool error and nothing runs.
+type Refuser interface {
+	Refuse(args json.RawMessage) string
+}
+
+// refusal is the tool's own reason to refuse s before the gate, or "".
+func (r *run) refusal(s *slot) string {
+	if f, ok := s.tool.(Refuser); ok {
+		return f.Refuse(s.call.Input)
+	}
+	return ""
+}
+
 func (r *run) runMutating(ctx context.Context, s *slot) {
 	if s.settled {
 		r.emitResult(s)
@@ -246,7 +266,15 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 		r.emitResult(s)
 		return
 	}
+	if msg := r.refusal(s); msg != "" {
+		s.settle(Result{Output: msg, IsError: true}, statusError)
+		r.emitResult(s)
+		return
+	}
 	t := s.tool
+	if a, ok := s.tool.(AlwaysAsker); ok && a.AlwaysAsk(s.call.Input) {
+		t = AskAlways(t)
+	}
 	if r.profileWrite(s) {
 		t = AskAlways(t)
 		if full, ok := r.writeTarget(s); ok {
