@@ -31,9 +31,12 @@ func TestTurnEnd_ScenarioCheckTurn(t *testing.T) {
 	want := core.CheckFixMessage("go test ./...", core.CheckResult{ExitCode: 1, Output: "FAIL"}, nil)
 	assert.Contains(t, requestText(b.prov.Requests[1]), want)
 	assert.Contains(t, c.printedText(), "check failed: go test ./... (exit 1)")
-	if c.m.ask != nil {
-		c.submit("") // decline the offer
+	if c.m.ask == nil {
+		t.Fatal("the fix turn's failure was not offered")
 	}
+	assert.Contains(t, c.m.ask.prompt, "send the output to the model? [y/N]")
+	assert.Eq(t, c.m.bells, 0)
+	c.submit("") // decline the offer
 	assert.Eq(t, len(b.prov.Requests), 2)
 
 	// The owner's next turn may auto-send again: once per user turn.

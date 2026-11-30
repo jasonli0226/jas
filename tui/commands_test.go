@@ -937,3 +937,25 @@ func TestCheck_InHelpAndMenu(t *testing.T) {
 	assert.Contains(t, helpText, "/check ")
 	assert.Eq(t, commandDesc["check"], "run the project check")
 }
+
+func TestCheck_FailOfferIsQuiet(t *testing.T) {
+	b := newTestBackend(t)
+	b.check = &CheckOutcome{Cmd: "go test ./...", ExitCode: 1}
+	c := newTestChatOpts(t, b, Options{FarmBell: true})
+	c.submit("/check")
+	if c.m.ask == nil {
+		t.Fatal("no send-to-model question")
+	}
+	assert.Eq(t, c.m.bells, 0)
+	c.submit("")
+}
+
+func TestCheck_WaitingOfferClaimsNoFarm(t *testing.T) {
+	b := newTestBackend(t)
+	c := newTestChatOpts(t, b, Options{FarmBell: true})
+	c.m.askPending = append(c.m.askPending, farmAskMsg{prompt: checkSendPrompt, quiet: true})
+	assert.Eq(t, c.m.askStrip(), "")
+	c.m.askPending = append(c.m.askPending, farmAskMsg{prompt: "retry?"})
+	assert.Eq(t, c.m.askStrip(), farmNeedsYou)
+	c.m.askPending = nil
+}

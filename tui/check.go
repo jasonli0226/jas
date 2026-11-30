@@ -98,6 +98,7 @@ func (m *Model) checkVerdict(msg checkDoneMsg) tea.Cmd {
 	}
 	return tea.Batch(verdict, m.onFarmAsk(farmAskMsg{
 		prompt: checkSendPrompt,
+		quiet:  true,
 		then: func(ans string) tea.Cmd {
 			if !isYes(ans) || !m.canSendCheck() {
 				return nil
