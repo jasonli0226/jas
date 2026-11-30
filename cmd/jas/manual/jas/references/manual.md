@@ -695,6 +695,7 @@ scenario a session used.
 
 - `protect` and `generated` paths: `write` and `edit` are refused with a tool
   error naming the rule (for a generated file, the `regenerate` command).
+  Matching ignores case on macOS and Windows, as their filesystems do.
   Only those two tools are covered. `shell` and `project` can still change
   the files; they are governed by approvals, not by `protect`. Logs
   `protect_denied`.

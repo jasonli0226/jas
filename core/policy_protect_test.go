@@ -58,3 +58,20 @@ func TestProtect_DenyFloorStillWins(t *testing.T) {
 		assert.Eq(t, err != nil, true)
 	}
 }
+
+// On a case-insensitive filesystem (macOS, Windows) Prisma/migrations/x.sql
+// is the protected file, so the rule must match it there and only there.
+func TestProtectMatchOn_FoldsCase(t *testing.T) {
+	rules := []ProtectRule{{Glob: "prisma/migrations/**"}, {Glob: "Package-Lock.json"}}
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		for _, rel := range []string{"Prisma/Migrations/x.sql", "package-lock.json"} {
+			_, got := protectMatchOn(goos, rules, rel)
+			if got != foldsCase(goos) {
+				t.Errorf("protectMatchOn(%s, %s) = %v, want %v", goos, rel, got, foldsCase(goos))
+			}
+		}
+		r, ok := protectMatchOn(goos, rules, "prisma/migrations/x.sql")
+		assert.Eq(t, ok, true)
+		assert.Eq(t, r.Glob, "prisma/migrations/**") // the rule as written
+	}
+}
