@@ -310,6 +310,13 @@ the cap as it would have. A `tokens` reply cut off at its output cap
 protecting glob). A `write` or `edit` hit a scenario-protected path and was
 refused before the approval gate; its `tool_result` has status `denied`.
 
+**`edit_check_ran`** — `path` (root-relative), `cmd` (with `{file}`
+substituted), `exit_code`, `duration_ms`, `rolled_back`, `output` (redacted
+tail). A scenario `edit_check` ran after a `write` or `edit` landed, between
+that call's `tool_started` and `tool_result`. `rolled_back` is true when it
+failed: jas restored the file's previous content (or removed a file the call
+created), and the `tool_result` has status `error` with the check's output.
+
 ### Dreams
 
 `jas dream` proposes memory changes, and the owner applies or drops them.
@@ -372,8 +379,8 @@ turn_ended
 `dream_discarded` and `dream_undone` follow when the owner acts.
 
 `budget_stop`, `compaction`, `model_changed`, `session_titled`,
-`context_reloaded`, `profile_changed`, `shell_ran`, `check_ran` and
-`protect_denied` can appear
+`context_reloaded`, `profile_changed`, `shell_ran`, `check_ran`,
+`protect_denied` and `edit_check_ran` can appear
 between or inside turns.
 
 fsync points:

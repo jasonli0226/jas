@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -54,6 +56,11 @@ type Executor struct {
 	// write and edit, not only those into the profile memory. The dream
 	// executor sets it: its guard confines writes to the proposed store.
 	GuardAllWrites bool
+	// PostWrite, when set, runs after a successful write or edit with the
+	// resolved target (scenario edit_check). A non-nil error restores the
+	// file's previous content, or removes a file the call created, and
+	// replaces the result with an error whose output is err.Error().
+	PostWrite func(ctx context.Context, p ExecPolicy, resolved string) error
 }
 
 type slot struct {
@@ -213,7 +220,7 @@ func (r *run) runBatch(ctx context.Context, batch []*slot) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			r.execute(ctx, s)
+			r.touched(s, r.execute(ctx, s))
 		}()
 	}
 	wg.Wait()
@@ -284,8 +291,96 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 		r.emitResult(s)
 		return
 	}
-	r.execute(ctx, s)
+	pre, snapped := r.snapshot(s)
+	ok := r.execute(ctx, s)
+	if ok && snapped {
+		ok = r.postWrite(ctx, s, pre)
+	}
+	r.touched(s, ok)
 	r.emitResult(s)
+}
+
+// preImage is a write target's state before the call: its content and mode,
+// or existed false for a file the call creates.
+type preImage struct {
+	path    string
+	content []byte
+	mode    fs.FileMode
+	existed bool
+}
+
+// snapshot reads the pre-image of a write or edit when Executor.PostWrite is
+// set. It reports false when there is nothing to check or the old file could
+// not be read (no rollback is possible, so the check is skipped).
+func (r *run) snapshot(s *slot) (preImage, bool) {
+	if r.e.PostWrite == nil {
+		return preImage{}, false
+	}
+	full, ok := r.writeTarget(s)
+	if !ok {
+		return preImage{}, false
+	}
+	pre := preImage{path: full}
+	fi, err := os.Stat(full)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return pre, true
+	case err != nil || !fi.Mode().IsRegular():
+		return preImage{}, false
+	}
+	b, err := os.ReadFile(full)
+	if err != nil {
+		return preImage{}, false
+	}
+	pre.content, pre.mode, pre.existed = b, fi.Mode().Perm(), true
+	return pre, true
+}
+
+// postWrite runs Executor.PostWrite on a write that landed. On failure it
+// rolls the file back to pre, settles s as an error and reports false.
+func (r *run) postWrite(ctx context.Context, s *slot, pre preImage) bool {
+	err := r.e.PostWrite(ctx, r.e.Policy, pre.path)
+	if err == nil {
+		return true
+	}
+	msg := err.Error()
+	if rerr := pre.restore(); rerr != nil {
+		msg += "\nrollback failed: " + rerr.Error()
+	}
+	if ctx.Err() != nil {
+		s.settle(Result{Output: cancelledOutput, IsError: true}, statusCancelled)
+		return false
+	}
+	s.settle(Result{Output: msg, IsError: true}, statusError)
+	return false
+}
+
+// restore puts the pre-image back: the old content and mode through a temp
+// file renamed over the target, or removal of a file the call created.
+// (tools' atomicWrite cannot be reused: tools imports core.)
+func (p preImage) restore() error {
+	if !p.existed {
+		return os.Remove(p.path)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(p.path), ".jas-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // a no-op after the rename
+	_, err = tmp.Write(p.content)
+	if err == nil {
+		err = tmp.Chmod(p.mode)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), p.path)
 }
 
 // writeTarget returns the resolved path of a write or edit call, or false
@@ -391,8 +486,9 @@ func (r *run) preview(ctx context.Context, s *slot) func() *Diff {
 	}
 }
 
-// execute calls the tool, converting errors and panics to error results.
-func (r *run) execute(ctx context.Context, s *slot) {
+// execute calls the tool, converting errors and panics to error results,
+// and reports whether the call succeeded. The caller reports it to touched.
+func (r *run) execute(ctx context.Context, s *slot) bool {
 	var (
 		res Result
 		err error
@@ -417,7 +513,7 @@ func (r *run) execute(ctx context.Context, s *slot) {
 	default:
 		s.settle(res, statusOK)
 	}
-	r.touched(s, err == nil && !res.IsError)
+	return err == nil && !res.IsError
 }
 
 // touched reports a finished call to Executor.Touched.
