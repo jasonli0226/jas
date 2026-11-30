@@ -240,3 +240,15 @@ func TestSummarizeToolRedacted_CommandRedactedThenSanitized(t *testing.T) {
 	s := core.SummarizeToolRedacted(cmdTool{namedTool{"project"}}, json.RawMessage(`{"name":"leak"}`), redact)
 	assert.Eq(t, s, `leak (curl -H tok:[REDACTED]\x1b[2J)`)
 }
+
+func TestApprover_RedactsCommand(t *testing.T) {
+	var out bytes.Buffer
+	a := &core.Approver{
+		Level: core.ShellOnly, Interactive: true, In: strings.NewReader("n\n"), Out: &out,
+		Redact: func(s string) string { return strings.ReplaceAll(s, "sekret", "[REDACTED]") },
+	}
+	_, err := a.Allow(context.Background(), cmdTool{namedTool{"project"}}, json.RawMessage(`{"name":"leak"}`), nil)
+	assert.NoErr(t, err)
+	assert.Contains(t, out.String(), `approve project: leak (curl -H tok:[REDACTED]\x1b[2J)?`)
+	assert.Eq(t, strings.Contains(out.String(), "sekret"), false)
+}

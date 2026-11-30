@@ -54,6 +54,8 @@ type Approver struct {
 	In          io.Reader
 	Out         io.Writer
 	Interactive bool
+	// Redact masks secrets in the command a prompt shows (nil: none).
+	Redact func(string) string
 
 	mu sync.Mutex // serialises prompts and guards br
 	br *bufio.Reader
@@ -189,7 +191,7 @@ func (a *Approver) Allow(ctx context.Context, t Tool, args json.RawMessage, prev
 	if !a.Interactive {
 		return Unavailable, nil
 	}
-	prompt := diffBlock(t.Name(), preview) + fmt.Sprintf("approve %s: %s? [y/N] ", t.Name(), SummarizeTool(t, args))
+	prompt := diffBlock(t.Name(), preview) + fmt.Sprintf("approve %s: %s? [y/N] ", t.Name(), SummarizeToolRedacted(t, args, a.Redact))
 
 	type answer struct {
 		line string

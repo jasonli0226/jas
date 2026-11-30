@@ -91,7 +91,7 @@ func runCmd(ctx context.Context, args []string) error {
 		Reg:    core.NewRegistry(e.scenarioTools(e.interactive)...),
 		Policy: e.policy,
 		Gate: &core.Approver{
-			Level: e.level, In: e.stdin, Out: os.Stderr, Interactive: e.interactive,
+			Level: e.level, In: e.stdin, Out: os.Stderr, Interactive: e.interactive, Redact: red.Redact,
 		},
 		Log: log, Filter: red.Filter, Redact: red.Redact,
 	}
