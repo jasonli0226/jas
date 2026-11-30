@@ -117,6 +117,7 @@ func Parse(b []byte) (Scenario, error) {
 		}
 		s.Tools[name] = t
 	}
+	s.normalize()
 	if err := s.Validate(); err != nil {
 		return Scenario{}, err
 	}
@@ -141,23 +142,80 @@ func (s Scenario) Validate() error {
 			return errf("edit_check[%d].glob: %q is not a valid glob", i, e.Glob)
 		}
 	}
+	if err := s.validateProtect(); err != nil {
+		return err
+	}
+	if err := s.validateGenerated(); err != nil {
+		return err
+	}
+	return s.validateTools()
+}
+
+func (s Scenario) validateProtect() error {
+	seen := map[string]bool{}
 	for i, p := range s.Protect {
-		if !doublestar.ValidatePattern(p) {
+		switch {
+		case blankPath(p):
+			return errf("protect[%d]: must name a path or glob inside the repo (a directory is \"dir/**\")", i)
+		case !doublestar.ValidatePattern(p):
 			return errf("protect[%d]: %q is not a valid glob", i, p)
-		}
-		if escapes(p) {
+		case escapes(p):
 			return errf("protect[%d]: %q must stay inside the repo root", i, p)
+		case seen[cleanPath(p)]:
+			return errf("protect[%d]: %q is listed twice", i, p)
+		}
+		seen[cleanPath(p)] = true
+	}
+	return nil
+}
+
+// validateGenerated matches the farm's rules for its generated list, so a
+// list valid here never fails the farm.
+func (s Scenario) validateGenerated() error {
+	seen := map[string]bool{}
+	for i, g := range s.Generated {
+		switch {
+		case blankPath(g.Path) || escapes(g.Path):
+			return errf("generated[%d].path: %q must be a path inside the repo root", i, g.Path)
+		case seen[cleanPath(g.Path)]:
+			return errf("generated[%d].path: %q is listed twice", i, g.Path)
+		case strings.TrimSpace(g.Regenerate) == "":
+			return errf("generated[%d].regenerate: must not be empty", i)
+		}
+		seen[cleanPath(g.Path)] = true
+	}
+	return nil
+}
+
+// normalize puts protect globs, edit_check globs and generated paths in
+// clean slash form ("./dist/**" -> "dist/**", "build/" -> "build"), the
+// form a root-relative path is matched against. Blank entries stay as they
+// are for Validate to reject.
+func (s *Scenario) normalize() {
+	for i, p := range s.Protect {
+		s.Protect[i] = cleanPath(p)
+	}
+	for i, e := range s.EditCheck {
+		if e.Glob != "" {
+			s.EditCheck[i].Glob = cleanPath(e.Glob)
 		}
 	}
 	for i, g := range s.Generated {
-		if strings.TrimSpace(g.Path) == "" || escapes(g.Path) {
-			return errf("generated[%d].path: %q must be a path inside the repo root", i, g.Path)
-		}
-		if strings.TrimSpace(g.Regenerate) == "" {
-			return errf("generated[%d].regenerate: must not be empty", i)
-		}
+		s.Generated[i].Path = cleanPath(g.Path)
 	}
-	return s.validateTools()
+}
+
+// cleanPath is p in clean slash form; a blank p is returned unchanged.
+func cleanPath(p string) string {
+	if strings.TrimSpace(p) == "" {
+		return p
+	}
+	return path.Clean(filepath.ToSlash(p))
+}
+
+// blankPath reports whether p names nothing, or only the repo root.
+func blankPath(p string) bool {
+	return strings.TrimSpace(p) == "" || cleanPath(p) == "."
 }
 
 func (s Scenario) validateTools() error {
@@ -176,9 +234,10 @@ func (s Scenario) validateTools() error {
 	return nil
 }
 
-// escapes reports whether p is absolute or has a ".." element.
+// escapes reports whether p is absolute (on any OS) or has a ".." element.
 func escapes(p string) bool {
-	if filepath.IsAbs(p) || strings.HasPrefix(p, "/") {
+	if filepath.IsAbs(p) || strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) ||
+		(len(p) > 1 && p[1] == ':') {
 		return true
 	}
 	return slices.Contains(strings.Split(path.Clean(filepath.ToSlash(p)), "/"), "..")

@@ -663,7 +663,7 @@ check: npm test                 # the verdict command
 edit_check:                     # fast per-file check after a write or edit
   - {glob: "**/*.ts", run: "npx tsc --noEmit {file}"}
 protect:                        # write and edit refuse these paths
-  - prisma/migrations/**
+  - prisma/migrations/**          # a directory needs dir/**
 generated:                      # files a tool writes (lockfiles)
   - {path: package-lock.json, regenerate: npm install --package-lock-only}
 tools:                          # named commands, run through the project tool
@@ -674,10 +674,14 @@ tools:                          # named commands, run through the project tool
 `tools.<name>` takes `run`, `description`, `approve` (only `always`) and
 `timeout` (default 10 minutes). Names match `[a-z0-9_-]+`. In `edit_check`,
 `{file}` in `run` is the edited path; each command stops after 30 seconds.
+Globs and paths are relative to the repo root and read in clean form
+(`./dist/**` is `dist/**`, `dist/` is `dist`). A glob matches files, not
+directories: `dist` protects only a file named `dist`; write `dist/**` for
+everything under it.
 
 **Validation.** Unknown keys, an unknown type, an empty `run`, a bad glob, a
-bad tool name and a `protect` glob or `generated` path outside the repo root
-(absolute or `..`) are errors that name the file and key. The chat prints a
+bad tool name, an empty or repeated `protect` glob or `generated` path, and
+one outside the repo root (absolute or `..`) are errors that name the file and key. The chat prints a
 notice and runs without the scenario. `jas run` and `jas farm` exit 2, so a
 headless run never drops rules the repo asked for.
 

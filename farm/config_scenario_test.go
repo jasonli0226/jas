@@ -125,3 +125,16 @@ func TestLoadConfig_ScenarioPartCheckStillWins(t *testing.T) {
 	assert.Eq(t, cfg.Check, "s")
 	assert.Eq(t, cfg.PartCheck, "")
 }
+
+// A generated list the scenario accepts never fails the farm's own check.
+func TestLoadConfig_ScenarioGeneratedNormalized(t *testing.T) {
+	sc, err := scenario.Parse([]byte("generated: [{path: ./package-lock.json, regenerate: y}]"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := LoadConfig(t.TempDir(), t.TempDir(), false, &sc)
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	assert.Eq(t, cfg.Generated[0].Path, "package-lock.json")
+}

@@ -164,3 +164,46 @@ func TestLoad_Present(t *testing.T) {
 		t.Errorf("got %+v, %q, %v", s, raw, err)
 	}
 }
+
+func TestParse_NormalizesPaths(t *testing.T) {
+	s, err := Parse([]byte(`
+protect: ["./dist/**", "build/", "./a//b/*.sql"]
+edit_check: [{glob: "./src/*.go", run: x}]
+generated: [{path: ./package-lock.json, regenerate: y}, {path: "sub//go.sum", regenerate: z}]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"dist/**", "build", "a/b/*.sql"}; !reflect.DeepEqual(s.Protect, want) {
+		t.Errorf("protect = %q, want %q", s.Protect, want)
+	}
+	if got := s.EditCheck[0].Glob; got != "src/*.go" {
+		t.Errorf("edit_check glob = %q", got)
+	}
+	if got := []string{s.Generated[0].Path, s.Generated[1].Path}; !reflect.DeepEqual(got, []string{"package-lock.json", "sub/go.sum"}) {
+		t.Errorf("generated = %q", got)
+	}
+}
+
+func TestParse_PathErrors(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{`protect: [""]`, "protect[0]"},
+		{`protect: ["  "]`, "protect[0]"},
+		{`protect: ["./"]`, "protect[0]"},
+		{`protect: ["dist/**", "./dist/**"]`, "protect[1]"},
+		{`generated: [{path: "./", regenerate: y}]`, "generated[0].path"},
+		{`generated: [{path: 'C:\x', regenerate: y}]`, "generated[0].path"},
+		{`generated: [{path: '\x', regenerate: y}]`, "generated[0].path"},
+		{`generated: [{path: a, regenerate: y}, {path: ./a, regenerate: z}]`, "generated[1].path"},
+	}
+	for _, c := range cases {
+		_, err := Parse([]byte(c.in))
+		if err == nil {
+			t.Errorf("%s: want error", c.in)
+			continue
+		}
+		if !strings.Contains(err.Error(), "scenario.yaml") || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %q, want scenario.yaml and %q", c.in, err, c.want)
+		}
+	}
+}
