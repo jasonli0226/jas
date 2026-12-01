@@ -20,6 +20,11 @@ import (
 // model cannot forge or delete them (session-awareness spec, Security).
 const sessionsDenyPattern = ".jas/sessions/**"
 
+// leftoverWorktreesDenyPattern keeps file tools out of worktrees the removed
+// farm left in the repo, so the agent never reads or edits a stale copy of
+// the code (manual: Removed).
+const leftoverWorktreesDenyPattern = ".jas/worktrees/**"
+
 // recordTitleRunes caps a record title, as the spec's first-80-chars rule.
 const recordTitleRunes = 80
 

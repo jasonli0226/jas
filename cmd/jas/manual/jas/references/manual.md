@@ -940,8 +940,8 @@ The farm (`jas farm`, the chat's `/farm`, the `suggest_farm` tool) and
   removes it.
 - `.jas/farm.yaml` and `~/.jas/farm.yaml` are ignored and no longer part of
   the project trust prompt.
-- Leftover farm worktrees under `.jas/worktrees/` are plain git worktrees:
-  remove them with `git worktree remove <path>`, or delete the folder and run
+- Leftover farm worktrees under `.jas/worktrees/` stay hidden from the file
+  tools. They are plain git worktrees: remove them with `git worktree remove <path>`, or delete the folder and run
   `git worktree prune`. `~/.jas/farms/` and `~/.jas/run/` can be deleted.
 
 ## Files
