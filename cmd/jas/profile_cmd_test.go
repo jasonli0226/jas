@@ -203,6 +203,21 @@ func TestProfileShow_Resolved(t *testing.T) {
 	assert.Contains(t, out, "model  m2  (c)")
 }
 
+// A key an older jas wrote (farm_bell) is marked in show and left out of
+// --resolved, which lists only what a session uses.
+func TestProfileShow_RetiredKey(t *testing.T) {
+	userHome, _ := chainHome(t, nil, map[string]string{"config.json": `{"farm_bell":"false","max_turns":"9"}`})
+	env := jasEnv(userHome, "http://127.0.0.1:1")
+	out, se, code := runJas(t, env, "profile", "show", "c")
+	ok(t, code == 0, se)
+	assert.Contains(t, out, "farm_bell  false  (ignored: not a setting)")
+	assert.Contains(t, out, "max_turns  9\n")
+	out, se, code = runJas(t, env, "profile", "show", "c", "--resolved")
+	ok(t, code == 0, se)
+	assert.NotContains(t, out, "farm_bell")
+	assert.Contains(t, out, "max_turns  9  (c)")
+}
+
 func TestProfileShow_ResolvedBrokenChain(t *testing.T) {
 	userHome, _ := chainHome(t, nil, map[string]string{settings.ProfileMetaFile: "extends: nope\n"})
 	_, se, code := runJas(t, jasEnv(userHome, "http://127.0.0.1:1"), "profile", "show", "c", "--resolved")
