@@ -110,12 +110,13 @@ func (t taskStatus) Call(_ context.Context, _ core.ExecPolicy, args json.RawMess
 	}
 	lines := make([]string, len(list))
 	for i, task := range list {
-		lines[i] = statusLine(task)
+		lines[i] = StatusLine(task)
 	}
 	return core.Result{Output: strings.Join(lines, "\n")}, nil
 }
 
-func statusLine(t Task) string {
+// StatusLine is a task as one line, shared by task_status and /tasks.
+func StatusLine(t Task) string {
 	end := t.Ended
 	if end.IsZero() {
 		end = time.Now()

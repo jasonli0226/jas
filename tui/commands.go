@@ -38,6 +38,8 @@ var commands = map[string]func(*Model, string) tea.Cmd{
 	"settings": (*Model).cmdSettings,
 	"memory":   (*Model).cmdMemory,
 	"check":    (*Model).cmdCheck,
+	"bg":       (*Model).cmdBg,
+	"tasks":    (*Model).cmdTasks,
 }
 
 // idleOnly commands are refused during a run. That is what keeps
@@ -61,6 +63,8 @@ const helpText = `commands
   /profile [name]        switch profile (skills, AGENTS.md, settings)
   /memory                show memory dirs and index size
   /check                 run the scenario check (.jas/scenario.yaml check:)
+  /bg ! <command>        run a shell command as a background task (also /tasks)
+  /tasks [n | stop n]    list background tasks, show one's output tail, or stop one
   /settings              open settings picker (enums get a value picker)
   /settings <key> [val]  show or set a setting (default write: local; global in an untrusted project;
                          --global, --in-profile (the active profile), --project or --local picks the file)

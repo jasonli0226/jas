@@ -224,6 +224,8 @@ in the transcript is the full text the model gets.
 | `/settings unset <key>` | remove a setting from local (or `--global` / `--in-profile` / `--project`; global by default in an untrusted project) |
 | `/memory` | show the memory mode, the profile and project memory dirs, index size against the cap and note counts; says why when the dir is ignored. See [Memory](#memory) |
 | `/check` | run the scenario `check` (`check:` in a trusted `.jas/scenario.yaml`) now and print a one-line verdict: `check passed: <cmd> (<time>)` or `check failed: <cmd> (exit N)`; a failure asks `send the output to the model? [y/N]`, and `y` sends the output tail as the next message, worded as `jas run`'s fix round (Ctrl-O shows the tail). Without a check it prints `no check: add check: to .jas/scenario.yaml`. Logs `check_ran` with `round` 1 |
+| `/bg ! <command>` | start a shell command as a background task (`by: owner`, no approval, no deny floor, like `!`). Bare `/bg` hints the form. Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
+| `/tasks [n \| stop n]` | list background tasks (one line each, as `task_status`, or `no background tasks`); `/tasks <n>` prints the tail of task n's log (redacted, capped like a `!` preview); `/tasks stop <n>` stops it |
 | `/session` | session file, tokens used, context use |
 | `/thinking` | show or hide the model's thinking |
 | `/approve [level]` | show or set the approval level: `never` \| `shell` \| `mutating` |
@@ -261,6 +263,24 @@ Every finished `!` and `!!` command is written to the session log at once
 `!` output the agent has not seen yet stays with its session: `/new` leaves it
 behind, and `/resume` attaches it to that session's next message. `/new` and
 `/resume` wait while a `!` command runs.
+
+### Background tasks
+
+`/bg ! <command>` and the agent's `task_shell` run a shell command in the
+background in the project root (chat only; `jas run` has none). At most 4 run
+at a time (a fifth is refused with an error line); a task times out after 30
+minutes by default. Each task's output goes to
+`~/.jas/sessions/<id>/tasks/<n>.log`; `/tasks` lists tasks and `/tasks <n>`
+shows a log's tail, redacted. The transcript prints `▸ shell#1 started: <cmd>`
+(`(you)` for yours) and, when it ends, `✓ done`, `✗ exit N`, `■ stopped` or
+`✗ timed out`, plus `(task #1 result sent to the agent)` when the result
+reaches the agent. The status line counts running tasks (`· 2 tasks`).
+
+A finished task's result (state, exit code, output tail) goes to the agent
+once: after the next tool results in the current turn, or else in front of
+your next message. Lifecycle: with tasks running, `/quit`, `/new`, `/resume`
+and `/profile` ask before stopping them; Ctrl-C twice stops them and quits.
+Closing the session stops them.
 
 ### Hints
 
