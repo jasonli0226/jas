@@ -17,6 +17,7 @@ import (
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/providers/fake"
+	"github.com/jasonli0226/jas-agent/tasks"
 	"github.com/jasonli0226/jas-agent/tools"
 )
 
@@ -81,6 +82,8 @@ type testBackend struct {
 	wrote        atomic.Bool            // what TakeTouched reports (and resets, unless keepTouched)
 	keepTouched  bool                   // TakeTouched never resets: every turn changed files
 	takes        atomic.Int32           // TakeTouched calls
+	tasks        bool                   // give each session a task manager
+	pending      []core.PendingTask     // held results a new session's manager starts with
 }
 
 const testWindow = 100000
@@ -125,12 +128,27 @@ func (b *testBackend) config(path, model string, log core.EventLog, ui core.UI, 
 	}, bud
 }
 
-func (b *testBackend) live(path, model string, log core.EventLog, s *core.Session, bud *core.Budget) *Live {
+// newTasks is a session's task manager when b.tasks is set, logging to the
+// session's UI log as cmd/jas wires it; nil otherwise.
+func (b *testBackend) newTasks(path string, uiLog core.EventLog, next int, pending []core.PendingTask) *tasks.Manager {
+	if !b.tasks {
+		return nil
+	}
+	return tasks.New(tasks.Config{
+		Dir: filepath.Join(filepath.Dir(path), "tasks"), Policy: core.ExecPolicy{Root: b.root},
+		Log: uiLog, NextID: next, Pending: pending,
+	})
+}
+
+func (b *testBackend) live(path, model string, log core.EventLog, s *core.Session, bud *core.Budget, tk *tasks.Manager) *Live {
 	b.opens.Add(1)
 	return &Live{
-		Session: s, ID: filepath.Base(filepath.Dir(path)), Path: path, Model: model, Budget: bud,
+		Session: s, ID: filepath.Base(filepath.Dir(path)), Path: path, Model: model, Budget: bud, Tasks: tk,
 		Close: func(status string, code int) error {
 			b.closes.Add(1)
+			if tk != nil {
+				tk.StopAll()
+			}
 			err := s.Close(status, code)
 			return errors.Join(err, log.Close())
 		},
@@ -149,7 +167,7 @@ func (b *testBackend) NewSession(model string, ui core.UI, gate core.Gate) (*Liv
 		_ = log.Close()
 		return nil, err
 	}
-	return b.live(path, model, log, s, bud), nil
+	return b.live(path, model, log, s, bud, b.newTasks(path, cfg.Log, 1, b.pending)), nil
 }
 
 func (b *testBackend) Resume(path string, ui core.UI, gate core.Gate) (*Live, []string, error) {
@@ -172,7 +190,7 @@ func (b *testBackend) Resume(path string, ui core.UI, gate core.Gate) (*Live, []
 	if notice != "" {
 		notices = append(slices.Clone(notices), notice)
 	}
-	return b.live(path, model, log, s, bud), notices, nil
+	return b.live(path, model, log, s, bud, b.newTasks(path, cfg.Log, st.MaxTaskID+1, st.PendingTasks)), notices, nil
 }
 
 func (b *testBackend) Sessions(exclude string) ([]core.SessionInfo, error) {

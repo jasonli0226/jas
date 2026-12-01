@@ -278,8 +278,10 @@ kept after the summary), `tokens_before`, `tokens_after`, `usage`
 (`{prompt_tokens, completion_tokens}`). Chat only.
 
 **`injected`** — `text` added to a tool-results message, with optional
-extra fields. Only the removed farm wrote it (board deliveries, with
-`board_seqs`); jas still replays it from older logs.
+extra fields. The chat writes it for finished background task results,
+with `tasks` (their ids); each delivered task also gets a `task_delivered`
+with `via: "inject"`. The removed farm wrote it for board deliveries, with
+`board_seqs`; jas still replays those from older logs.
 
 ### Owner and run controls
 

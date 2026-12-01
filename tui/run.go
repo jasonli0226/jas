@@ -76,10 +76,16 @@ func (m *Model) spawn(compact bool, work func(context.Context) tea.Msg) {
 }
 
 // startRun prints the shown blocks and sends text on a goroutine, which
-// posts runDoneMsg when Send returns.
+// posts runDoneMsg when Send returns. Background task results still held go
+// first in the message; Deliver logs, so it runs on the goroutine.
 func (m *Model) startRun(text string, shown []string) tea.Cmd {
-	gen, s := m.gen, m.live.Session
+	gen, s, tk := m.gen, m.live.Session, m.live.Tasks
 	m.spawn(false, func(ctx context.Context) tea.Msg {
+		if tk != nil {
+			if note, _ := tk.Deliver("message"); note != "" {
+				text = note + "\n\n" + text
+			}
+		}
 		res, err := s.Send(ctx, text)
 		return runDoneMsg{gen: gen, res: res, err: err}
 	})

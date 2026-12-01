@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/tasks"
 )
 
 // SettingLine is one row of /settings (effective value + source).
@@ -129,6 +130,10 @@ type Live struct {
 	ID, Path, Model string
 	Provider        string // provider name the session's requests go to; "" in tests
 	Budget          *core.Budget
-	Close           func(status string, code int) error // session_ended, then closes the log
+	Close           func(status string, code int) error // stops its tasks, session_ended, then closes the log
 	Notices         []string                            // warnings from opening a new session, shown once
+	// Tasks runs the session's background jobs; nil when it has none. Its
+	// logging methods block until the event loop reads, so never call them
+	// from Update.
+	Tasks *tasks.Manager
 }
