@@ -19,6 +19,7 @@ import (
 	"github.com/jasonli0226/jas-agent/scenario"
 	"github.com/jasonli0226/jas-agent/settings"
 	"github.com/jasonli0226/jas-agent/skills"
+	"github.com/jasonli0226/jas-agent/tasks"
 	"github.com/jasonli0226/jas-agent/tui"
 )
 
@@ -359,7 +360,7 @@ func TestChatBackend_EnablesCompaction(t *testing.T) {
 	e := testEnv(t)
 	e.cfg.CompactReserve, e.cfg.CompactKeep, e.cfg.CompactModel = 8000, 4000, "z-ai/glm-x"
 	b := &chatBackend{e: e}
-	c := b.configProv(e.provider, e.cfg.Provider, e.cfg.BaseURL, "m", nil, core.NewQuietUI(), core.AllowAll{})
+	c, _ := b.configProv(e.provider, e.cfg.Provider, e.cfg.BaseURL, "m", nil, core.NewQuietUI(), core.AllowAll{}, tasks.Config{})
 	if c.Compact == nil {
 		t.Fatal("chat sessions should have compaction on")
 	}

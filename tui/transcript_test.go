@@ -426,6 +426,15 @@ func TestTranscript_ErrorResultNoDiff(t *testing.T) {
 	assert.Eq(t, len(got), 1)
 }
 
+func TestTranscript_TaskShellRowsLikeShell(t *testing.T) {
+	var tr Transcript
+	tr.Event("tool_started", map[string]any{"call_id": "c1", "tool": "task_shell",
+		"args": map[string]any{"command": "npm run dev"}}, t0)
+	got := plain(tr.Event("tool_result", map[string]any{"call_id": "c1", "tool": "task_shell",
+		"status": "ok", "output": "out1\nout2"}, t0))
+	eqStrings(t, got, []string{"▸ task_shell npm run dev ok", "out1", "out2"})
+}
+
 func TestTranscript_ConsecutiveToolGap(t *testing.T) {
 	var tr Transcript
 	got := plain(tr.Text("Before\n\n", t0))

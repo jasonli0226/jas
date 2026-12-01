@@ -278,14 +278,28 @@ kept after the summary), `tokens_before`, `tokens_after`, `usage`
 (`{prompt_tokens, completion_tokens}`). Chat only.
 
 **`injected`** — `text` added to a tool-results message, with optional
-extra fields. Only the removed farm wrote it (board deliveries, with
-`board_seqs`); jas still replays it from older logs.
+extra fields. The chat writes it for finished background task results,
+with `tasks` (their ids); each delivered task also gets a `task_delivered`
+with `via: "inject"`. The removed farm wrote it for board deliveries, with
+`board_seqs`; jas still replays those from older logs.
 
 ### Owner and run controls
 
 **`shell_ran`** — the owner's `!` or `!!` command finished. `command`,
 `output`, `exit_code`; optional `error` (could not run), `cancelled`,
 `truncated`, `local` (`!!`: never sent to the model). Chat only.
+
+**`task_started`** — a background task began. `task_id`, `kind` (`shell`),
+`label` (the command), `by` (`agent` or `owner`), `log` (log file path). Chat
+only, never in `jas run`. The field is `task_id`, not `id`, which is the
+event header's.
+
+**`task_finished`** — a background task ended. `task_id`, `kind`, `state`
+(`done`, `failed`, `stopped` or `timed_out`), `duration_ms`, `result` (the
+text handed to the agent); optional `exit_code`. Chat only.
+
+**`task_delivered`** — a finished task's result reached the agent. `task_id`,
+`via` (`inject` or `message`). Chat only.
 
 **`budget_stop`** — `reason` (`tokens` or `timeout`). For `tokens`, also
 `pool`, `limit`, `used`, `want`.
@@ -364,7 +378,8 @@ turn_ended
 `dream_discarded` and `dream_undone` follow when the owner acts.
 
 `budget_stop`, `compaction`, `model_changed`, `session_titled`,
-`context_reloaded`, `profile_changed`, `shell_ran`, `check_ran`,
+`context_reloaded`, `profile_changed`, `shell_ran`, `task_started`,
+`task_finished`, `task_delivered`, `check_ran`,
 `protect_denied` and `edit_check_ran` can appear
 between or inside turns.
 
@@ -401,6 +416,8 @@ conversation must follow them.
    `summary`.
 6. `!` (not `!!`) `shell_ran` events after the last `user_message` are
    pending: the next message carries them to the model.
+   Likewise a `task_finished` with no `task_delivered` for its `task_id` is
+   pending, and the highest `task_id` seen is kept so ids are not reused.
 7. Two user messages in a row with no model answer between them merge into
    one.
 

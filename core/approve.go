@@ -168,6 +168,15 @@ func SummarizeToolRedacted(t Tool, args json.RawMessage, redact func(string) str
 	return s
 }
 
+// TaskShellTool is the tool that starts a background shell job.
+const TaskShellTool = "task_shell"
+
+// ShellTool reports whether name runs a shell command: shell, or task_shell,
+// which gates, grants and summarizes the same way.
+func ShellTool(name string) bool {
+	return name == "shell" || name == TaskShellTool
+}
+
 // Gated reports whether a call to t needs approval at level.
 func Gated(level Level, t Tool) bool {
 	if MustAsk(t) {
@@ -178,7 +187,7 @@ func Gated(level Level, t Tool) bool {
 		return t.Kind() == Mutating
 	case ShellOnly:
 		// A project tool runs a command too, so it is gated like shell.
-		return t.Name() == "shell" || t.Name() == "project"
+		return ShellTool(t.Name()) || t.Name() == "project"
 	}
 	return false
 }
@@ -263,10 +272,10 @@ func SummarizeCall(tool string, args json.RawMessage) string {
 	var m map[string]any
 	_ = json.Unmarshal(args, &m)
 	key := "path"
-	switch tool {
-	case "shell":
+	switch {
+	case ShellTool(tool):
 		key = "command"
-	case "project":
+	case tool == "project":
 		key = "name"
 	}
 	raw, _ := m[key].(string)
@@ -300,17 +309,40 @@ func escapeRunes(s string) string {
 		switch {
 		case r == '\n' || r == '\r' || r == '\t':
 			b.WriteByte(' ')
-		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
-			if r < 0x100 {
-				fmt.Fprintf(&b, "\\x%02x", r)
-			} else {
-				fmt.Fprintf(&b, "\\u%04x", r)
-			}
 		default:
-			b.WriteRune(r)
+			writeEscaped(&b, r)
 		}
 	}
 	return b.String()
+}
+
+// SanitizeText escapes control and format runes like Sanitize but keeps
+// newlines, tabs and spacing, for multi-line output whose layout matters
+// (a background task's log tail).
+func SanitizeText(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r == '\n' || r == '\t' {
+			b.WriteRune(r)
+			continue
+		}
+		writeEscaped(&b, r)
+	}
+	return b.String()
+}
+
+// writeEscaped writes r, escaped when it is a control or format rune.
+func writeEscaped(b *strings.Builder, r rune) {
+	switch {
+	case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
+		if r < 0x100 {
+			fmt.Fprintf(b, "\\x%02x", r)
+		} else {
+			fmt.Fprintf(b, "\\u%04x", r)
+		}
+	default:
+		b.WriteRune(r)
+	}
 }
 
 // Sanitize escapes control and format runes (ESC, backspace, NUL, bidi

@@ -24,12 +24,17 @@ import (
 	"github.com/jasonli0226/jas-agent/sessions"
 	"github.com/jasonli0226/jas-agent/settings"
 	"github.com/jasonli0226/jas-agent/skills"
+	"github.com/jasonli0226/jas-agent/tasks"
 	"github.com/jasonli0226/jas-agent/tools"
 	"github.com/jasonli0226/jas-agent/tui"
 )
 
 // sessionListLimit caps the sessions offered by /resume.
 const sessionListLimit = 20
+
+// tasksDir holds a chat session's background task logs, next to its events
+// file.
+const tasksDir = "tasks"
 
 // isTerminal reports whether fd is a terminal; tests replace it.
 var isTerminal = term.IsTerminal
@@ -253,7 +258,7 @@ func (b *chatBackend) NewSession(model string, ui core.UI, gate core.Gate) (*tui
 	}
 	rec := b.record(path)
 	memNotices := b.loadSessionMemory()
-	c := b.configProv(prov, provName, baseURL, bare, log, ui, gate)
+	c, tk := b.configProv(prov, provName, baseURL, bare, log, ui, gate, sessionTasks(path, 1, nil))
 	rec.attach(&c, b.e.root)
 	b.trackWrites(c.Exec) // after attach, which sets Touched
 	s, err := core.NewSession(c)
@@ -262,7 +267,7 @@ func (b *chatBackend) NewSession(model string, ui core.UI, gate core.Gate) (*tui
 		removeUnstartedSession(path)
 		return nil, err
 	}
-	live := b.live(provName, path, model, log, s, c.Budget, rec)
+	live := b.live(provName, path, model, log, s, c.Budget, rec, tk)
 	live.Notices = memNotices
 	return live, nil
 }
@@ -304,7 +309,7 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	}
 	rec := b.record(path)
 	memNotices := b.loadSessionMemory() // a resumed session sees the current index
-	c := b.configProv(prov, provName, baseURL, bare, log, ui, gate)
+	c, tk := b.configProv(prov, provName, baseURL, bare, log, ui, gate, sessionTasks(path, st.MaxTaskID+1, st.PendingTasks))
 	rec.attach(&c, b.e.root)
 	b.trackWrites(c.Exec) // after attach, which sets Touched
 	s, err := core.ResumeSession(c, st)
@@ -318,18 +323,31 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	if active := b.e.activeProfile(); st.Profile != "" && st.Profile != active {
 		notices = append(notices, fmt.Sprintf("session was on profile %q; continuing on %q", st.Profile, active))
 	}
-	return b.live(provName, path, model, log, s, c.Budget, rec), notices, nil
+	return b.live(provName, path, model, log, s, c.Budget, rec, tk), notices, nil
+}
+
+// sessionTasks is where the task manager of the session logging to path
+// starts: its job logs go next to the events file, ids from next, and the
+// pending results (a resumed session's undelivered ones) are held.
+func sessionTasks(path string, next int, pending []core.PendingTask) tasks.Config {
+	return tasks.Config{Dir: filepath.Join(filepath.Dir(path), tasksDir), NextID: next, Pending: pending}
 }
 
 // configProv is the session setup shared by NewSession and Resume, for the
 // provider the model resolves to. The system prompt always comes from the
 // current trust decision, never from the file. Compaction is on in the chat
-// only; jas run leaves it off.
-func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, model string, log core.EventLog, ui core.UI, gate core.Gate) core.SessionConfig {
+// only; jas run leaves it off. So are background tasks: tc seeds the
+// session's task manager, which logs to the UI-forwarding log so task events
+// reach the transcript, and whose held results go out after a tool-results
+// message (Inject).
+func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, model string, log core.EventLog, ui core.UI, gate core.Gate, tc tasks.Config) (core.SessionConfig, *tasks.Manager) {
 	e := b.e
 	ui = core.NewRedactingUI(ui, e.red.Redact)
 	log = core.NewUILog(log, ui)
+	tc.Policy, tc.Log, tc.Redact = e.policy, log, e.red.Redact
+	tk := tasks.New(tc)
 	toolset := e.scenarioTools(true) // the chat asks for an approve: always tool
+	toolset = append(toolset, tasks.Tools(tk)...)
 	b.publishMemoryGuard()
 	exec := &core.Executor{
 		Reg:    core.NewRegistry(toolset...),
@@ -348,14 +366,31 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 		Budget: e.budget(model), Meta: meta,
 		Compact:   &core.CompactConfig{Reserve: e.cfg.CompactReserve, Keep: e.cfg.CompactKeep, Model: e.cfg.CompactModel},
 		MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort,
+		Inject: injectTasks(tk),
+	}, tk
+}
+
+// injectTasks hands tk's held results to the agent after a tool-results
+// message, logged with the task ids.
+func injectTasks(tk *tasks.Manager) func() (string, map[string]any) {
+	return func() (string, map[string]any) {
+		text, ids := tk.Deliver("inject")
+		if text == "" {
+			return "", nil
+		}
+		return text, map[string]any{"tasks": ids}
 	}
 }
 
-func (b *chatBackend) live(provName, path, model string, log core.EventLog, s *core.Session, bud *core.Budget, rec chatRecord) *tui.Live {
+// live wraps an open session for the chat. Close stops its tasks first, so
+// their task_finished events land before session_ended.
+func (b *chatBackend) live(provName, path, model string, log core.EventLog, s *core.Session, bud *core.Budget, rec chatRecord, tk *tasks.Manager) *tui.Live {
 	b.checkLog.Store(&checkLogRef{log: log})
 	return &tui.Live{
 		Session: s, ID: filepath.Base(filepath.Dir(path)), Path: path, Model: model, Provider: provName, Budget: bud,
+		Tasks: tk,
 		Close: func(status string, code int) error {
+			tk.StopAll()
 			return errors.Join(s.Close(status, code), rec.close(), log.Close())
 		},
 	}

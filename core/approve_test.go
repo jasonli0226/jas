@@ -175,6 +175,10 @@ func TestSanitizeLine_KeepsInnerSpacing(t *testing.T) {
 	assert.Eq(t, core.SanitizeLine("  echo  a\tb\nc\x1b[2J "), `echo  a b c\x1b[2J`)
 }
 
+func TestSanitizeText_KeepsLayout(t *testing.T) {
+	assert.Eq(t, core.SanitizeText("a\n    b\n\tc  d\x1b[2J‮"), "a\n    b\n\tc  d\\x1b[2J\\u202e")
+}
+
 func TestSummarizeCall_KeepsCommandSpacing(t *testing.T) {
 	assert.Eq(t, core.SummarizeCall("shell", json.RawMessage(`{"command":"grep \"a  b\" x"}`)), `grep "a  b" x`)
 }
@@ -187,6 +191,17 @@ func (n namedTool) Schema() json.RawMessage { return json.RawMessage(`{"type":"o
 func (n namedTool) Kind() core.Kind         { return core.Mutating }
 func (n namedTool) Call(context.Context, core.ExecPolicy, json.RawMessage) (core.Result, error) {
 	return core.Result{}, nil
+}
+
+func TestGated_TaskShellLikeShell(t *testing.T) {
+	ts := namedTool{"task_shell"}
+	assert.Eq(t, core.Gated(core.ShellOnly, ts), true)
+	assert.Eq(t, core.Gated(core.AllMutating, ts), true)
+	assert.Eq(t, core.Gated(core.Never, ts), false)
+}
+
+func TestSummarizeCall_TaskShellShowsCommand(t *testing.T) {
+	assert.Eq(t, core.SummarizeCall("task_shell", json.RawMessage(`{"command":"npm run dev"}`)), "npm run dev")
 }
 
 func TestGated_ProjectCountsAsShell(t *testing.T) {

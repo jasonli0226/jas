@@ -76,6 +76,8 @@ and `ps`. Use `jas auth add` or `JAS_API_KEY`.
 
 `jas run` prints diffs only on a terminal.
 
+`jas run` has no background task tools (`task_shell` and the rest are chat only).
+
 ### `jas config`
 
 ```
@@ -222,6 +224,8 @@ in the transcript is the full text the model gets.
 | `/settings unset <key>` | remove a setting from local (or `--global` / `--in-profile` / `--project`; global by default in an untrusted project) |
 | `/memory` | show the memory mode, the profile and project memory dirs, index size against the cap and note counts; says why when the dir is ignored. See [Memory](#memory) |
 | `/check` | run the scenario `check` (`check:` in a trusted `.jas/scenario.yaml`) now and print a one-line verdict: `check passed: <cmd> (<time>)` or `check failed: <cmd> (exit N)`; a failure asks `send the output to the model? [y/N]`, and `y` sends the output tail as the next message, worded as `jas run`'s fix round (Ctrl-O shows the tail). Without a check it prints `no check: add check: to .jas/scenario.yaml`. Logs `check_ran` with `round` 1 |
+| `/bg ! <command>` | start a shell command as a background task (`by: owner`, no approval, no deny floor, like `!`). Bare `/bg` hints the form; `/bg !!` is refused (a task's result always goes to the agent). Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
+| `/tasks [n \| stop n]` | list background tasks (one line each, as `task_status`, or `no background tasks`); `/tasks <n>` prints the tail of task n's log (redacted, capped like a `!` preview); `/tasks stop <n>` stops it |
 | `/session` | session file, tokens used, context use |
 | `/thinking` | show or hide the model's thinking |
 | `/approve [level]` | show or set the approval level: `never` \| `shell` \| `mutating` |
@@ -259,6 +263,24 @@ Every finished `!` and `!!` command is written to the session log at once
 `!` output the agent has not seen yet stays with its session: `/new` leaves it
 behind, and `/resume` attaches it to that session's next message. `/new` and
 `/resume` wait while a `!` command runs.
+
+### Background tasks
+
+`/bg ! <command>` and the agent's `task_shell` run a shell command in the
+background in the project root (chat only; `jas run` has none). At most 4 run
+at a time (a fifth is refused with an error line); a task times out after 30
+minutes by default. Each task's output goes to
+`~/.jas/sessions/<id>/tasks/<n>.log`; `/tasks` lists tasks and `/tasks <n>`
+shows a log's tail, redacted. The transcript prints `▸ shell#1 started: <cmd>`
+(`(you)` for yours) and, when it ends, `✓ done`, `✗ exit N`, `■ stopped` or
+`✗ timed out`, plus `(task #1 result sent to the agent)` when the result
+reaches the agent. The status line counts running tasks (`· 2 tasks`).
+
+A finished task's result (state, exit code, output tail) goes to the agent
+once: after the next tool results in the current turn, or else in front of
+your next message. Lifecycle: with tasks running, `/quit`, `/new`, `/resume`
+and `/profile` ask before stopping them; Ctrl-C twice stops them and quits.
+Closing the session stops them.
 
 ### Hints
 
@@ -436,6 +458,10 @@ Docker recipes.
 | `shell` | run a command (`sh -c`; `cmd` on Windows), allowlisted env | `shell` |
 | `web_fetch`, `web_search` | fetch a page / search the web (only with `web_tools=true`) | — |
 | `project` | run a named command from the scenario's `tools` (only with scenario tools; see [Scenarios](#scenarios)) | `shell`; `approve: always` asks every time |
+| `task_shell` | start a command in the background (chat only): it returns at once with the task id; at most 4 run at a time, each with its own log (`~/.jas/sessions/<id>/tasks/<n>.log`). A finished task's result (state, exit code, output tail) goes to the agent once: after the next tool results in the current turn, or else at the start of your next message. Closing the session stops tasks still running | `shell` (shares `shell`'s grants) |
+| `task_status` | list background tasks, or show one (chat only) | — |
+| `task_output` | read a background task's log so far (chat only) | — |
+| `task_stop` | stop a running background task (chat only) | — |
 
 File tools are confined to the project and a deny floor (secrets, `~/.jas`,
 session files); the openings in `~/.jas` are the active profile's `skills/`
@@ -919,8 +945,11 @@ one bumps `v`.
 | `dream_applied` | `jas dream apply` changed memory: dream_id, counts |
 | `dream_discarded` | `jas dream discard` dropped a proposal: dream_id |
 | `dream_undone` | `jas dream undo` restored memory: dream_id |
-| `injected` | text added to a tool-results message (written by older builds' farm; still replayed) |
+| `injected` | text added to a tool-results message: finished background task results in the chat (tasks: their ids); older builds' farm wrote it too |
 | `shell_ran` | your `!` / `!!` command finished: command, output, exit code, error, cancelled, truncated, local (`!!`) |
+| `task_started` | a background task began (chat only, never in `jas run`): task_id, kind (`shell`), label (the command), by (`agent` \| `owner`), log (log file path) |
+| `task_finished` | a background task ended (chat only, never in `jas run`): task_id, kind, state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code, duration_ms, result (the text handed to the agent) |
+| `task_delivered` | a finished task's result reached the agent (chat only, never in `jas run`): task_id, via (`inject` \| `message`) |
 | `budget_stop` | reason (`tokens` \| `timeout`); for tokens: pool, limit, used (cached prompt tokens at `cached_token_weight`; raw counts are on `usage`), want |
 | `wrap_up` | reason (`turn_cap` \| `tokens`), max_tokens: `--wrap-up` asked for the final answer at the turn cap, or before the token cap leaves less than one output cap; a cut-off `tokens` reply ends at the token cap (exit 7) |
 | `check_ran` | cmd, dir, exit_code, duration_ms, timed_out, output tail; round (1, or 2 after the fix round) on `jas run`'s scenario check and 1 on the chat's (`/check`, `scenario_check: turn`) |
@@ -955,6 +984,7 @@ The farm (`jas farm`, the chat's `/farm`, the `suggest_farm` tool) and
 | `~/.jas/auth.json` | API keys (0600) |
 | `~/.jas/trust.json` | project trust decisions |
 | `~/.jas/sessions/<id>/events.jsonl` | session event logs |
+| `~/.jas/sessions/<id>/tasks/<n>.log` | a background task's output, bounded at 10 MB (the tail is kept) |
 | `<root>/.jas/config.json`, `config.local.json` | project / local settings |
 | `<root>/.jas/sessions/<id>.json` | live session records (`jas sessions`) |
 | `~/.jas/profiles/<name>/config.json` | a profile's settings (between global and project) |

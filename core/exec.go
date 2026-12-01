@@ -549,10 +549,10 @@ func (r *run) touched(s *slot, ok bool) {
 	if hook == nil {
 		return
 	}
-	switch s.call.Name {
-	case "shell":
+	switch {
+	case ShellTool(s.call.Name):
 		hook("shell", "")
-	case "write", "edit":
+	case s.call.Name == "write", s.call.Name == "edit":
 		if !ok {
 			return
 		}

@@ -147,6 +147,9 @@ func (t *Transcript) Event(typ string, data map[string]any, now time.Time) []str
 			formatTokens(intField(data, "tokens_before")), formatTokens(intField(data, "tokens_after")))
 		out := append(t.settle(now), t.enter(roleNotice)...)
 		return append(out, dimStyle.Render(row))
+	case "task_started", "task_finished", "task_delivered":
+		out := append(t.settle(now), t.enter(roleNotice)...)
+		return append(out, dimStyle.Render(taskLine(typ, data)))
 	}
 	return nil
 }
@@ -428,7 +431,8 @@ func subject(tool string, args map[string]any) string {
 		return "."
 	case "grep":
 		return argString(args, "pattern")
-	case "shell":
+	}
+	if core.ShellTool(tool) {
 		return argString(args, "command")
 	}
 	raw, _ := json.Marshal(args)
@@ -468,11 +472,7 @@ func outcome(tool, status, output string) string {
 
 // previewTools get a short output preview under their summary row.
 func previewTools(tool string) bool {
-	switch tool {
-	case "shell", "grep", "ls":
-		return true
-	}
-	return false
+	return core.ShellTool(tool) || tool == "grep" || tool == "ls"
 }
 
 // outputPreview renders up to transcriptPreviewLines of tool output for

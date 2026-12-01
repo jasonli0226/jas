@@ -128,6 +128,9 @@ model, approval level, context use and token counts.
 - **`!cmd`** runs a shell command yourself; its output goes to the agent with
   your next message. **`!!cmd`** keeps the output to yourself. Both are saved
   to the session log as soon as they finish.
+- **Background tasks**: `/bg ! cmd` (or the agent's `task_shell`) runs a
+  command in the background; `/tasks` lists, shows or stops them, and a
+  finished task's result reaches the agent once.
 - **`/`** opens the command menu; `/help` lists every command and key.
 - `/model` switches models, `/resume` or `jas --continue` reopens a session,
   `/compact` frees context, `/reload` picks up edited `AGENTS.md` and skills.

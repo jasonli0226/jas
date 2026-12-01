@@ -23,6 +23,7 @@ type statusInfo struct {
 	Branch  string // git branch of Root, "" outside a repo
 	Title   string // session title, "" when unset
 	Queued  int    // steering texts waiting for the run
+	Tasks   int    // running background tasks
 
 	ShowThinking bool // /thinking is on
 }
@@ -54,6 +55,13 @@ func (s statusInfo) Render(width int) string {
 	}
 	if s.Queued > 0 {
 		tail += fmt.Sprintf(" · %d queued", s.Queued)
+	}
+	if s.Tasks > 0 {
+		noun := "tasks"
+		if s.Tasks == 1 {
+			noun = "task"
+		}
+		tail += fmt.Sprintf(" · %d %s", s.Tasks, noun)
 	}
 	line := dimStyle.Render(head) + s.ctxStyle().Render(fmt.Sprintf("%d%%", pct)) + dimStyle.Render(tail)
 	if width > 0 {

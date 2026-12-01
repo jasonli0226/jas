@@ -21,9 +21,11 @@ const (
 
 // commands are the slash commands; /skill:<name> is handled apart.
 var commands = map[string]func(*Model, string) tea.Cmd{
-	"help":     (*Model).cmdHelp,
-	"quit":     func(m *Model, _ string) tea.Cmd { return m.quit() },
-	"new":      func(m *Model, _ string) tea.Cmd { return m.newSession() },
+	"help": (*Model).cmdHelp,
+	"quit": (*Model).cmdQuit,
+	"new": func(m *Model, _ string) tea.Cmd {
+		return m.confirmStopTasks("start a new conversation", m.newSession)
+	},
 	"model":    (*Model).cmdModel,
 	"name":     (*Model).cmdName,
 	"thinking": (*Model).cmdThinking,
@@ -38,6 +40,8 @@ var commands = map[string]func(*Model, string) tea.Cmd{
 	"settings": (*Model).cmdSettings,
 	"memory":   (*Model).cmdMemory,
 	"check":    (*Model).cmdCheck,
+	"bg":       (*Model).cmdBg,
+	"tasks":    (*Model).cmdTasks,
 }
 
 // idleOnly commands are refused during a run. That is what keeps
@@ -61,6 +65,8 @@ const helpText = `commands
   /profile [name]        switch profile (skills, AGENTS.md, settings)
   /memory                show memory dirs and index size
   /check                 run the scenario check (.jas/scenario.yaml check:)
+  /bg ! <command>        run a shell command as a background task (also /tasks)
+  /tasks [n | stop n]    list background tasks, show one's output tail, or stop one
   /settings              open settings picker (enums get a value picker)
   /settings <key> [val]  show or set a setting (default write: local; global in an untrusted project;
                          --global, --in-profile (the active profile), --project or --local picks the file)
@@ -688,6 +694,8 @@ func (m *Model) cmdResume(string) tea.Cmd {
 		}
 		items[i] = pickItem{label: m.clean(in.Started.Local().Format(timeLayout) + " " + label), value: in.Path}
 	}
-	m.openPicker("resume", items, m.resumeSession)
+	m.openPicker("resume", items, func(path string) tea.Cmd {
+		return m.confirmStopTasks("resume another session", func() tea.Cmd { return m.resumeSession(path) })
+	})
 	return nil
 }

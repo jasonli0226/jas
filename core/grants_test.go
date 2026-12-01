@@ -14,6 +14,17 @@ func shellArgs(cmd string) json.RawMessage {
 	return b
 }
 
+func TestGrants_ShellGrantCoversTaskShell(t *testing.T) {
+	g := NewGrants(false)
+	grant, ok := g.Add("shell", shellArgs("go test ./..."))
+	assert.Eq(t, ok, true)
+	assert.Eq(t, g.Covers("task_shell", shellArgs("go test -run X ./core")), true)
+	g2 := NewGrants(false)
+	grant2, _ := g2.Add("task_shell", shellArgs("go test ./..."))
+	assert.Eq(t, grant2, grant) // same display text, same key
+	assert.Eq(t, g2.Covers("shell", shellArgs("go test ./core")), true)
+}
+
 func TestGrants_ShellFirstTwoWords(t *testing.T) {
 	g := NewGrants(false)
 	grant, ok := g.Add("shell", shellArgs("go test ./..."))

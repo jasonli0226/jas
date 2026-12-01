@@ -122,6 +122,9 @@ func (g *Grants) simple(cmd string) bool {
 
 // Covers reports whether a granted approval already allows this call.
 func (g *Grants) Covers(tool string, args json.RawMessage) bool {
+	if ShellTool(tool) {
+		tool = "shell" // task_shell shares shell's grants
+	}
 	var key string
 	switch tool {
 	case "edit", "write":
@@ -155,6 +158,9 @@ func (g *Grants) Covers(tool string, args json.RawMessage) bool {
 // a project call without a name, or a tool other than shell, project, edit
 // or write.
 func (g *Grants) Add(tool string, args json.RawMessage) (grant string, ok bool) {
+	if ShellTool(tool) {
+		tool = "shell" // task_shell shares shell's grants
+	}
 	var key string
 	switch tool {
 	case "edit", "write":

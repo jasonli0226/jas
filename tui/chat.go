@@ -228,6 +228,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onApproval(msg)
 	case askMsg:
 		return m, m.onAsk(msg)
+	case taskStartedMsg:
+		return m, m.onTaskStarted(msg)
 	case bangDoneMsg:
 		return m, m.onBangDone(msg)
 	case checkDoneMsg:
@@ -328,13 +330,17 @@ func (m *Model) rule() string {
 }
 
 func (m *Model) statusLine() string {
+	running := 0
+	if m.live != nil && m.live.Tasks != nil {
+		running = m.live.Tasks.Running()
+	}
 	if m.hint != "" {
 		return dimStyle.Render(ansi.Truncate(m.hint, m.width, "…"))
 	}
 	return statusInfo{
 		Profile: m.profile, Model: m.model, Level: m.gate.Level(), Prompt: m.usage.prompt, Window: m.window,
 		In: m.usage.in, Out: m.usage.out, Root: m.o.Root, Branch: m.branch, Title: m.title(),
-		Queued: len(m.queued) + len(m.followUps), ShowThinking: m.tr.ShowThinking,
+		Queued: len(m.queued) + len(m.followUps), Tasks: running, ShowThinking: m.tr.ShowThinking,
 	}.Render(m.width)
 }
 
