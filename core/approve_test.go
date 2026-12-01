@@ -189,6 +189,17 @@ func (n namedTool) Call(context.Context, core.ExecPolicy, json.RawMessage) (core
 	return core.Result{}, nil
 }
 
+func TestGated_TaskShellLikeShell(t *testing.T) {
+	ts := namedTool{"task_shell"}
+	assert.Eq(t, core.Gated(core.ShellOnly, ts), true)
+	assert.Eq(t, core.Gated(core.AllMutating, ts), true)
+	assert.Eq(t, core.Gated(core.Never, ts), false)
+}
+
+func TestSummarizeCall_TaskShellShowsCommand(t *testing.T) {
+	assert.Eq(t, core.SummarizeCall("task_shell", json.RawMessage(`{"command":"npm run dev"}`)), "npm run dev")
+}
+
 func TestGated_ProjectCountsAsShell(t *testing.T) {
 	p := namedTool{"project"}
 	assert.Eq(t, core.Gated(core.ShellOnly, p), true)

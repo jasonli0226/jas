@@ -428,7 +428,8 @@ func subject(tool string, args map[string]any) string {
 		return "."
 	case "grep":
 		return argString(args, "pattern")
-	case "shell":
+	}
+	if core.ShellTool(tool) {
 		return argString(args, "command")
 	}
 	raw, _ := json.Marshal(args)
@@ -468,11 +469,7 @@ func outcome(tool, status, output string) string {
 
 // previewTools get a short output preview under their summary row.
 func previewTools(tool string) bool {
-	switch tool {
-	case "shell", "grep", "ls":
-		return true
-	}
-	return false
+	return core.ShellTool(tool) || tool == "grep" || tool == "ls"
 }
 
 // outputPreview renders up to transcriptPreviewLines of tool output for
