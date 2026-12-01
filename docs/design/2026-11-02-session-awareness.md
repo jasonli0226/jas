@@ -2,8 +2,8 @@
 
 Date: 2026-11-02 (Asia/Tokyo). Status: **proposed**, owner review pending.
 Scope: the core loop — chat and `jas run`. **Not a farm feature**; it is on by
-default for every session, ships before farm, and farm builds on it
-([`2026-11-02-farm-design.md`](2026-11-02-farm-design.md)).
+default for every session, ships before farm, and farm builds on it (the
+farm spec; the farm was removed in #290).
 Calls marked **(author's call)** may be overturned.
 
 ## Why
@@ -12,8 +12,8 @@ Developers already run several agents at once on one repo — two terminals,
 a chat plus a CI `jas run`, worktrees by hand — and the common failure is
 silent: two sessions edit the same file and one overwrites the other. The
 community answer is hand-rolled "who is touching what" files and lock
-conventions ([research](../../research/farm-multi-agent-community-2026-11.md),
-"Pain points created"). jas can provide the cheap, safe part of that without
+conventions (farm research, "Pain points created"; removed with the farm in
+#290, in git history). jas can provide the cheap, safe part of that without
 any agent-to-agent chat: **each session knows which other jas sessions are
 active on this repo and what they are touching.**
 

@@ -5,8 +5,8 @@
 **Repo:** https://github.com/jasonli0226/jas-agent
 **Reference:** user-visible behavior (flags, keys, settings, exit codes, events) lives in [manual.md](manual.md); this document keeps the architecture, the contracts behind it, and the roadmap.
 **Design review:** findings filed as [#1](https://github.com/jasonli0226/jas-agent/issues/1)–[#13](https://github.com/jasonli0226/jas-agent/issues/13); decisions below encode the accepted comments.
-**Farm research (2026-11):** [research/farm-multi-agent-community-2026-11.md](research/farm-multi-agent-community-2026-11.md) — multi-agent coding evidence and community pain points.
-**Specs:** farm — [design/2026-11-02-farm-design.md](design/2026-11-02-farm-design.md) (MVP and chat `/farm` shipped; post-MVP order in its MVP cut) · session awareness — [design/2026-11-02-session-awareness.md](design/2026-11-02-session-awareness.md) (session records and `jas sessions` shipped in #91; overlap warnings proposed) · spec-driven flow — [design/2026-11-02-spec-driven-flow.md](design/2026-11-02-spec-driven-flow.md) (proposed; `jas spec` interview, scaffold phase, section runs; farm plans from it). · memory & dreaming — §12.3 (memory store #188 and a reviewed `jas dream` shipped; not a farm prerequisite) · event log — [event-log.md](event-log.md) (v1 contract).
+**Removed:** the farm, `jas attach` and their specs (#290); jas is the chat and `jas run`. The farm spec and research stay in git history.
+**Specs:** session awareness — [design/2026-11-02-session-awareness.md](design/2026-11-02-session-awareness.md) (session records and `jas sessions` shipped in #91; overlap warnings proposed) · spec-driven flow — [design/2026-11-02-spec-driven-flow.md](design/2026-11-02-spec-driven-flow.md) (proposed; `jas spec` interview, scaffold phase, section runs). · memory & dreaming — §12.3 (memory store #188 and a reviewed `jas dream` shipped) · event log — [event-log.md](event-log.md) (v1 contract).
 
 ---
 
@@ -28,8 +28,8 @@ The model is the brain; jas is the nervous system.
 programming**, **starting projects from instructions** (and later scenarios /
 `jas spec` scaffold), and **studying an existing repo to draft a scenario**
 (`jas bootstrap`, §8.3). The JSONL event log, exit codes, and `jas run --json`
-are the CI-grade receipt that chat and one-shot share; farm is for big,
-check-gated splits — not a claim that multi-agent always beats one agent.
+are the CI-grade receipt that chat and one-shot share: chat when you drive,
+`jas run` when a script, CI or another agent does.
 Versus pi: different jobs (interactive product depth vs chat + scenarios on an
 auditable harness); see §14 and [use-cases.md](use-cases.md).
 
@@ -37,7 +37,7 @@ auditable harness); see §14 and [use-cases.md](use-cases.md).
 
 Rust was considered. **The bottleneck is the LLM round-trip (~2s), not the
 harness**, so Rust's perf edge is invisible while Go's velocity is real, and
-goroutines + errgroup are exactly the N-parallel-agent model the farm needs.
+goroutines fit concurrent tool calls and streaming.
 Cold start (~5–10 ms) and a ~12 MB static binary are hygiene, not the pitch.
 
 Prompt assembly is **cache-friendly** (see #5): stable prefix order is
@@ -58,12 +58,11 @@ One static Go binary (`CGO_ENABLED=0`). Packages:
 | `settings/` | layered config, profiles, named providers, `auth.json`, trust, compiled-in model catalog (§10) |
 | `skills/` | Agent Skills discovery and the catalog the model sees |
 | `sessions/` | per-repo live session records for `jas sessions` |
-| `farm/` | planner, supervisor, board, integrator, manifest (farm spec) |
+| `scenario/` | `.jas/scenario.yaml`: parse, validate, the `project` tool (§8) |
 | `tui/` | the inline Bubble Tea chat (no alt-screen; AGENTS.md) |
 | `cmd/jas/` | CLI entry, subcommands, onboarding, the embedded manual skill |
 
-Not built yet: `scenario/` (§8), MCP client, general RPC mode (§5). `jas attach`
-shipped over a farm-only Unix socket (`farm/attachsrv.go`).
+Not built yet: MCP client, general RPC mode (§5).
 
 ### The six interfaces
 
@@ -77,7 +76,7 @@ adapter). See also #5.
 | 3 | `EventLog` | append-only versioned JSONL writer (audit + resume + future RPC) |
 | 4 | `ExecPolicy` | project root, timeout, env allowlist, path confinement, deny patterns |
 | 5 | `Approver` | `--approve=never\|shell\|mutating` gate before tool exec |
-| 6 | `UI` | print / JSONL-stdout / inline chat; attach later |
+| 6 | `UI` | print / JSONL-stdout / inline chat |
 
 Provider-neutral types live in `providers/types.go`: `Message`, `ContentBlock`
 (text / tool_use / tool_result), `StreamEvent`, `Usage`. The OpenAI
@@ -252,7 +251,7 @@ and are **not** claimed as a security boundary.
   job that asked for a gate fails loudly instead of hanging or silently
   proceeding. CI that wants unattended runs uses `--approve=never` inside a
   container.
-- If you care about isolation: run jas (or each farm part) inside
+- If you care about isolation: run jas inside
   **bubblewrap/Docker**. That is the documented answer today and the planned
   per-task option in v3 — not a pretend in-process sandbox.
 
@@ -261,7 +260,7 @@ and are **not** claimed as a security boundary.
 Tool errors are results the model sees (loop above), so they never set the
 exit code by themselves. The process exit code reflects how the *run* ended
 and is repeated in `session_ended`, with a `reason` on every non-zero exit.
-The table (0–8, 130) is in the manual's Exit codes section; `TestManual_*`
+The table (0–9, 130; 8 retired with the farm) is in the manual's Exit codes section; `TestManual_*`
 keeps it complete.
 
 ### The Tool interface (the whole extensibility story)
@@ -288,10 +287,8 @@ type Tool interface {
 - **Path confinement:** file tools resolve paths with `filepath.EvalSymlinks`
   and refuse anything outside the project root before the deny-list check runs.
   (Does not confine `shell` — see §3.1 / #1.) **Project root** = `git rev-parse
-  --show-toplevel` from cwd, else cwd. For a farm part it is that part's
-  worktree. The root travels in `ExecPolicy`. jas never calls `os.Chdir`,
-  because farm parts share one process (§5), and shell children get the root
-  as their `Dir`.
+  --show-toplevel` from cwd, else cwd. The root travels in `ExecPolicy`. jas
+  never calls `os.Chdir`; shell children get the root as their `Dir`.
 - **Shell environment:** `shell` runs children with an allowlisted environment
   (`PATH`, `HOME`, `USER`, `LANG`, `TERM`, `TMPDIR`, plus names the scenario
   adds), never jas's own environment. `JAS_API_KEY` and other provider keys
@@ -328,8 +325,8 @@ is still bubblewrap/Docker; per-task containers are v3.
 
 ## 5. v2 roadmap
 
-v2 is no longer a single weekend. Work proceeds on three tracks. Farm stays
-last on its own track; memory is not a farm prerequisite.
+v2 is no longer a single weekend. Work proceeds on three tracks. The farm
+track was removed (#290).
 
 **Already in place — do not redo.** The audit event log already lives globally
 at `~/.jas/sessions/<id>/events.jsonl`. `<project>/.jas/sessions/` is only for
@@ -338,26 +335,24 @@ the log should not be moved. `AGENTS.md` is the handbook, skills are stable
 workflows, compaction is in-session context only, and named profiles already
 isolate user-level instructions and skills.
 
-**Track A — receipt contract and farm prerequisites** (the product-bet order
-after TUI dogfood):
+**Track A — receipt contract** (the product-bet order after TUI dogfood):
 
-1. Publish the event-log spec (the §3 schema as a versioned contract). Farm,
-   RPC, and dreaming all consume it. Published:
+1. Publish the event-log spec (the §3 schema as a versioned contract). RPC
+   and dreaming consume it. Published:
    [event-log.md](event-log.md).
 2. Provider fidelity.
 3. Run token and wall-clock caps for `jas run` (exit 7; checked before each
    request). Shipped (#91).
 4. Opt-in sandbox.
 5. Benchmarks with n>1.
-6. `jas farm plan` / `jas farm run`, then the reviewer part, then `jas attach`,
-   then interactive `/farm`. Plan/run (#95), interactive `/farm` (#116) and
-   `jas attach` (watch #226, control #228) shipped.
+6. Farm (`jas farm`, `/farm`, `jas attach`): shipped in #95, #116, #226 and
+   #228, then removed in #290.
 
-**Track B — core loop, can ship before farm and overlap A:**
+**Track B — core loop, can overlap A:**
 
 - Session awareness (item below). Prefer this before or with the memory store
   so overlapping sessions also warn on writes in the memory dir.
-- Spec-driven flow (`jas spec`). Farm can later plan from an approved spec.
+- Spec-driven flow (`jas spec`).
 
 **Track C — memory, after the event-log spec is stable:**
 
@@ -382,21 +377,17 @@ after TUI dogfood):
 3. Promotion (v3, with `jas learn`): owner-approved graduation of a verified
    note into a skill or `AGENTS.md`.
 
-**Shipped from this list:** `jas farm plan` / `jas farm run` (#95; spec
-[design/2026-11-02-farm-design.md](design/2026-11-02-farm-design.md),
-for tasks too big for one agent, not "better than one agent" —
-[research](research/farm-multi-agent-community-2026-11.md)); `/farm` in the
-chat (#116); auto-compaction; layered settings and `/settings` (§10);
+**Shipped from this list:** auto-compaction; layered settings and `/settings` (§10);
 resume (`jas --continue`, `/resume`); `web_fetch` / `web_search` (§12.1;
 `git_clone` deferred); steering and follow-up queues. Behavior: the manual.
 
-- [ ] **Spec-driven flow** (proposed; core loop, works without farm) —
+- [ ] **Spec-driven flow** (proposed; core loop) —
       `jas spec` grill-me interview → approved spec (hash in the event log);
       `jas spec --check` / `jas run --spec` fail headless with open questions
       (exit 2); bounded `--phase scaffold`; single-agent `--section` runs that
       cite acceptance criteria. Spec:
       [design/2026-11-02-spec-driven-flow.md](design/2026-11-02-spec-driven-flow.md)
-- [ ] **Session awareness** (core loop, not farm) — records in
+- [ ] **Session awareness** (core loop) — records in
       `<repo>/.jas/sessions/` (title, branch, touched files, heartbeat) and
       `jas sessions` shipped (#91). Still proposed: the read-only peers note
       and tool, and warn/ask before writing a file another active session
@@ -411,23 +402,14 @@ resume (`jas --continue`, `/resume`); `web_fetch` / `web_search` (§12.1;
       recent event logs and the current store, write a proposed cleanup for
       owner approval, log the run, do not edit `AGENTS.md` or skills. §12.3.
       Behavior: `docs/manual.md` (`jas dream`).
-- [ ] Farm `reviewer` part (replaces the earlier discussion mode): an
-      optional read-only part with a clean context, possibly a different
-      model, reviewing the integrated diff; after farm
-- [x] **`jas attach [<farm-id> [<part>]]`** (shipped: watch #226, control #228)
-      — connects to the farm's Unix socket (`~/.jas/run/<farm-id>.sock`, 0600)
-      over a JSONL protocol: watch the dashboard and a part's output; steer,
-      pause, resume, drop, stop; answer approvals. The `jas resume` fallback
-      for a dead supervisor was dropped (crash-resume is the separate
-      `farm resume` item). Spec:
-      [design/2026-11-22-jas-attach-design.md](design/2026-11-22-jas-attach-design.md).
+- [x] ~~Farm `reviewer` part and **`jas attach`**~~ — shipped, then removed
+      with the farm (#290).
 - [ ] MCP client support (stdio first, then HTTP)
 - [ ] **Session tree**: `parent_id` already on events from v1 → branches, fork,
       clone (branch summaries reuse compaction)
 - [ ] **RPC mode**: the §3 event types plus a command set, as JSONL. Two
       transports: stdio (`jas serve`, for a parent process such as an IDE or
-      the Telegram bot) and a Unix socket (the farm supervisor's attach socket
-      exists; generalizing it is open)
+      the Telegram bot) and a Unix socket
 - [ ] **Scenarios** (§8), with the project trust gate (§3) extended to
       scenario files and hook scripts (§11)
 - [ ] **Blind secret access** (§9 layer 3)
@@ -446,7 +428,7 @@ resume (`jas --continue`, `/resume`); `web_fetch` / `web_search` (§12.1;
 - virtual models: routing model that dispatches each request to a physical
   model (`jas/auto:low → cheap-model`) (absorbs backlog #3)
 - git-installable scenario/skill packages (`jas scenario install git:…`)
-- containerized farm tasks (bubblewrap/Docker) — same isolation answer
+- containerized runs (bubblewrap/Docker) — same isolation answer
   documented for v1 (#1), now a first-class per-task option
 - tool-trace replay & cost simulator (absorbs backlog #11)
 - Jev-classifier tool-risk gate (absorbs #5)
@@ -471,7 +453,7 @@ is jas's thesis. See #13. Results: [benchmarks.md](benchmarks.md).
 ## 8. Scenarios: declarative runtime policy
 
 Specified in `docs/design/2026-11-26-scenarios-design.md` (file, trust,
-protect, checks, the `project` tool, the farm layer). The runtime is shipped;
+protect, checks, the `project` tool). The runtime is shipped;
 the manual's Scenarios section describes it.
 
 ### 8.1 Discovery & precedence
@@ -571,24 +553,19 @@ fallback there. jas does the same with plain subcommands and chat `/settings`.
 ```
 ~/.jas/                        # agent dir (global-only for auth/trust/sessions)
 ├── config.json                # global prefs: model/provider/base_url, approve, UI, …
-├── farm.yaml                  # user farm config
 ├── auth.json                  # saved API keys (chmod 0600; global-only forever)
 ├── trust.json                 # project trust answers (global-only forever)
 ├── scenarios/                 # saved scenario presets (not blueprints — #9)
 ├── sessions/                  # session dirs: <session>/events.jsonl (§3) — already global
 ├── profiles/<name>/memory/    # MEMORY.md index + topic notes (§12.3)
-├── farms/                     # farm state (farm spec)
-├── run/                       # farm supervisor sockets for attach
 └── AGENTS.md                  # global instructions appended to every system prompt
 
 <project>/.jas/
 ├── config.json                # shared team prefs (commit) — Claude-style project settings
 ├── config.local.json          # personal prefs (gitignore) — overrides project
-├── farm.yaml                  # project farm config
 ├── scenario.yaml              # planned: runtime policy only (§8) — NOT prefs
 ├── hooks/                     # planned: project hook scripts
-├── sessions/                  # live session records, <id>.json (git-excluded)
-└── worktrees/                 # farm worktrees (git-excluded)
+└── sessions/                  # live session records, <id>.json (git-excluded)
 
 <project>/AGENTS.md            # project instructions (#8)
 ```
@@ -650,9 +627,7 @@ Persistent config lives in `~/.jas/` and is managed with `jas config` /
 `jas auth`.
 
 **Session storage** stays simple: `~/.jas/sessions/<id>/events.jsonl` (§3) is
-the whole story — no DB, replay = tail the file. Farm state lives in
-`~/.jas/farms/<farm-id>/` (plan, supervisor log, board, manifest, one event
-log per part); worktrees live in the repo's git-excluded `.jas/worktrees/`; see the farm spec.
+the whole story — no DB, replay = tail the file.
 
 ## 11. Security acceptance and project trust
 
@@ -802,14 +777,12 @@ The event-log spec it waited on is published ([event-log.md](event-log.md)).
 - **Sandbox safety** — v1 shell is YOLO (§3.1 / #1); `--approve` is the gate;
   containers are the isolation answer. Document loudly; do not claim
   command-string deny is a boundary.
-- **Scope creep** — no fullscreen TUI, no blueprints (#9); farm stays
-  experimental. Kill features, not quality.
+- **Scope creep** — no fullscreen TUI, no blueprints (#9); the farm was
+  removed (#290). Kill features, not quality.
 - **Context / cost runaway** — jas tracks prompt tokens, elides old tool
   results in chunks, compacts in the chat, and clean-stops on
   `context_length_exceeded` (#2). `jas run --max-tokens/--timeout` are
-  checked **before** each request (exit 7); farm adds a farm-wide total, an
-  integrator reserve and a shared rate limiter (farm spec, Budgets). Usage is
-  logged per request.
+  checked **before** each request (exit 7). Usage is logged per request.
 - **Memory drift** — a model-written `MEMORY.md` is injected into later
   sessions, so a wrong or stale note (or a note drafted from untrusted
   content) becomes a persistent prompt-injection channel, the same risk
@@ -833,17 +806,17 @@ the parts a user sees in jas today (later work marked) against a local pi instal
 
 | Area | pi | jas | Why jas differs |
 |---|---|---|---|
-| Runtime | Node/TypeScript | single static Go binary | no runtime to install; goroutines fit the farm |
+| Runtime | Node/TypeScript | single static Go binary | no runtime to install |
 | Config storage | `~/.pi/agent/settings.json` (`defaultProvider`, `defaultModel`, packages) | `~/.jas/config.json` | same model |
 | Setting config | TUI: `/model` saves the default, `pi config` toggles resources | `jas config set/get/unset/list`, first-run onboarding; `/model` picker Ctrl+S stores the default | config is scriptable, no TUI needed; the inline picker adds the shortcut |
 | Keys | `auth.json` via `/login` (incl. OAuth); env vars as fallback; `--api-key` flag | `auth.json` (0600) or `$ENV` reference via `jas auth`; `JAS_API_KEY` fallback; **no `--api-key` flag** | argv leaks to shell history and `ps` |
 | Model catalog | `models-store.json` with context window, costs, thinking levels | compiled-in catalog + `models.<name>.context_window` override; named `providers.<name>` | needed for the context budget |
 | Override order | CLI flag > settings > env fallback | CLI flag > `JAS_*` > local > project > profile > global > defaults | env sits above stored config so CI can override without touching `~/.jas/` |
-| Modes | text, `--mode json`, `--mode rpc` | inline chat, `jas run`, `--json`; RPC over stdio + Unix socket later | the socket enables `attach` from another terminal |
+| Modes | text, `--mode json`, `--mode rpc` | inline chat, `jas run`, `--json`; RPC over stdio + Unix socket later | `jas run` is the door for scripts, CI and other agents |
 | Tool approval | none built in (YOLO; gating via extensions) | `--approve=never\|shell\|mutating` ladder, exit 5 without a TTY | gate exists in core so CI can rely on it |
 | Project trust | `--approve`/`-a` trusts project-local files; `--no-context-files` | trust gate on `AGENTS.md`/`CLAUDE.md` and project skills, later scenarios; `--trust-project` | note the flag clash: pi's `--approve` means *trust*, jas's means *tool gating* |
 | Context | auto-compaction (summary at `window − reserve`) | chunked tool-result elision + clean stop; the same compaction in the chat | elision is the cheap floor |
 | Sessions | JSONL tree, `--continue` / `--resume` / `--fork` | versioned JSONL events with `parent_id`; resume (`--continue`, `/resume`); fork later | write-ahead `tool_started` for at-most-once side effects |
-| Parallelism | one session per process (tmux for more) | `jas sessions` records; `jas farm` (experimental): one task split into parts, worktree per part, integrator, supervisor-run `check` | farm only pays on decomposable work |
+| Parallelism | one session per process (tmux for more) | `jas sessions` records; run more chats or `jas run` jobs side by side | the farm (#290) was removed: one task split into parts paid only on decomposable work |
 | Extensibility | TS extensions, npm/git packages, skills, prompt templates, MCP | `Tool` interface, `SKILL.md` skills; MCP, hooks + scenarios later | no plugin ABI in Go; scenarios are data |
 | Secrets | `auth.json`, keys out of settings | four layers (§9): deny floor, output redaction, redacted log; blind access later | redaction is the backstop for YOLO shell |

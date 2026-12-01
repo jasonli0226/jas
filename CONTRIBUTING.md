@@ -59,7 +59,7 @@ standard library tooling — `go build` should just work.
 | `core/` | the harness loop, events, tools, approvals, redaction |
 | `providers/` | OpenAI-compatible chat-completions client |
 | `settings/` | layered config, profiles |
-| `farm/` | the experimental parallel runner |
+| `scenario/` | `.jas/scenario.yaml`: parse, validate, the `project` tool |
 | `tui/` | the inline chat (Bubble Tea) |
 | `docs/` | manual, design docs, this project's documentation |
 

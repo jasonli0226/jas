@@ -54,8 +54,7 @@ the review:
    Checked which test shows the boundary still holds, or that none does:
    - path policy: `core/policy.go` (`Resolve`, `ResolveRead`, read roots),
      the deny floor, symlink and `Confine` checks in `skills/discover.go`;
-   - project trust: `decideProjectTrust`, `trustBundle`, the trust store,
-     farm workers' `workerContext`;
+   - project trust: `decideProjectTrust`, `trustBundle`, the trust store;
    - what runs or writes: the approval ladder, `shell`, `write`, `edit`,
      the profile skills write exception;
    - secrets: redaction, `auth.json`, keys in config, env or session logs;

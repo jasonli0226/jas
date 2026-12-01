@@ -2,8 +2,8 @@
 
 Date: 2026-11-02 (Asia/Tokyo). Status: **proposed**, owner review pending.
 Scope: core loop (chat + `jas run`). Works **without farm**; farm's planner
-consumes the same spec ([farm spec](2026-11-02-farm-design.md), "Spec-driven
-planning"). Calls marked **(author's call)** may be overturned.
+consumes the same spec (the farm spec, "Spec-driven planning"; the farm was
+removed in #290). Calls marked **(author's call)** may be overturned.
 
 ## Why
 
@@ -225,7 +225,7 @@ redactor like any user message.
 
 Stories and walkthroughs for the spec-driven flow, alone and with farm, in
 both front ends. Commands, events and exit codes follow the
-[farm spec](2026-11-02-farm-design.md) CI contract and design §3, which are
+farm spec's CI contract (removed with the farm in #290) and design §3, which are
 the source of truth; where this section disagrees, they win. Any speed or
 cost number here is an **expectation**, not a measurement. Event names are
 the ones proposed in these specs; payloads are abbreviated.

@@ -6,18 +6,28 @@
 The project is jas-agent; the command it installs is `jas`.
 
 **Status:** v1 — `jas` (chat), `jas run`, `jas config`, `jas auth`,
-`jas profile`, `jas sessions`, `jas memory`, `jas dream`; `jas farm` and
-`jas attach` are experimental. See [docs/design.md](docs/design.md).
+`jas profile`, `jas sessions`, `jas memory`, `jas dream`. See
+[docs/design.md](docs/design.md).
 
 ## The pitch
 
-jas is a single static Go binary for day-to-day coding with a receipt:
+jas is a single static Go binary for day-to-day coding with a receipt. One
+harness, two doors:
 
-- **chat** — inline pair programming in the terminal (`jas`); same tools,
-  approvals and event log as `jas run`. Scrollback stays in your terminal
-  (Bubble Tea `Println`); no fullscreen TUI.
+- **chat** — inline pair programming in the terminal (`jas`), when you are
+  driving. Scrollback stays in your terminal (Bubble Tea `Println`); no
+  fullscreen TUI.
+- **`jas run`** — an invocable coding job, when something else is driving:
+  a script, CI, or another agent. `jas run "task"` returns a stable exit code
+  (0 done, 6 the project check still fails, 7 a budget cap, …), and
+  `--json` streams the same JSONL event log the chat writes: the receipt of
+  every model step, tool call and approval.
+
+Both doors share the tools, approvals, deny/redact rules and event log. Around
+them:
+
 - **scenarios** — a checked-in `.jas/scenario.yaml` says what the repo is and
-  which rules jas enforces: a `check` that `jas run` and the farm run, paths
+  which rules jas enforces: a `check` that `jas run` runs at the end, paths
   `write` and `edit` must not touch, a per-file `edit_check`, and named
   project commands (see the [manual](docs/manual.md#scenarios)). It runs
   commands, so it needs project trust. Project init and study→scenario
@@ -33,16 +43,14 @@ jas is a single static Go binary for day-to-day coding with a receipt:
 - **CI-ready** — `jas run --json`, stable exit codes, secrets deny/redact
 - **lean** — cache-friendly prompts, parallel reads, capped and elided tool
   output
-- **farm** *(experimental)* — one too-big task split into worktree parts
-  behind a supervisor-run `check`; refuses most splits. Not the lead story.
 
 OpenAI-compatible endpoints (OpenRouter, vLLM, ollama); MCP client *(planned
 v2)*. The model is the brain; jas is the nervous system.
 
 jas and pi do different jobs: pi goes deep on interactive coding product
 surface; jas keeps chat and project setup on a CI-grade harness (event log,
-exit codes) and a narrow farm for big, checked splits. Use whichever fits
-the job — see design §14 and [docs/use-cases.md](docs/use-cases.md).
+exit codes) that a script or another agent can call. Use whichever fits the
+job — see design §14 and [docs/use-cases.md](docs/use-cases.md).
 
 ## Install
 
@@ -167,7 +175,7 @@ jas config list                                    # value + source of every key
 In chat, bare `/settings` opens a filterable picker; typed
 `/settings <key> <value>` writes to **local** by default (scope with
 `--local` / `--project` / `--in-profile` / `--global`). `approve`, `model`,
-`hints` and `farm_bell` apply to the current session; other keys take effect
+`hints` and `scenario_check` apply to the current session; other keys take effect
 on `/new`. Add `.jas/config.local.json` to `.gitignore` so personal overrides
 stay local.
 
@@ -236,7 +244,7 @@ Nesting, caps, symlinks and validation rules:
 
 `web_fetch` and `web_search` are off by default. Turn them on with
 `web_tools=true` (layered settings / `JAS_WEB_TOOLS` / `/settings`). Chat and
-`jas run` then offer both tools; farm parts do not.
+`jas run` then offer both tools.
 
 ```sh
 jas config set --local web_tools true
@@ -317,56 +325,13 @@ needs `ttyd` and `ffmpeg`), build `bin/jas`, and run `vhs demo.tape` from the
 repo root. It makes real model calls on a throwaway copy of `bench/fixture`;
 the key comes from `jas auth add openrouter` (or `OPENROUTER_API_KEY`).
 
-## Farm (experimental)
-
-```sh
-jas farm plan "migrate logging to slog"    # draft a split plan; you approve it on a TTY
-jas farm run plan.yaml [--json]             # run the parts in parallel worktrees (CI path)
-jas farm "migrate logging to slog"          # plan → approve → run, one terminal
-jas farm status [<farm-id>]                 # parts, tokens and the check verdict (offline)
-jas farm clean [<farm-id>] [--branches]      # drop the farm's worktrees (and branches)
-jas farm vars [--trust-project]             # each farm variable's value and source
-jas attach [<farm-id> [<part>]]             # watch and control a running farm from another terminal
-```
-
-Farm splits one big task into parts that run in parallel worktrees, then
-merges them behind a `check` gate (from a committed `.jas/scenario.yaml`,
-`.jas/farm.yaml`, or detected). Each part must also pass `part_check`
-(defaults to `check`; `part_check: ""` in `.jas/farm.yaml` turns it off) in
-its own worktree before it counts as done; a failure goes back to the worker
-for one fix round, where it may answer `BLOCKED: <reason>` if the check needs
-other parts' work (the merged `check` then decides). Root lockfiles are
-regenerated once after the merge instead of merged, so npm/yarn/pnpm/cargo/uv
-workspaces need no setup. A clean merge whose `check` fails goes to the integrator.
-Worktrees live in the repo under `.jas/worktrees/<farm-id>/part-<part>`
-(git-excluded, hidden from your chat's file tools); set `worktree.dir` to an
-absolute path to put them elsewhere. Without `--json`, the run prints a line per part event and
-worker tool call, e.g. `[core] → shell go test ./core/...`. **Experimental.**
-Not yet: `farm resume`,
-`researcher`/`fuzz` roles, `--spec` planning, `farm init`.
-Full design:
-[docs/design/2026-11-02-farm-design.md](docs/design/2026-11-02-farm-design.md).
-
-**In the chat:** the agent may suggest a farm for big, splittable work (its
-`suggest_farm` tool asks `plan this farm? [yes/no/change]`) but never starts
-one itself. `/farm "<task>"` plans one from the conversation and opens a
-picker (approve, edit, replan, quit). Once approved, a live row per agent sits
-under the input; **Ctrl+1–9** (or Alt+1–9) shows an agent's transcript live
-and **Ctrl+0** comes back; `/farm pause|resume|drop|stop` control it. Agent
-approvals open wherever you are, labelled `[part]`; failures and the final
-merge/keep/discard wait for the main chat. A final merge is refused, keeping
-the branches, while the main checkout has uncommitted changes or the target
-branch has commits the check never ran on. The farm's summary is attached to
-your next message, and a running farm survives `/new` and `/resume`. Details:
-[manual → Farm in the chat](docs/manual.md#farm-in-the-chat).
-
 ## Design
 
 Full design in [docs/design.md](docs/design.md); how jas compares with pi is
 §14. Real-world use in
 [docs/use-cases.md](docs/use-cases.md) — interactive pair programming, one-shot
-`jas run`, project init and study→scenario (v2 / proposed), CI runs, farm,
-and what jas deliberately isn't. Core bets:
+`jas run`, project init and study→scenario (v2 / proposed), CI runs, and
+what jas deliberately isn't. Core bets:
 
 1. Small core, pluggable everything — 6 interfaces total (§3)
 2. Inline chat and `jas run` share one harness (tools, approvals, event log)
