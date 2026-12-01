@@ -163,7 +163,7 @@ jas skill list
 |---|---|
 | `--user` | target your home skill dirs (the default) |
 | `--project` | target this project's skill dirs, at the repo root |
-| `--agent NAME` | comma list narrowing the targets: `agents` (the `~/.agents/skills` / `.agents/skills` location, created on install) or `claude-code` (`~/.claude/skills` / `.claude/skills`, written only when `.claude` already exists, so jas never invents a Claude Code setup). Default: both |
+| `--agent NAME` | comma list narrowing the targets: `agents` (the `~/.agents/skills` / `.agents/skills` location, created on install) or `claude-code` (`~/.claude/skills` / `.claude/skills`, written only when `.claude` already exists, so jas never invents a Claude Code setup). Without the flag, an interactive `install` asks with a numbered list (Enter keeps both); a pipe or CI installs both without asking |
 
 `install` writes `jas-run/SKILL.md` into each target, replacing a differing
 copy and leaving an identical one untouched; `remove` deletes only the

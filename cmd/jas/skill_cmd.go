@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"flag"
 	"fmt"
 	"io"
@@ -57,6 +58,13 @@ func skillCmd(args []string) error {
 			}
 			names = append(names, n)
 		}
+	} else if args[0] == "install" {
+		// No --agent on an install: ask when we can, default to both.
+		var err error
+		names, err = chooseAgents(bufio.NewReader(os.Stdin), os.Stderr, isStdinTTY())
+		if err != nil {
+			return err
+		}
 	} else {
 		names = []string{"agents", "claude-code"} // both by default
 	}
@@ -80,6 +88,47 @@ func skillCmd(args []string) error {
 		return skillList(append(skillUserTargets(names), skillProjectTargets(names)...))
 	}
 	return usageErr("unknown skill command %q\n%s", args[0], skillUsage)
+}
+
+// chooseAgents asks which agent targets an install writes into, numbered:
+// the agentskills.io location, Claude Code, or both. It is used when no
+// --agent was given and stdin is a terminal; otherwise it returns both, the
+// scriptable default. An empty answer keeps the default too.
+func chooseAgents(in *bufio.Reader, out io.Writer, tty bool) ([]string, error) {
+	if !tty {
+		return []string{"agents", "claude-code"}, nil
+	}
+	fmt.Fprintln(out, "install the jas-run skill for:")
+	fmt.Fprintln(out, "  1) agents  (~/.agents / .agents skills — pi, agentskills.io clients)")
+	fmt.Fprintln(out, "  2) both   (default)")
+	fmt.Fprintln(out, "  3) claude-code  (~/.claude / .claude skills)")
+	for {
+		fmt.Fprint(out, "choose [2]: ")
+		line, err := in.ReadString('\n')
+		if err != nil && line == "" { // no more input: keep the default
+			return []string{"agents", "claude-code"}, nil
+		}
+		switch strings.TrimSpace(line) {
+		case "", "2":
+			return []string{"agents", "claude-code"}, nil
+		case "1":
+			return []string{"agents"}, nil
+		case "3":
+			return []string{"claude-code"}, nil
+		}
+		fmt.Fprintln(out, "enter 1, 2 or 3")
+	}
+}
+
+// isStdinTTY reports whether stdin is a terminal, so the picker asks only
+// interactively; a pipe or CI keeps the non-interactive default.
+func isStdinTTY() bool {
+	fd := int(os.Stdin.Fd())
+	st, err := os.Stdin.Stat()
+	if err != nil {
+		return false
+	}
+	return st.Mode()&os.ModeCharDevice != 0 && fd > 0
 }
 
 // skillUserTargets lists the home skill dirs the named agents read. The
