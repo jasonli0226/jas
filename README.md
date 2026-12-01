@@ -238,7 +238,10 @@ the `read` tool when a task matches. `/skill:<name>` runs one directly.
 - **Built-in.** jas installs `jas` (its own manual) and `skill-creator`
   (writes, improves and tests a skill: ask "make a skill for our release
   steps"), refreshed from the binary at every start. A same-named profile or
-  project skill shadows either.
+  project skill shadows either. A third, `jas-run`, teaches *other* agents
+  how to delegate a bounded job to `jas run`: run
+  `jas skill install` to put it where Claude Code, pi and other Agent Skills
+  clients discover it.
 
 Nesting, caps, symlinks and validation rules:
 [manual → Project context and skills](docs/manual.md#project-context-and-skills).

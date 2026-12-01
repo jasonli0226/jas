@@ -26,6 +26,7 @@ Contents: [Commands](#commands) · [Chat](#chat) · [Settings](#settings) ·
 | `jas config set\|get\|unset\|list\|init` | settings |
 | `jas profile list\|use\|new\|show` | named bundles of skills, instructions and settings |
 | `jas auth add\|list\|rm\|rotate` | API keys |
+| `jas skill install\|remove\|list` | install the bundled `jas-run` skill where other agents find it |
 | `jas sessions [--prune]` | other jas sessions working in this repo |
 | `jas memory [--path]` | memory dirs, index size and note counts; `--path` prints the project memory dir |
 | `jas dream [flags]` | consolidate the profile's memory into a reviewed proposal ([Dreams](#dreams)) |
@@ -144,6 +145,33 @@ jas auth rotate <provider>             # replace a stored key
 
 Keys live in `~/.jas/auth.json` (mode 0600). With `JAS_NO_PLAINTEXT_KEYS=1`,
 jas refuses to store a literal key; only `--env` references are accepted.
+
+### `jas skill`
+
+Installs, removes and reports the bundled `jas-run` skill: the invocation
+contract that teaches another agent (Claude Code, pi, any Agent Skills
+client) how to call `jas run` for a bounded job and read its exit code and
+event log.
+
+```
+jas skill install [--user|--project] [--agent NAME[,NAME...]]
+jas skill remove  [--user|--project] [--agent NAME[,NAME...]]
+jas skill list
+```
+
+| flag | does |
+|---|---|
+| `--user` | target your home skill dirs (the default) |
+| `--project` | target this project's skill dirs, at the repo root |
+| `--agent NAME` | comma list narrowing the targets: `agents` (the `~/.agents/skills` / `.agents/skills` location, created on install) or `claude-code` (`~/.claude/skills` / `.claude/skills`, written only when `.claude` already exists, so jas never invents a Claude Code setup). Default: both |
+
+`install` writes `jas-run/SKILL.md` into each target, replacing a differing
+copy and leaving an identical one untouched; `remove` deletes only the
+`jas-run` directory (a target without it is a note, not an error); `list`
+prints each target with `installed (current)`, `installed (stale)` or
+`not installed`, comparing the copy with the embedded one. Both scopes may
+be given; `--project` also writes `.claude/skills` only when `.claude`
+exists at the root.
 
 ### `jas sessions`
 

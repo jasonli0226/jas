@@ -49,6 +49,7 @@ const usage = `usage:
   jas config set|get|unset|list|init
   jas profile list [--json] | use <name> | new <name> | show [name]
   jas auth add|list|rm|rotate
+  jas skill install|remove|list
   jas sessions [--prune]
   jas memory [--path]
   jas dream [--since D] [--sessions N] [--max-tokens N] [--timeout D] [--json] [--profile NAME]
@@ -88,6 +89,8 @@ func dispatch(ctx context.Context, args []string) int {
 		return report(profileCmd(args[1:]))
 	case "auth":
 		return report(authCmd(args[1:]))
+	case "skill":
+		return report(skillCmd(args[1:]))
 	case "memory":
 		return report(memoryCmd(args[1:]))
 	case "sessions":
