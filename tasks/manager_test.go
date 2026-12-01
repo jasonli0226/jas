@@ -281,6 +281,54 @@ func TestManager_ResultRedacted(t *testing.T) {
 	assert.Eq(t, text, finished(t, log, 0).Result)
 }
 
+func TestManager_ResultKeepsWhitespace(t *testing.T) {
+	m, log := newManager(t)
+	_, err := m.StartShell(`printf 'a\n    indented\n\tTabbed  two-spaces\r\n\033[31mred\n'`, 0, "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	res := finished(t, log, 0).Result
+	assert.Contains(t, res, "a\n    indented\n\tTabbed  two-spaces\n")
+	assert.Contains(t, res, `\x1b[31mred`) // control runes are still escaped
+	assert.NotContains(t, res, "\x1b")
+}
+
+// probeLog records Running() at the moment task_finished is appended.
+type probeLog struct {
+	memLog
+	m       *Manager
+	running []int
+}
+
+func (l *probeLog) Append(typ string, data any) error {
+	if typ == core.EvTaskFinished {
+		l.running = append(l.running, l.m.Running())
+	}
+	return l.memLog.Append(typ, data)
+}
+
+func TestManager_StateSetBeforeFinishedEvent(t *testing.T) {
+	log := &probeLog{}
+	m := New(Config{
+		Dir:    filepath.Join(t.TempDir(), "tasks"),
+		Policy: core.ExecPolicy{Root: t.TempDir()},
+		Log:    log,
+		NextID: 1,
+	})
+	log.m = m
+	t.Cleanup(m.StopAll)
+	_, err := m.StartShell("true", 0, "agent")
+	assert.NoErr(t, err)
+	deadline := time.Now().Add(5 * time.Second)
+	for len(log.of(core.EvTaskFinished)) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("no task_finished event")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	assert.Eq(t, len(log.running), 1)
+	assert.Eq(t, log.running[0], 0)
+}
+
 func TestManager_Output(t *testing.T) {
 	m, _ := newManager(t)
 	_, err := m.StartShell("printf abcdefghij", 0, "agent")

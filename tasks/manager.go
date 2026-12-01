@@ -210,6 +210,11 @@ func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 	t.State, t.ExitCode = finishState(code, runErr)
 	t.Ended = m.now()
 	text := resultText(t, m.policy.OutputLimit(), m.redact)
+	// The state changes before task_finished is logged, so a UI rendering
+	// that event already sees the task as ended (Running, Get).
+	m.mu.Lock()
+	j.State, j.ExitCode, j.Ended = t.State, t.ExitCode, t.Ended
+	m.mu.Unlock()
 	// Best effort, like the other background appends: there is no caller to
 	// report to, and the result is still held and delivered.
 	_ = m.log.Append(core.EvTaskFinished, core.TaskFinished{
@@ -217,8 +222,9 @@ func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 		DurationMS: t.Ended.Sub(t.Started).Milliseconds(), Result: text,
 	})
 
+	// Held only after the append, so task_delivered never precedes
+	// task_finished in the log.
 	m.mu.Lock()
-	j.State, j.ExitCode, j.Ended = t.State, t.ExitCode, t.Ended
 	m.held = append(m.held, core.PendingTask{ID: t.ID, Text: text})
 	m.mu.Unlock()
 }

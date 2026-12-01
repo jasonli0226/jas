@@ -77,7 +77,7 @@ func lineStart(b []byte, cut bool) string {
 	return strings.ToValidUTF8(string(b), "\uFFFD")
 }
 
-// tailText sanitizes s line by line and keeps its last lines within limit
+// tailText escapes control runes in s line by line, keeping its layout, and keeps its last lines within limit
 // bytes. trimmed reports lines dropped here to fit the limit.
 func tailText(s string, limit int) (text string, trimmed bool) {
 	s = strings.TrimRight(s, "\n")
@@ -87,7 +87,9 @@ func tailText(s string, limit int) (text string, trimmed bool) {
 	lines := strings.Split(s, "\n")
 	kept, size := []string{}, -1 // -1: no separator before the first kept line
 	for i := len(lines) - 1; i >= 0; i-- {
-		line := core.Sanitize(lines[i])
+		// Keep indentation and tabs (tracebacks, YAML, tables); a CRLF's
+		// \r goes, other control runes are escaped.
+		line := core.SanitizeText(strings.TrimSuffix(lines[i], "\r"))
 		if size+1+len(line) > limit {
 			if len(kept) == 0 {
 				kept = append(kept, lastBytes(line, limit))

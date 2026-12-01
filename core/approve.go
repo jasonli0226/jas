@@ -309,17 +309,40 @@ func escapeRunes(s string) string {
 		switch {
 		case r == '\n' || r == '\r' || r == '\t':
 			b.WriteByte(' ')
-		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
-			if r < 0x100 {
-				fmt.Fprintf(&b, "\\x%02x", r)
-			} else {
-				fmt.Fprintf(&b, "\\u%04x", r)
-			}
 		default:
-			b.WriteRune(r)
+			writeEscaped(&b, r)
 		}
 	}
 	return b.String()
+}
+
+// SanitizeText escapes control and format runes like Sanitize but keeps
+// newlines, tabs and spacing, for multi-line output whose layout matters
+// (a background task's log tail).
+func SanitizeText(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r == '\n' || r == '\t' {
+			b.WriteRune(r)
+			continue
+		}
+		writeEscaped(&b, r)
+	}
+	return b.String()
+}
+
+// writeEscaped writes r, escaped when it is a control or format rune.
+func writeEscaped(b *strings.Builder, r rune) {
+	switch {
+	case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
+		if r < 0x100 {
+			fmt.Fprintf(b, "\\x%02x", r)
+		} else {
+			fmt.Fprintf(b, "\\u%04x", r)
+		}
+	default:
+		b.WriteRune(r)
+	}
 }
 
 // Sanitize escapes control and format runes (ESC, backspace, NUL, bidi

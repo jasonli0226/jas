@@ -175,6 +175,10 @@ func TestSanitizeLine_KeepsInnerSpacing(t *testing.T) {
 	assert.Eq(t, core.SanitizeLine("  echo  a\tb\nc\x1b[2J "), `echo  a b c\x1b[2J`)
 }
 
+func TestSanitizeText_KeepsLayout(t *testing.T) {
+	assert.Eq(t, core.SanitizeText("a\n    b\n\tc  d\x1b[2J‮"), "a\n    b\n\tc  d\\x1b[2J\\u202e")
+}
+
 func TestSummarizeCall_KeepsCommandSpacing(t *testing.T) {
 	assert.Eq(t, core.SummarizeCall("shell", json.RawMessage(`{"command":"grep \"a  b\" x"}`)), `grep "a  b" x`)
 }
