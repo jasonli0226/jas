@@ -55,24 +55,6 @@ func (m *Model) restoreInput() {
 	m.picker, m.onPick, m.onPickCancel = s.picker, s.onPick, s.onCancel
 }
 
-// draft is the owner's own text: the input box, or what a prompt set aside.
-func (m *Model) draft() string {
-	if m.stash != nil {
-		return m.stash.draft
-	}
-	return m.input.Value()
-}
-
-// setDraft replaces the owner's own text wherever it currently lives, so a
-// prompt holding the input never swallows it.
-func (m *Model) setDraft(s string) {
-	if m.stash != nil {
-		m.stash.draft = s
-		return
-	}
-	m.input.SetValue(s)
-}
-
 // onAsk opens a question now if no turn runs and no prompt is open, else
 // keeps it pending.
 func (m *Model) onAsk(msg askMsg) tea.Cmd {

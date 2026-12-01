@@ -41,7 +41,7 @@ func TestTrustBundle_IncludesScenario(t *testing.T) {
 	if string(currentTrustBundle(root, noDeny)) == with {
 		t.Fatal("a one-byte scenario change keeps the bundle")
 	}
-	assert.Eq(t, string(trustBundle([]byte("rules\n"), nil, nil, nil, nil)), "context 6:rules\n") // no scenario: as before
+	assert.Eq(t, string(trustBundle([]byte("rules\n"), nil, nil, nil)), "context 6:rules\n") // no scenario: as before
 }
 
 // A changed scenario asks again; the old answer does not cover it.
@@ -57,7 +57,7 @@ func TestTrust_ScenarioChangeReprompts(t *testing.T) {
 func TestTrustLabel_ListsScenarioCommands(t *testing.T) {
 	raw := []byte("check: npm test\ntools:\n  build:\n    run: npm run build\n")
 	assert.Eq(t, scenarioTrustLabel(raw), ".jas/scenario.yaml (runs: npm test; npm run build)")
-	assert.Eq(t, trustLabel("/p/AGENTS.md", nil, false, scenarioTrustLabel(raw), nil),
+	assert.Eq(t, trustLabel("/p/AGENTS.md", nil, scenarioTrustLabel(raw), nil),
 		"AGENTS.md and .jas/scenario.yaml (runs: npm test; npm run build)")
 	regen := []byte("check: npm test\ngenerated:\n  - {path: go.sum, regenerate: go mod tidy}\ntools:\n  build:\n    run: npm run build\n")
 	assert.Eq(t, scenarioTrustLabel(regen), ".jas/scenario.yaml (runs: npm test; go mod tidy; npm run build)")
@@ -134,7 +134,6 @@ func TestSystemPrompt_ScenarioLine(t *testing.T) {
 	pc := buildProjectContext(scenarioTrust(t, root, true), nil, nil, profileState{}, func(s string) string { return s }, func(string) {})
 	want := "Repo: server (go). Check: go test ./...."
 	assert.Eq(t, pc.system, none.system+"\n\n"+want)
-	assert.NotContains(t, pc.userSystem, want)
 
 	untrusted := buildProjectContext(scenarioTrust(t, root, false), nil, nil, profileState{}, func(s string) string { return s }, func(string) {})
 	assert.NotContains(t, untrusted.system, "Repo: server")
@@ -358,20 +357,6 @@ func TestReload_InvalidScenarioNotice(t *testing.T) {
 	if e.scenario != nil || e.scenarioErr == nil {
 		t.Fatalf("invalid scenario state: %v, %v", e.scenario, e.scenarioErr)
 	}
-}
-
-// A worker whose worktree scenario differs from main's loses project trust.
-func TestWorkerContext_ScenarioMustMatch(t *testing.T) {
-	main, wt := t.TempDir(), t.TempDir()
-	writeScenario(t, main, "check: go test ./...\n")
-	writeScenario(t, wt, "check: go test ./...\n")
-	pc := projectContext{system: "MAIN", userSystem: "USER", trusted: true}
-	_, trusted := workerContext(pc, main, wt)
-	assert.Eq(t, trusted, true)
-	writeScenario(t, wt, "check: true\n")
-	sys, trusted := workerContext(pc, main, wt)
-	assert.Eq(t, trusted, false)
-	assert.Eq(t, sys, "USER")
 }
 
 // A project grant names a tool, not a command: /reload drops the grant of a

@@ -1,6 +1,6 @@
 // Package sessions keeps one small status record per running jas session in
-// the repo's .jas/sessions/ directory, so sessions in the same repo (chats,
-// jas run, farm workers) can see each other. Records are advisory.
+// the repo's .jas/sessions/ directory, so sessions in the same repo (chats
+// and jas run) can see each other. Records are advisory.
 package sessions
 
 import (
@@ -33,25 +33,16 @@ const (
 	StateEnded  = "ended"
 )
 
-// Farm marks a farm worker's record.
-type Farm struct {
-	ID           string   `json:"id"`
-	Part         string   `json:"part"`
-	Owns         []string `json:"owns"`
-	TargetBranch string   `json:"target_branch"`
-}
-
 // Record is one session's status file.
 type Record struct {
 	V                int       `json:"v"`
 	SessionID        string    `json:"session_id"`
 	PID              int       `json:"pid"`
 	Host             string    `json:"host"`
-	Mode             string    `json:"mode"` // chat | run | farm-worker
+	Mode             string    `json:"mode"` // chat | run
 	Title            string    `json:"title"`
 	Branch           string    `json:"branch"`
 	Worktree         string    `json:"worktree"`
-	Farm             *Farm     `json:"farm,omitempty"`
 	Touched          []string  `json:"touched"`
 	TouchedTruncated bool      `json:"touched_truncated,omitempty"`
 	ShellUsed        bool      `json:"shell_used,omitempty"`

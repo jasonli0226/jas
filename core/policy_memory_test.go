@@ -69,7 +69,7 @@ func TestProfileMemory_WriteLifted(t *testing.T) {
 	}
 	p.ProfileMemory, p.Writes = f.memory, []WriteRule{{All: []string{"**"}}}
 	if full, err := p.Resolve(f.note); err == nil && p.WriteAllowed(full) {
-		t.Fatal("a write-limited policy (farm worker) may write the profile memory")
+		t.Fatal("a write-limited policy may write the profile memory")
 	}
 }
 

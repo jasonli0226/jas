@@ -169,8 +169,8 @@ func (s Scenario) validateProtect() error {
 	return nil
 }
 
-// validateGenerated matches the farm's rules for its generated list, so a
-// list valid here never fails the farm.
+// validateGenerated checks the generated list: paths inside the repo, each
+// listed once, each with a regenerate command.
 func (s Scenario) validateGenerated() error {
 	seen := map[string]bool{}
 	for i, g := range s.Generated {
@@ -295,8 +295,8 @@ func (s Scenario) Summary() string {
 
 // Commands lists every command the file runs: check, each edit_check run in
 // file order, each generated regenerate command in file order, each tool run
-// sorted by tool name. The farm runs the regenerate commands, so the trust
-// prompt lists them.
+// sorted by tool name. A write refused on a generated path tells the agent
+// to run its regenerate command, so the trust prompt lists them.
 func (s Scenario) Commands() []string {
 	var out []string
 	if s.Check != "" {

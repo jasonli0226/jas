@@ -197,27 +197,6 @@ func TestChatBackend_SwitchProfileReadException(t *testing.T) {
 	assert.NotContains(t, sent, "OLD-SKILL-BODY-7701")
 }
 
-func TestWorkerContext_UntrustedKeepsProfile(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	mainRoot, worktree, home := t.TempDir(), t.TempDir(), t.TempDir()
-	assert.NoErr(t, os.WriteFile(filepath.Join(mainRoot, "AGENTS.md"), []byte("PROJECT-RULES-5150"), 0o644))
-	assert.NoErr(t, os.WriteFile(filepath.Join(worktree, "AGENTS.md"), []byte("CHANGED-RULES"), 0o644))
-	writeProfile(t, home, "ds", map[string]string{"AGENTS.md": "DS-PROF-RULES"})
-	writeSkill(t, filepath.Join(home, "profiles", "ds", "skills"), "newskill", "Use for new work", "body\n")
-	e := &env{root: mainRoot, home: home, profile: "ds", trust: true, red: newRedactor(""),
-		policy: core.ExecPolicy{Root: mainRoot, Deny: denyPatterns(home)}}
-	_, _, err := e.reloadContext(nil)
-	assert.NoErr(t, err)
-	assert.Contains(t, e.pc.system, "PROJECT-RULES-5150")
-
-	sys, trusted := workerContext(e.pc, mainRoot, worktree)
-	assert.Eq(t, trusted, false)
-	assert.Contains(t, sys, "DS-PROF-RULES")
-	assert.Contains(t, sys, "newskill")
-	assert.NotContains(t, sys, "PROJECT-RULES-5150")
-	assert.NotContains(t, sys, "CHANGED-RULES")
-}
-
 func TestChatBackend_ProfilesAndSetDefault(t *testing.T) {
 	e, _, _ := profileChatEnv(t)
 	b := &chatBackend{e: e}

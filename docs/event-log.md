@@ -5,8 +5,8 @@
 current format; it does not change it.
 
 The session event log is jas's receipt: the audit trail, the input to resume,
-the stream `jas run --json` prints, and the future RPC event stream. Farm,
-`jas attach`, RPC clients, and `jas dream` read it. This file is the contract
+the stream `jas run --json` prints, and the future RPC event stream. RPC
+clients and `jas dream` read it. This file is the contract
 they read against. If the code and this file disagree, it is a bug in one of
 them; fix it in the same change.
 
@@ -19,7 +19,6 @@ In scope:
 
 Out of scope (separate formats, not covered by this version):
 
-- The farm's own run events and `board.jsonl`.
 - Session-awareness records in `<project>/.jas/sessions/`.
 - The RPC command set. Only its event half is this log.
 - Screen-only data the TUI receives (for example an `edit`'s full diff).
@@ -152,10 +151,12 @@ an existing file logs added lines only. An `edit` logs no diff.
   `context_files` (list of context file), `skills` (list of skill),
   `context_window` (int), `window_known` (bool), `web_tools`.
 - Optional: `title` (`jas run --name`), `record_path`, `memory`, `dream`
-  and `scenario` (below), the farm additions below, `profile_hash` and
-  `profile_chain` (below).
+  and `scenario` (below), `profile_hash` and `profile_chain` (below).
 - Logs from before profiles shipped lack `profile`. Readers treat it as
   missing, not as an error.
+- Logs from the removed farm (before #290) may carry `farm_id`, `role`,
+  `part_id`, `base_sha`, `plan_sha256` and `project_context`. Readers ignore
+  them.
 
 *Profile* (optional, on `session_started`, `session_resumed`,
 `context_reloaded` and `profile_changed`): `profile_hash` is `sha256:<hex>`
@@ -201,19 +202,6 @@ Readers that do not know `dream` ignore it.
 | `stacks` | list of string | the file's `stacks` (`[]` when unset) |
 
 Readers that do not know `scenario` ignore it.
-
-*Farm additions* (optional `session_started` fields, only in farm sessions):
-
-| field | on | meaning |
-|---|---|---|
-| `farm_id` | planner, workers | the farm run |
-| `role` | planner | `planner` |
-| `part_id` | workers | the part this worker builds |
-| `base_sha` | workers | commit the worker's worktree started from |
-| `plan_sha256` | workers | hash of the approved plan |
-| `project_context` | workers | whether the project's trusted context was loaded |
-
-Farm can add fields here without touching the core list above.
 
 **`session_resumed`** — once per reopen, after replay. Same fields as
 `session_started`.
@@ -289,8 +277,9 @@ replaced with stubs.
 kept after the summary), `tokens_before`, `tokens_after`, `usage`
 (`{prompt_tokens, completion_tokens}`). Chat only.
 
-**`injected`** — `text` added to a tool-results message. Farm board
-deliveries add `board_seqs`.
+**`injected`** — `text` added to a tool-results message, with optional
+extra fields. Only the removed farm wrote it (board deliveries, with
+`board_seqs`); jas still replays it from older logs.
 
 ### Owner and run controls
 
@@ -320,7 +309,6 @@ the cap as it would have. A `tokens` reply cut off at its output cap
 `output` (redacted tail). `jas run`'s end-of-run scenario check adds
 `round`: 1, or 2 for the check after the fix round. The chat's scenario
 check (`/check`, or `scenario_check: turn` after a turn) logs `round` 1.
-The farm's checks omit it.
 
 **`protect_denied`** — `call_id`, `tool`, `path` (root-relative), `rule` (the
 protecting glob). A `write` or `edit` hit a scenario-protected path and was
@@ -358,25 +346,6 @@ and notes the dream suggests promoting to the profile.
 
 **`dream_undone`** — `jas dream undo` restored memory from before an apply.
 `dream_id`.
-
-## Farm events (approvals and attach)
-
-Farm events. In a part's log (`parts/<part>/`):
-
-**`approval_requested`** — a gated call is waiting for an answer:
-`approval_id`, `tool`, `summary`.
-
-**`approval_closed`** — it was settled: `approval_id`, `answer` (`yes`,
-`no`, `always`, `farm`, `refused`, `cancelled`) and `by`: `host` (the farm's
-terminal), `attach:<client>`, `timeout`, `no_client` (held for nobody),
-`grant` (another answer's grant released the call: `yes` by `grant`),
-`stop` (the farm soft-stopped while the call was held: `refused` by `stop`),
-`deadline` or `cancel`.
-
-In `farm.jsonl`: **`attach_connected`** and **`attach_disconnected`**
-(`client`), **`attach_unavailable`** (`error`: the socket could not be
-served, attach only watches), and **`owner_decision`** with `source:
-"attach"` for a command that came from an attach client.
 
 ## Ordering and durability
 

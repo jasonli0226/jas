@@ -34,7 +34,6 @@ var (
 )
 
 var (
-	doneStyle      = lipgloss.NewStyle().Foreground(greenFg)
 	boldStyle      = lipgloss.NewStyle().Bold(true)
 	dimStyle       = lipgloss.NewStyle().Faint(true)
 	errStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))

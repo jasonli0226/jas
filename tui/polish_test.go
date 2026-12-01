@@ -78,7 +78,7 @@ func TestClassifyReply(t *testing.T) {
 	for text, want := range cases {
 		assert.Eq(t, classifyReply(text), want)
 	}
-	assert.Eq(t, replySteers("farm"), true) // only a farm part's prompt offers farm
+	assert.Eq(t, replySteers("farm"), true)
 	assert.Eq(t, replySteers("n"), false)
 }
 

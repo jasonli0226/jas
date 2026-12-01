@@ -10,14 +10,12 @@ import (
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/dream"
-	"github.com/jasonli0226/jas-agent/farm"
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/internal/testutil"
 	"github.com/jasonli0226/jas-agent/memory"
 	"github.com/jasonli0226/jas-agent/providers/fake"
 	"github.com/jasonli0226/jas-agent/sessions"
 	"github.com/jasonli0226/jas-agent/settings"
-	"github.com/jasonli0226/jas-agent/tools"
 )
 
 const (
@@ -180,7 +178,7 @@ func TestMemory_HeadlessWriteIsToolError(t *testing.T) {
 
 func TestMemory_WorktreesShareKey(t *testing.T) {
 	userHome := t.TempDir()
-	repo, err := filepath.EvalSymlinks(farmRepo(t))
+	repo, err := filepath.EvalSymlinks(gitRepo(t))
 	assert.NoErr(t, err)
 	wt := filepath.Join(memProject(t), "wt")
 	gitIn(t, repo, "worktree", "add", "-q", "-b", "side", wt)
@@ -243,40 +241,6 @@ func TestMemory_ReloadPicksUpNewNote(t *testing.T) {
 		}
 	}
 	assert.Contains(t, strings.Join(files, "\n"), idx)
-}
-
-func TestMemory_FarmWorkerReadOnly(t *testing.T) {
-	e := memChatEnv(t) // interactive: the chat itself could write notes
-	assert.Contains(t, e.pc.system, "After adding a note")
-	e.provider = &fake.Provider{Turns: []fake.Turn{noteWrite(t, e.mem.dirs.Profile), {Text: "done"}}}
-	path := filepath.Join(t.TempDir(), "events.jsonl")
-	log, err := core.OpenEventLog(path, nil, nil)
-	assert.NoErr(t, err)
-	t.Cleanup(func() { _ = log.Close() })
-	ws := farm.WorkerSession{Part: farm.Part{ID: "a"}, Root: e.root, Log: log, System: "FARM-PART",
-		Tools: tools.SessionTools(false, ""), Gate: core.AllowAll{},
-		// The real worker policy: owned paths that don't cover the memory
-		// dir, so a preview of the write would fail on the write limit.
-		Policy: farm.WorkerPolicy(e.policy, farm.Role{Writes: []core.WriteRule{{All: []string{"src/**"}}}}, e.root)}
-	s, err := farmSession(e)(ws)
-	assert.NoErr(t, err)
-	assert.Contains(t, s.System(), "Memory writes are not available")
-	assert.NotContains(t, s.System(), "After adding a note")
-	_, err = s.Send(t.Context(), "save a note")
-	assert.NoErr(t, err)
-	assert.NoErr(t, s.Close("ok", 0))
-	var result map[string]any
-	for _, ev := range testutil.ReadEvents(t, path) {
-		if ev["type"] == core.EvToolResult {
-			result = ev
-		}
-	}
-	if result == nil {
-		t.Fatal("no tool_result")
-	}
-	assert.Eq(t, result["status"], any("error"))
-	b, _ := json.Marshal(result)
-	assert.Contains(t, string(b), "read-only in this run")
 }
 
 func TestMemory_EnvSettingIsTheOwnerBase(t *testing.T) {

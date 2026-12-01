@@ -208,8 +208,8 @@ func TestGate_MustAskIgnoresGrants(t *testing.T) {
 	write := toolNamed(t, "write")
 	g, msgs := newRecordingGate(core.AllMutating)
 	_, ok := g.Grants().Add("write", args)
-	assert.Eq(t, ok, true)                // a standing write grant must not cover it
-	for _, gate := range []core.Gate{g} { // a farm part's grants live in its broker (farm tests)
+	assert.Eq(t, ok, true) // a standing write grant must not cover it
+	for _, gate := range []core.Gate{g} {
 		res := make(chan allowResult, 1)
 		go func() {
 			d, err := gate.Allow(context.Background(), core.AskAlways(write), args, nil)

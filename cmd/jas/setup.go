@@ -430,7 +430,7 @@ func chainSkillFolders(policy core.ExecPolicy, home string, ps profileState) ([]
 
 // denyPatterns are the paths no tool or skill discovery may read.
 func denyPatterns(home string) []string {
-	return []string{homeDenyPattern(home), sessionsDenyPattern, farmWorktreesDenyPattern}
+	return []string{homeDenyPattern(home), sessionsDenyPattern}
 }
 
 // saveSettingsFile writes a settings file the owner changed through jas. A

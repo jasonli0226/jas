@@ -34,14 +34,15 @@ type Previewer interface {
 	Preview(ctx context.Context, p ExecPolicy, args json.RawMessage) (*Change, error)
 }
 
-// ExecPolicy is the per-run tool environment. It travels explicitly because
-// farm tasks share one process (no os.Chdir).
+// ExecPolicy is the per-run tool environment. It travels explicitly, so
+// sessions in one process never depend on its working directory (no
+// os.Chdir).
 type ExecPolicy struct {
 	Root      string
 	MaxOutput int
 	// Env lists extra environment variable names shell children inherit,
 	// or KEY=VALUE pairs that set a variable. Pairs must come only from
-	// trusted code (the farm supervisor), never from project config: a value
+	// trusted code, never from project config: a value
 	// could set PATH or LD_PRELOAD.
 	Env          []string
 	Deny         []string

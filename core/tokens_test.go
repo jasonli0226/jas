@@ -32,12 +32,12 @@ func TestTokenPool_ReserveSettle(t *testing.T) {
 }
 
 func TestTokenPool_ParentCapsChild(t *testing.T) {
-	parent := core.NewTokenPool("farm", 100, nil)
+	parent := core.NewTokenPool("parent", 100, nil)
 	child := core.NewTokenPool("part", 1000, parent)
 	_, err := child.Reserve(150)
 	var be *core.BudgetError
-	if !errors.As(err, &be) || be.Pool != "farm" {
-		t.Fatalf("want BudgetError on farm, got %v", err)
+	if !errors.As(err, &be) || be.Pool != "parent" {
+		t.Fatalf("want BudgetError on parent, got %v", err)
 	}
 	assert.Eq(t, child.Used(), 0)
 	assert.Eq(t, parent.Used(), 0)
@@ -68,8 +68,8 @@ func TestTokenPool_ConcurrentNeverOvershoots(t *testing.T) {
 
 func TestSession_TurnResultNamesRefusingPool(t *testing.T) {
 	r := newRig(t, []fake.Turn{{Text: "never"}})
-	farmPool := core.NewTokenPool("farm", 10, nil)
-	part := core.NewTokenPool("part/a", 1_000_000, farmPool)
+	parentPool := core.NewTokenPool("parent", 10, nil)
+	part := core.NewTokenPool("part/a", 1_000_000, parentPool)
 	s, err := core.NewSession(core.SessionConfig{
 		Provider: r.prov, Model: "m", Exec: r.cfg.Exec, Log: r.cfg.Log, Tokens: part,
 	})
@@ -78,7 +78,7 @@ func TestSession_TurnResultNamesRefusingPool(t *testing.T) {
 	assert.NoErr(t, err)
 	assert.Eq(t, res.Code, core.ExitBudget)
 	assert.Eq(t, res.Reason, "tokens")
-	assert.Eq(t, res.Pool, "farm")
+	assert.Eq(t, res.Pool, "parent")
 }
 
 func TestChargeTokens(t *testing.T) {
@@ -105,7 +105,7 @@ func TestChargeTokens(t *testing.T) {
 var cachedUsage = providers.Usage{PromptTokens: 1000, CachedTokens: 900, CompletionTokens: 50}
 
 func TestTokenPool_SettleUsageUsesRootWeight(t *testing.T) {
-	root := core.NewTokenPool("farm", 0, nil)
+	root := core.NewTokenPool("parent", 0, nil)
 	root.SetCachedWeight(0.1)
 	child := core.NewTokenPool("part/a", 0, root)
 	r, err := child.Reserve(1050)
