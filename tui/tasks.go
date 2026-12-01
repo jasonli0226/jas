@@ -13,6 +13,7 @@ import (
 
 const (
 	bgHint        = "/bg ! <command> starts a background shell job"
+	bgLocalHint   = "/bg !! is not supported; use /bg ! <command>"
 	tasksOffHint  = "background tasks are unavailable in this session"
 	ownerTaskBy   = "owner"
 	noTasksNotice = "no background tasks"
@@ -32,7 +33,11 @@ func (m *Model) cmdBg(arg string) tea.Cmd {
 		m.hint = bgHint
 		return nil
 	}
-	command, _ := parseBang(arg)
+	command, local := parseBang(arg)
+	if local { // a job's result always goes to the agent: !! can't hold
+		m.hint = bgLocalHint
+		return nil
+	}
 	if command == "" {
 		m.hint = bgHint
 		return nil
@@ -194,6 +199,9 @@ func taskFinishedLine(id int, data map[string]any) string {
 	case string(tasks.StateDone):
 		return fmt.Sprintf("✓ shell#%d done (%s)%s", id, dur, view)
 	case string(tasks.StateFailed):
+		if data["exit_code"] == nil { // it could not start: no exit status
+			return fmt.Sprintf("✗ shell#%d failed (%s)%s", id, dur, view)
+		}
 		return fmt.Sprintf("✗ shell#%d exit %d (%s)%s", id, intField(data, "exit_code"), dur, view)
 	case string(tasks.StateStopped):
 		return fmt.Sprintf("■ shell#%d stopped (%s)", id, dur)

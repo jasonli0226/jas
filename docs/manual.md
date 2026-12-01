@@ -224,7 +224,7 @@ in the transcript is the full text the model gets.
 | `/settings unset <key>` | remove a setting from local (or `--global` / `--in-profile` / `--project`; global by default in an untrusted project) |
 | `/memory` | show the memory mode, the profile and project memory dirs, index size against the cap and note counts; says why when the dir is ignored. See [Memory](#memory) |
 | `/check` | run the scenario `check` (`check:` in a trusted `.jas/scenario.yaml`) now and print a one-line verdict: `check passed: <cmd> (<time>)` or `check failed: <cmd> (exit N)`; a failure asks `send the output to the model? [y/N]`, and `y` sends the output tail as the next message, worded as `jas run`'s fix round (Ctrl-O shows the tail). Without a check it prints `no check: add check: to .jas/scenario.yaml`. Logs `check_ran` with `round` 1 |
-| `/bg ! <command>` | start a shell command as a background task (`by: owner`, no approval, no deny floor, like `!`). Bare `/bg` hints the form. Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
+| `/bg ! <command>` | start a shell command as a background task (`by: owner`, no approval, no deny floor, like `!`). Bare `/bg` hints the form; `/bg !!` is refused (a task's result always goes to the agent). Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
 | `/tasks [n \| stop n]` | list background tasks (one line each, as `task_status`, or `no background tasks`); `/tasks <n>` prints the tail of task n's log (redacted, capped like a `!` preview); `/tasks stop <n>` stops it |
 | `/session` | session file, tokens used, context use |
 | `/thinking` | show or hide the model's thinking |
@@ -984,6 +984,7 @@ The farm (`jas farm`, the chat's `/farm`, the `suggest_farm` tool) and
 | `~/.jas/auth.json` | API keys (0600) |
 | `~/.jas/trust.json` | project trust decisions |
 | `~/.jas/sessions/<id>/events.jsonl` | session event logs |
+| `~/.jas/sessions/<id>/tasks/<n>.log` | a background task's output, bounded at 10 MB (the tail is kept) |
 | `<root>/.jas/config.json`, `config.local.json` | project / local settings |
 | `<root>/.jas/sessions/<id>.json` | live session records (`jas sessions`) |
 | `~/.jas/profiles/<name>/config.json` | a profile's settings (between global and project) |

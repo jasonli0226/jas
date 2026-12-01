@@ -35,14 +35,19 @@ func (m *Model) cmdProfile(name string) tea.Cmd {
 func (m *Model) setDefaultProfile(name string) tea.Cmd { return m.confirmSwitchProfile(name, true) }
 
 // confirmSwitchProfile asks before a switch stops running background tasks.
+// The switch keeps the same session, so nothing closes it: a confirmed
+// switch stops the tasks itself.
 func (m *Model) confirmSwitchProfile(name string, asDefault bool) tea.Cmd {
-	return m.confirmStopTasks("switch profile", func() tea.Cmd { return m.switchProfile(name, asDefault) })
+	stopTasks := m.runningTasks() > 0
+	return m.confirmStopTasks("switch profile", func() tea.Cmd { return m.switchProfile(name, asDefault, stopTasks) })
 }
 
 // switchProfile reloads the live session on profile name. Like cmdReload it
 // runs on a goroutine, with trust asks through the ask UI; m.reloading
-// holds off every other backend user until profileDoneMsg arrives.
-func (m *Model) switchProfile(name string, asDefault bool) tea.Cmd {
+// holds off every other backend user until profileDoneMsg arrives. With
+// stopTasks it first stops the background tasks (StopAll logs: never in
+// Update).
+func (m *Model) switchProfile(name string, asDefault, stopTasks bool) tea.Cmd {
 	if m.reloading || m.running() {
 		return m.notice(waitNotice)
 	}
@@ -52,6 +57,9 @@ func (m *Model) switchProfile(name string, asDefault bool) tea.Cmd {
 	m.reloading = true
 	send, live, b := m.send, m.live, m.b
 	go func() {
+		if stopTasks && live.Tasks != nil {
+			live.Tasks.StopAll()
+		}
 		ask := askVia(send)
 		if asDefault {
 			if err := b.SetDefaultProfile(name); err != nil {

@@ -194,6 +194,49 @@ func TestProfile_AsksWithRunningTasks(t *testing.T) {
 	assert.Eq(t, c.m.reloading, false)
 }
 
+func TestProfile_ConfirmedSwitchStopsTasks(t *testing.T) {
+	b := newTestBackend(t)
+	b.tasks = true
+	b.profiles = []string{"default", "ds"}
+	c := newTestChat(t, b)
+	t.Cleanup(func() { c.m.live.Tasks.StopAll() })
+	c.startSleeper()
+	c.submit("/profile ds")
+	c.submit("y")
+	c.pumpProfileDone()
+	c.waitTask(1, "stopped")
+}
+
+func TestProfile_PickerConfirmedSwitchStopsTasks(t *testing.T) {
+	b := newTestBackend(t)
+	b.tasks = true
+	b.profiles = []string{"default", "ds"}
+	c := newTestChat(t, b)
+	t.Cleanup(func() { c.m.live.Tasks.StopAll() })
+	c.startSleeper()
+	c.submit("/profile")
+	c.key("down")
+	c.key("enter")
+	c.assertAsk("1 task running — stop them and switch profile? [y/N]")
+	c.submit("y")
+	c.pumpProfileDone()
+	c.waitTask(1, "stopped")
+}
+
+func TestBg_DoubleBangRefused(t *testing.T) {
+	c := newTasksChat(t)
+	c.submit("/bg !! echo local")
+	assert.Eq(t, c.m.hint, "/bg !! is not supported; use /bg ! <command>")
+	assert.Eq(t, len(c.m.live.Tasks.List()), 0)
+}
+
+func TestTranscript_FailedWithoutExitCode(t *testing.T) {
+	var tr Transcript
+	got := plain(tr.Event("task_finished", map[string]any{"task_id": 1, "state": "failed", "duration_ms": 2000}, t0))
+	assert.Eq(t, len(got), 1)
+	assert.Eq(t, got[0], "✗ shell#1 failed (2s) — /tasks 1 to view")
+}
+
 func TestQuit_NoTasksNoAsk(t *testing.T) {
 	c := newTasksChat(t)
 	c.submit("/quit")
