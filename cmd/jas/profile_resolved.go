@@ -65,12 +65,13 @@ func profileShowResolved(home, name string, src settings.Source) error {
 
 // printResolvedSettings prints the chain's merged plain settings, each with
 // the profile that sets it (the nearest one to the active profile wins).
-// Keys a profile may not set are left out, as the session ignores them.
+// Keys a profile may not set, and keys that are no longer settings, are left
+// out, as the session ignores them.
 func printResolvedSettings(prof profileState) {
 	value, owner := map[string]string{}, map[string]string{}
 	for _, p := range prof.parts() { // root first, so a child overrides
 		for k, v := range p.layer.Values {
-			if settings.CheckWriteScope(k, settings.ScopeProfile) != nil {
+			if _, known := settings.LookupKey(k); !known || settings.CheckWriteScope(k, settings.ScopeProfile) != nil {
 				continue
 			}
 			value[k], owner[k] = v, p.name

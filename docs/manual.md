@@ -939,7 +939,10 @@ The farm (`jas farm`, the chat's `/farm`, the `suggest_farm` tool) and
 - `farm_bell` in a config file is ignored; `jas config unset farm_bell`
   removes it.
 - `.jas/farm.yaml` and `~/.jas/farm.yaml` are ignored and no longer part of
-  the project trust prompt.
+  the project trust prompt. A project trusted while it had a
+  `.jas/farm.yaml` is asked once more; a headless `jas run` skips its
+  context until then, so CI there needs `--trust-project` (or one trusted
+  run from a terminal).
 - Leftover farm worktrees under `.jas/worktrees/` stay hidden from the file
   tools. They are plain git worktrees: remove them with `git worktree remove <path>`, or delete the folder and run
   `git worktree prune`. `~/.jas/farms/` and `~/.jas/run/` can be deleted.

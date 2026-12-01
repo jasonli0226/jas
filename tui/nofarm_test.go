@@ -19,11 +19,16 @@ func TestCommands_NoFarm(t *testing.T) {
 
 func TestKeys_CtrlDigitIsPlainInput(t *testing.T) {
 	c := newTestChat(t, newTestBackend(t))
-	before := c.printedText()
+	c.typeText("draft")
+	before, frame := c.printedText(), c.view()
 	for _, mod := range []tea.KeyMod{tea.ModCtrl, tea.ModAlt} {
-		c.update(tea.KeyPressMsg{Code: '1', Mod: mod})
+		for _, d := range "190" {
+			c.update(tea.KeyPressMsg{Code: d, Mod: mod})
+		}
 	}
 	assert.Eq(t, c.printedText(), before)
+	assert.Eq(t, c.m.input.Value(), "draft")
+	assert.Eq(t, c.view(), frame)
 	if strings.Contains(c.m.hint, "farm") {
 		t.Fatalf("hint mentions farm: %q", c.m.hint)
 	}

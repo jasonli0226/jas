@@ -275,7 +275,11 @@ func profileShow(home string, args []string, resolved bool) error {
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
-		fmt.Printf("  %s  %s\n", k, file.Values[k])
+		note := ""
+		if _, known := settings.LookupKey(k); !known { // e.g. farm_bell, written by an older jas
+			note = "  (ignored: not a setting)"
+		}
+		fmt.Printf("  %s  %s%s\n", k, file.Values[k], note)
 	}
 	if len(keys) == 0 {
 		fmt.Println("  (none)")
