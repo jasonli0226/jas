@@ -53,7 +53,6 @@ type testBackend struct {
 	closes       atomic.Int32           // calls to Live.Close, across all sessions; Close runs from tea commands
 	opens        atomic.Int32           // sessions handed out as a Live
 	defaults     []string               // models stored as the config default, in order
-	farmer       Farmer                 // the farm port; nil: farms unavailable
 	reloadSystem string                 // SetSystem text for Reload; empty uses a default
 	reloadAsk    []string               // prompts Reload passed to ask, in order
 	reloadRoots  []string               // SetReadRoots after Reload; nil leaves roots alone
@@ -228,8 +227,6 @@ func (b *testBackend) Window(string) (int, bool) {
 	}
 	return testWindow, !b.windowGuess
 }
-
-func (b *testBackend) Farmer() Farmer { return b.farmer }
 
 func (b *testBackend) MemoryReport() string { return b.memoryReport }
 

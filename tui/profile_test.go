@@ -100,17 +100,14 @@ func TestCmdProfile_SwitchError(t *testing.T) {
 
 func TestCmdProfile_SwitchInFlightRefusesOthers(t *testing.T) {
 	b := newTestBackend(t)
-	b.farmer = &fakeFarmer{available: true}
 	c := newTestChat(t, b)
 	c.m.reloading = true // a switch is in flight
-	for _, cmd := range []string{`/farm "do it"`, "/farm run plan.yaml", "/new", "/resume", "/reload", "/profile ds"} {
+	for _, cmd := range []string{"/new", "/resume", "/reload", "/profile ds"} {
 		c.m.input.Reset()
 		before := len(c.printedText())
 		c.submit(cmd)
 		assert.Contains(t, c.printedText()[before:], "wait")
 	}
-	assert.Eq(t, b.farmer.(*fakeFarmer).started, "")
-	assert.Eq(t, len(b.farmer.(*fakeFarmer).tasks), 0)
 }
 
 func TestPicker_CtrlSProfileSetsDefault(t *testing.T) {

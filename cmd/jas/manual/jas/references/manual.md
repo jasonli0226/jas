@@ -343,8 +343,6 @@ tool row.
 | Ctrl+L | clear the screen and reprint the banner; the session and the terminal scrollback are kept |
 | Ctrl+O | expand or collapse the latest tool output (Up/Down scroll it) |
 | Ctrl+C | clear the input; on an empty input, stop a running `!` command; otherwise twice quits |
-| Ctrl+1–9 / Alt+1–9 | show farm agent N |
-| Ctrl+0 / Alt+0 | back to the main chat |
 | `/` | open the command menu (Up/Down move, Tab or Enter complete, Esc hide) |
 
 In a picker: type to filter, Up/Down move, Enter choose, Esc cancel. In the
@@ -374,9 +372,9 @@ in the transcript is the full text the model gets.
 | `/resume` | continue a recent session in this project: clears the screen and the terminal scrollback like `/new`, then reprints the banner and the session's transcript; always grants and level reset |
 | `/compact [focus]` | summarize older messages to free context; `focus` steers the summary |
 | `/reload` | reload `AGENTS.md` / `CLAUDE.md`, skills and project context into this session (same trust rules) |
-| `/profile [name]` | switch profile (skills, `AGENTS.md`, settings) in this session; bare `/profile` opens a picker marking the active one. Live settings (`approve`, `model`, `hints`, `farm_bell`, `scenario_check`) apply now; other changed keys take effect on `/new`. Switching to the active profile just reloads. A switch prints a new `[Profile]` row |
+| `/profile [name]` | switch profile (skills, `AGENTS.md`, settings) in this session; bare `/profile` opens a picker marking the active one. Live settings (`approve`, `model`, `hints`, `scenario_check`) apply now; other changed keys take effect on `/new`. Switching to the active profile just reloads. A switch prints a new `[Profile]` row |
 | `/settings` | settings picker; closed-set keys get a value picker |
-| `/settings <key> [value]` | show or set a setting (writes **local** unless `--global` / `--in-profile` / `--project` / `--local`; **global** in an untrusted project, where project and local writes are refused). `--in-profile` writes the chat's active profile's `config.json` (refused for `provider`, `base_url`, `search_base_url`, `profile` and `providers.*`). `approve`, `model`, `hints`, `farm_bell` and `scenario_check` apply to the current session; other keys take effect on `/new` |
+| `/settings <key> [value]` | show or set a setting (writes **local** unless `--global` / `--in-profile` / `--project` / `--local`; **global** in an untrusted project, where project and local writes are refused). `--in-profile` writes the chat's active profile's `config.json` (refused for `provider`, `base_url`, `search_base_url`, `profile` and `providers.*`). `approve`, `model`, `hints` and `scenario_check` apply to the current session; other keys take effect on `/new` |
 | `/settings unset <key>` | remove a setting from local (or `--global` / `--in-profile` / `--project`; global by default in an untrusted project) |
 | `/memory` | show the memory mode, the profile and project memory dirs, index size against the cap and note counts; says why when the dir is ignored. See [Memory](#memory) |
 | `/check` | run the scenario `check` (`check:` in a trusted `.jas/scenario.yaml`) now and print a one-line verdict: `check passed: <cmd> (<time>)` or `check failed: <cmd> (exit N)`; a failure asks `send the output to the model? [y/N]`, and `y` sends the output tail as the next message, worded as `jas run`'s fix round (Ctrl-O shows the tail). Without a check it prints `no check: add check: to .jas/scenario.yaml`. Logs `check_ran` with `round` 1 |
@@ -385,18 +383,12 @@ in the transcript is the full text the model gets.
 | `/approve [level]` | show or set the approval level: `never` \| `shell` \| `mutating` |
 | `/allowed` | list and remove always grants |
 | `/copy` | copy the last reply to the clipboard |
-| `/farm "<task>"` | plan a farm from the conversation; approve, edit, replan or quit |
-| `/farm run <plan.yaml>` | start an approved plan |
-| `/farm` | farm dashboard: every agent, status, activity, tokens |
-| `/farm attach <part\|N>` / `/farm back` | show an agent / return (as Ctrl+N / Ctrl+0) |
-| `/farm pause\|resume\|drop <part\|N>` | hold an agent before its next request, release it, or drop it and its dependents |
-| `/farm stop` | stop the farm gracefully; again to cancel now |
 | `/skill:<name> [text]` | run a skill with optional text |
 | `/quit` | save the session and quit |
 
 `/new`, `/model`, `/name`, `/resume`, `/compact`, `/reload`, `/profile` and
 `/check` wait until no reply is running; `/new`, `/resume`, `/reload`,
-`/profile`, `/settings`, `/skill:<name>`, `/check` and a farm start also wait
+`/profile`, `/settings`, `/skill:<name>` and `/check` also wait
 while a reload or profile switch is in progress, and `/new`, `/resume`,
 `/reload` and `/profile` wait for a running check.
 
@@ -415,7 +407,7 @@ floor: you typed it. It runs even while a reply runs, one at a time; Ctrl+C
 on an empty input stops it. Its output is redacted before it is shown or
 sent; the agent's copy is capped at 32 KiB. Several `!` commands before one
 message all go with it, in order (`(command output attached)` marks the
-message). `!` commands run in the main chat only, not in a farm agent view.
+message).
 
 Every finished `!` and `!!` command is written to the session log at once
 (`shell_ran`, redacted), so quitting before your next message loses nothing.
@@ -455,44 +447,7 @@ from the next start).
 | `a` or `always` | allow matching calls until jas quits ([always grants](#always-grants)) |
 | any other text | deny, and pass the text to the model as steering |
 | a `/command` | not an answer: the prompt stays open (run the command after) |
-| Esc | deny and stop the run (a farm agent's prompt: deny only) |
-
-A farm agent's prompt is labelled `[part]` and also takes `farm` (allow for
-every part); `always` there covers that part only.
-
-### Farm in the chat
-
-The agent may suggest a farm for big, splittable work with its
-[`suggest_farm`](#tools) tool; it never starts one itself. `/farm "<task>"`
-plans one from the conversation and opens a picker on the plan summary:
-approve, edit in `$EDITOR`, replan with feedback, or quit. One farm runs per
-window; it needs a trusted project with a `check` and a clean working tree.
-
-- **Rows.** While it runs, one live row per agent sits under the input
-  (status, last activity, tokens) with a totals line; finished events print
-  into the chat. `/farm` prints the dashboard.
-- **Agent views.** Ctrl+1–9 (or Alt+1–9, or `/farm attach <part|N>`) clears
-  the screen and shows that agent's transcript live; Ctrl+0 (Alt+0,
-  `/farm back`) returns. Main-chat output is held meanwhile (the bottom strip
-  counts it) and printed when you return. In an agent view, Enter steers that
-  agent (`queued for <part>` until it reads it; text it never reads comes
-  back to the input); Esc and Ctrl+C only clear the input and never stop an
-  agent.
-- **Control.** `/farm pause|resume|drop <part|N>` and `/farm stop` (twice to
-  cancel now). Quitting with a farm running asks first.
-- **Questions.** An agent's approval prompt opens wherever you are, labelled
-  `[part]` ([Approval prompts](#approval-prompts)); your draft is set aside
-  and comes back after. A failure (retry, drop, abort) or the final
-  merge/keep/discard waits for the main chat with no turn running, and the
-  strip shows `farm needs you · ctrl+0`. Answers work as in the CLI
-  ([Farm](#farm)). The bell rings once per such prompt (`farm_bell`).
-- **Outcomes.** When the farm ends, its summary (outcome, branch, final
-  choice, each part) prints and is attached to your next message, so you can
-  ask the agent about it; the farm never starts a turn on its own. Earlier
-  outcomes the agent did not see (a suggestion dismissed, planning failed or
-  refused, a plan quit, a farm started) ride along with your next message
-  the same way.
-- A running farm belongs to the window: it survives `/new` and `/resume`.
+| Esc | deny and stop the run |
 
 ## Settings
 
@@ -542,7 +497,6 @@ or `--local` shows the file as written.
 | `compact_model` | session's model | model that writes the summary |
 | `max_output_tokens` | 16000 | sent as `max_tokens` on every request; 0 omits it |
 | `reasoning_effort` | _(unset)_ | caps a reasoning model's thinking: `off`, `low`, `medium`, or `high`; unset sends nothing and the model decides (e.g. glm burns tens of thousands of hidden thinking tokens per request unless capped). OpenRouter endpoints get `reasoning`/`effort`, others the standard `reasoning_effort` field; `off` is sent as `none`. A model may refuse a value with HTTP 400 (glm-5.3 on OpenRouter rejects `off`; use `low`); per-provider notes in `docs/providers.md` |
-| `farm_bell` | true | ring the terminal bell when a chat farm needs you |
 | `web_tools` | false | offer `web_fetch` + `web_search`; when on and `approve` is still the default, the level rises to `shell` |
 | `search_base_url` | — | SearXNG root for `web_search`; otherwise DuckDuckGo lite |
 | `hints` | true | one-time chat tips ([Hints](#hints)); `false` turns them off |
@@ -638,7 +592,6 @@ Docker recipes.
 | `shell` | run a command (`sh -c`; `cmd` on Windows), allowlisted env | `shell` |
 | `web_fetch`, `web_search` | fetch a page / search the web (only with `web_tools=true`) | — |
 | `project` | run a named command from the scenario's `tools` (only with scenario tools; see [Scenarios](#scenarios)) | `shell`; `approve: always` asks every time |
-| `suggest_farm` | chat only: show the drafted task and ask `plan this farm? [yes/no/change]` (change asks what should change and sends your answer to the agent, which revises the task and suggests it again; empty asks again); where a farm cannot run (untrusted project, no `check`, uncommitted changes, no commit yet) it tells the agent why and to ask you first | — |
 
 File tools are confined to the project and a deny floor (secrets, `~/.jas`,
 session files); the openings in `~/.jas` are the active profile's `skills/`
@@ -864,7 +817,7 @@ read at start and on `/profile <name>` (even for the active profile), not on
 
 **In the chat.** `/profile [name]` (bare: a picker marking the active one)
 switches in place: the conversation is kept, the profile's `AGENTS.md` and
-skills reload, live settings (`approve`, `model`, `hints`, `farm_bell`, `scenario_check`) apply
+skills reload, live settings (`approve`, `model`, `hints`, `scenario_check`) apply
 now and other changed keys wait for `/new`. The switch sticks for the chat
 (not saved); Ctrl+S in the picker also stores it as the default. `/resume`
 reopens a session on the chat's active profile, not the recorded one, and says

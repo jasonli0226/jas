@@ -269,19 +269,8 @@ func TestSplitModelRef(t *testing.T) {
 	}
 }
 
-func TestConfig_FarmBellKey(t *testing.T) {
-	k, ok := LookupKey("farm_bell")
-	if !ok || k.Default != "true" {
-		t.Fatalf("farm_bell key %+v %v", k, ok)
-	}
-	if k.Validate("maybe") == nil || k.Validate("false") != nil {
-		t.Fatal("farm_bell must accept true/false only")
-	}
-	assert.Eq(t, len(k.Options), 2)
-}
-
 func TestConfig_ClosedSetOptions(t *testing.T) {
-	for _, name := range []string{"provider", "approve", "farm_bell", "web_tools"} {
+	for _, name := range []string{"provider", "approve", "web_tools"} {
 		k, ok := LookupKey(name)
 		if !ok || len(k.Options) == 0 {
 			t.Fatalf("%s should expose Options for /settings picker", name)

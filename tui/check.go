@@ -96,9 +96,8 @@ func (m *Model) checkVerdict(msg checkDoneMsg) tea.Cmd {
 	if msg.auto && m.canSendCheck() {
 		return tea.Batch(verdict, m.sendCheck(o, true))
 	}
-	return tea.Batch(verdict, m.onFarmAsk(farmAskMsg{
+	return tea.Batch(verdict, m.onAsk(askMsg{
 		prompt: checkSendPrompt,
-		quiet:  true,
 		then: func(ans string) tea.Cmd {
 			if !isYes(ans) || !m.canSendCheck() {
 				return nil

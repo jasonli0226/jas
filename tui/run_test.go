@@ -36,7 +36,6 @@ func TestTurnEnd_ScenarioCheckTurn(t *testing.T) {
 		t.Fatal("the fix turn's failure was not offered")
 	}
 	assert.Contains(t, c.m.ask.prompt, "send the output to the model? [y/N]")
-	assert.Eq(t, c.m.bells, 0)
 	c.submit("") // decline the offer
 	assert.Eq(t, len(b.prov.Requests), 2)
 

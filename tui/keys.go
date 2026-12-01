@@ -46,9 +46,6 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.toggleToolExpand()
 		return nil
 	}
-	if cmd, ok := m.onFlipKey(k); ok {
-		return cmd
-	}
 	if m.picker != nil && m.approval == nil { // an approval prompt comes first
 		return m.onPickerKey(msg)
 	}
@@ -62,13 +59,6 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "enter":
 		return m.onEnter()
 	case "esc":
-		if m.approval != nil && m.approval.part != "" { // a farm part's prompt: deny it
-			return m.closeFarmApproval("")
-		}
-		if m.viewing != "" { // never stops a farm agent: clears the draft only
-			m.input.Reset()
-			return nil
-		}
 		if m.toolExpand {
 			m.toolExpand = false
 			m.toolExpandOff = 0
@@ -114,12 +104,7 @@ func (m *Model) onEnter() tea.Cmd {
 		return m.answerApproval()
 	}
 	if m.ask != nil {
-		return m.answerFarmAsk()
-	}
-	if m.farmReplan != nil {
-		text := m.submitText()
-		m.input.Reset()
-		return m.farmFeedback(text)
+		return m.answerAsk()
 	}
 	raw, text := strings.TrimSpace(m.input.Value()), m.submitText()
 	if text == "" || m.live == nil || m.opening != nil {
@@ -134,9 +119,6 @@ func (m *Model) onEnter() tea.Cmd {
 	}
 	if isBang(text) {
 		return m.runBang(text)
-	}
-	if m.viewing != "" {
-		return m.steerAgent(text)
 	}
 	m.input.Reset()
 	m.tipURL(text)
@@ -155,11 +137,11 @@ func (m *Model) onEnter() tea.Cmd {
 
 // onFollowUp queues the input as a follow-up while a run is active: unlike a
 // steer it never enters the running loop, and goes out as the next message
-// once the run ends ok. Anywhere else (idle, a prompt or command, an agent
-// view) it acts like Enter.
+// once the run ends ok. Anywhere else (idle, a prompt or command) it acts
+// like Enter.
 func (m *Model) onFollowUp() tea.Cmd {
 	raw, text := strings.TrimSpace(m.input.Value()), m.submitText()
-	if !m.running() || m.viewing != "" || m.approval != nil || m.ask != nil || m.farmReplan != nil ||
+	if !m.running() || m.approval != nil || m.ask != nil ||
 		text == "" || strings.HasPrefix(text, "/") || isBang(text) {
 		return m.onEnter()
 	}
@@ -173,7 +155,7 @@ func (m *Model) onFollowUp() tea.Cmd {
 // front of the draft, so the owner can edit or drop them. false when there
 // was nothing to pop.
 func (m *Model) popQueued() bool {
-	if m.viewing != "" || m.live == nil || (len(m.queued) == 0 && len(m.followUps) == 0) {
+	if m.live == nil || (len(m.queued) == 0 && len(m.followUps) == 0) {
 		return false
 	}
 	m.queued = nil

@@ -36,7 +36,6 @@ var commands = map[string]func(*Model, string) tea.Cmd{
 	"reload":   (*Model).cmdReload,
 	"profile":  (*Model).cmdProfile,
 	"settings": (*Model).cmdSettings,
-	"farm":     (*Model).cmdFarm,
 	"memory":   (*Model).cmdMemory,
 	"check":    (*Model).cmdCheck,
 }
@@ -71,12 +70,6 @@ const helpText = `commands
   /approve [level]       approval level: never | shell | mutating
   /allowed               list and remove always grants
   /copy                  copy the last reply to the clipboard
-  /farm "<task>"         plan a farm of parallel agents for task; approve, edit, replan or quit
-  /farm run <plan.yaml>  start an approved plan
-  /farm                  the farm dashboard: every agent, status, activity, tokens
-  /farm attach <part|N>  show that agent (as Ctrl+N); /farm back returns to the main chat
-  /farm pause|resume|drop <part|N>   hold an agent before its next request, release it, or drop it and its dependents
-  /farm stop             stop the farm gracefully; again to cancel now
   /skill:<name> [text]   run a skill
   /quit                  save the session and quit
 an always grant on a shell command covers any arguments to the first two words
@@ -89,7 +82,6 @@ keys
   Ctrl-Q while a reply runs: queue a follow-up, sent when the run ends
   Alt-Up pull queued messages back into the input
   Ctrl-O expand or collapse the latest tool output
-  Ctrl+1..9 / Alt+1..9 show farm agent N · Ctrl+0 / Alt+0 back to the main chat
   Ctrl-C clear the input; on an empty box stop a running ! command, else twice quits
   !cmd run a shell command; its output goes with your next message · !!cmd keeps it local
   in the / menu: Up/Down move · Tab or Enter complete · Esc hide
@@ -181,7 +173,6 @@ var commandDesc = map[string]string{
 	"reload":   "reload AGENTS.md and skills",
 	"profile":  "switch profile",
 	"settings": "open settings picker",
-	"farm":     "plan or show a farm",
 	"memory":   "show memory dirs and index size",
 	"check":    "run the project check",
 }
@@ -288,25 +279,8 @@ func (m *Model) skillCommand(skill, arg, text string) tea.Cmd {
 // clean masks secrets and escapes control characters in one line of text.
 func (m *Model) clean(s string) string { return core.Sanitize(m.o.Redact(s)) }
 
-// notice prints dim lines, each cleaned. It answers the owner, so in a farm
-// agent's view it shows there too (and is kept in the main transcript).
+// notice prints dim lines, each cleaned.
 func (m *Model) notice(lines ...string) tea.Cmd {
-	return m.answer(m.tr.Notice(dimStyle.Render(m.cleanLines(lines)))...)
-}
-
-// answer prints an answer to the owner's own command or keystroke: shown in
-// whatever view the window is on, and kept in the main transcript.
-func (m *Model) answer(blocks ...string) tea.Cmd {
-	if m.viewing != "" {
-		m.printed = append(m.printed, blocks...)
-		return m.emit(blocks...)
-	}
-	return m.print(blocks...)
-}
-
-// heldNotice prints dim lines into the main chat; in an agent's view they
-// are held like any other main-chat output (farm event lines).
-func (m *Model) heldNotice(lines ...string) tea.Cmd {
 	return m.print(m.tr.Notice(dimStyle.Render(m.cleanLines(lines)))...)
 }
 
@@ -358,7 +332,7 @@ func (m *Model) onPickerKey(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 // cmdReload rebuilds the system prompt from disk (AGENTS.md, skills) and
-// swaps it into the live session. Trust prompts reuse the farm ask UI. The
+// swaps it into the live session. Trust prompts use the ask UI. The
 // work runs on a goroutine (not spawn): spawn would mark the chat running
 // and block the ask UI from opening.
 func (m *Model) cmdReload(string) tea.Cmd {
@@ -495,7 +469,7 @@ func (m *Model) applySetting(scope, key, value string) tea.Cmd {
 }
 
 // applyLive applies a setting's effective value to the running chat. approve,
-// model, hints and farm_bell change now, and scenario_check is read at each
+// model and hints change now, and scenario_check is read at each
 // turn end; every other key is read when a session starts, so it waits for
 // /new and the notice says so.
 func (m *Model) applyLive(key, value string) tea.Cmd {
@@ -515,8 +489,6 @@ func (m *Model) applyLive(key, value string) tea.Cmd {
 		return m.setModel(value)
 	case "hints":
 		m.o.Hints = value == "true"
-	case "farm_bell":
-		m.o.FarmBell = value == "true"
 	case "scenario_check":
 		// read at every turn end
 	default:

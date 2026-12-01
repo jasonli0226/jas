@@ -87,7 +87,7 @@ global > default. Keys: `profile`, `provider`, `model`, `base_url`, `approve`,
 `max_turns`, `max_tool_output`, `max_output_tokens`, `reasoning_effort`,
 `elide_at`, `keep_tool_results`, `cached_token_weight`, `redact_skip_paths`,
 `compact_reserve_tokens`, `compact_keep_tokens`, `compact_model`, `memory`,
-`web_tools`, `search_base_url`, `hints`, `farm_bell`, `scenario_check`
+`web_tools`, `search_base_url`, `hints`, `scenario_check`
 (`off` | `turn`: the chat checks after a turn that changed files), per-model
 `models.<name>.context_window` and named endpoints
 `providers.<name>.base_url`. Project (`<root>/.jas/config.json`) and local
@@ -210,28 +210,4 @@ one line per part event and worker tool call (`[part] → shell go test …`). B
 and the whole farm; exit 7 when exhausted, 6 when a part or the check fails or the optional reviewer
 (`--review`, read-only; reason `review_unmet`) leaves a finding open.
 
-In the chat: never run `jas farm` through the `shell` tool (it has no
-terminal for the plan picker and approvals). Call `suggest_farm`: it shows the task
-and asks the owner `plan this farm? [yes/no/change]`, and never starts a farm; on change the
-owner's next message says what to change: revise the task and call `suggest_farm` again; where a farm cannot run
-(untrusted project, no `check`) it returns why: stop and ask the owner
-instead of doing the task yourself. On uncommitted changes or a repository
-with no commit, offer to commit (with the owner's ok), then suggest again. In a new or empty project, offer to set
-up a `check` first (`check:` in `.jas/scenario.yaml` or `.jas/farm.yaml`, committed), then suggest
-the farm again. A project
-with no `AGENTS.md`, project skills, `.jas/farm.yaml` or project settings is only trusted with
-`jas --trust-project`.
-`/farm "<task>"` plans a farm (picker: approve, edit, replan, quit); while it runs, live rows under the input show each agent; `/farm`
-prints the dashboard; `/farm run <plan.yaml>` starts an approved plan. One
-farm per window; needs a trusted project, a `check` and a clean tree.
-Ctrl+1..9 (Alt+1..9) shows agent N live; Ctrl+0 (Alt+0) returns to the main
-chat, whose output is held meanwhile. `/farm attach <part|N>` / `/farm back`
-do the same. In an agent view Enter steers it; Esc/Ctrl+C only clear the
-input. `/farm pause|resume|drop <part|N>`, `/farm stop` (twice: cancel now);
-quitting with a running farm asks first. Agent approvals open in any view as
-`[part] approve …? [y/N/always/farm]`; failures and the final choice wait for
-the main chat with no turn running (`farm needs you · ctrl+0`). Config key
-`farm_bell` (default true) rings the bell for these. The end summary, and
-any outcome you did not see (suggestion dismissed, planning failed or
-refused, plan quit, farm started), is attached to the owner's next message; the farm survives `/new` and `/resume`.
 `--json` works throughout; `manifest.json` records the run. Experimental.
