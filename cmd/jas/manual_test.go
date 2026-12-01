@@ -45,7 +45,7 @@ func TestBuiltinSkills_Valid(t *testing.T) {
 	for _, s := range got {
 		names = append(names, s.Name)
 	}
-	assert.Eq(t, strings.Join(names, ","), "jas,skill-creator")
+	assert.Eq(t, strings.Join(names, ","), "jas,jas-run,skill-creator")
 }
 
 func TestInstallManualSkills(t *testing.T) {
