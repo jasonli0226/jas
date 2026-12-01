@@ -51,4 +51,9 @@ from another agent (#288); managed background tasks in the chat (#247).
   `cmd/jas/manual/jas/SKILL.md` in the same commit (`TestManualSkill_*`
   fails when its summary misses a chat command or subcommand) — the manual is embedded
   (`//go:embed`) and re-installed under `<UserCacheDir>/jas/manual/` at every
-  start, so stale text ships until the next binary.
+  start, so stale text ships until the next binary. A change to the
+  `jas run` invocation surface (a flag or its meaning, an exit code, the
+  event-log location) also updates the bundled
+  `cmd/jas/manual/jas-run/SKILL.md` — the contract other agents load;
+  `TestJasRunSkill_*` fails when it misses a `jas run` flag or exit code
+  or mentions an unbuilt or removed feature.

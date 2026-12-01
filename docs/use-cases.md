@@ -247,6 +247,11 @@ formalize. Cap a CI run with `--max-tokens N --timeout 30m` (exit 7).
 Untrusted context files are skipped in CI unless `--trust-project` is passed —
 fine for your own repo, think twice for third-party PRs.
 
+The same contract serves a **parent agent** (Claude Code, pi, another jas)
+that delegates a bounded job instead of a pipeline: run
+`jas skill install` once to teach it the flags, exit codes and event log
+(the bundled `jas-run` skill, [manual → jas skill](manual.md#jas-skill)).
+
 **Done when:** the secrets fixture test from design §11 passes under `--json`
 in CI — zero secret values in the transcript and event log.
 
