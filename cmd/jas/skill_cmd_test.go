@@ -62,7 +62,7 @@ func TestSkillCmd_InstallIdempotentAndUpdates(t *testing.T) {
 	out, _, code = runJas(t, skillEnv(home), "skill", "install")
 	assert.Eq(t, code, 0)
 	assert.Contains(t, skillBody(t, dir), "Invoking `jas run`")
-	assert.Contains(t, out, "updated")
+	assert.Contains(t, out, "installed\n")
 }
 
 // --project writes into the project root's .agents/skills (repo root), and

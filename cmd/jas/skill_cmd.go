@@ -44,13 +44,12 @@ func skillCmd(args []string) error {
 			parseErr = err
 		}
 	}
-	var names []string
 	parse(args)
 	if parseErr != nil {
 		return usageErr("%s", skillUsage)
 	}
+	var names []string
 	if agentNames != "" {
-		names = names[:0]
 		for _, n := range strings.Split(agentNames, ",") {
 			n = strings.TrimSpace(n)
 			if !skillAgents[n] {
@@ -78,7 +77,6 @@ func skillCmd(args []string) error {
 		}
 		return skillRemove(dirs)
 	case "list":
-		parse(args)
 		return skillList(append(skillUserTargets(names), skillProjectTargets(names)...))
 	}
 	return usageErr("unknown skill command %q\n%s", args[0], skillUsage)
@@ -167,7 +165,7 @@ func skillInstall(dirs []string) error {
 		if err := os.WriteFile(loc, data, 0o644); err != nil {
 			return err
 		}
-		fmt.Printf("%s: installed (updated)\n", filepath.Join(dir, skillName))
+		fmt.Printf("%s: installed\n", filepath.Join(dir, skillName))
 	}
 	return nil
 }
