@@ -921,6 +921,9 @@ one bumps `v`.
 | `dream_undone` | `jas dream undo` restored memory: dream_id |
 | `injected` | text added to a tool-results message (written by older builds' farm; still replayed) |
 | `shell_ran` | your `!` / `!!` command finished: command, output, exit code, error, cancelled, truncated, local (`!!`) |
+| `task_started` | a background task began (chat only, never in `jas run`): task_id, kind (`shell`), label (the command), by (`agent` \| `owner`), log (log file path) |
+| `task_finished` | a background task ended (chat only, never in `jas run`): task_id, kind, state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code, duration_ms, result (the text handed to the agent) |
+| `task_delivered` | a finished task's result reached the agent (chat only, never in `jas run`): task_id, via (`inject` \| `message`) |
 | `budget_stop` | reason (`tokens` \| `timeout`); for tokens: pool, limit, used (cached prompt tokens at `cached_token_weight`; raw counts are on `usage`), want |
 | `wrap_up` | reason (`turn_cap` \| `tokens`), max_tokens: `--wrap-up` asked for the final answer at the turn cap, or before the token cap leaves less than one output cap; a cut-off `tokens` reply ends at the token cap (exit 7) |
 | `check_ran` | cmd, dir, exit_code, duration_ms, timed_out, output tail; round (1, or 2 after the fix round) on `jas run`'s scenario check and 1 on the chat's (`/check`, `scenario_check: turn`) |

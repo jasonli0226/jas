@@ -49,6 +49,11 @@ type ReplayState struct {
 	// PendingShell lists the ! commands logged after the last user message:
 	// their output was waiting for the next message when the session stopped.
 	PendingShell []ShellRun
+	// PendingTasks lists finished background tasks whose result was never
+	// delivered to the agent, in finish order. MaxTaskID is the highest task
+	// id any task event named, so a resumed session does not reuse one.
+	PendingTasks []PendingTask
+	MaxTaskID    int
 }
 
 // InterruptedCall is a tool call that never logged a result. Status is
@@ -84,6 +89,9 @@ type replayLine struct {
 	Cancelled bool   `json:"cancelled"`
 	Truncated bool   `json:"truncated"`
 	Local     bool   `json:"local"`
+	// task_started / task_finished / task_delivered payload
+	TaskID int    `json:"task_id"`
+	Result string `json:"result"`
 }
 
 // logScanner reads newline-delimited lines with a bufio.Reader so a line
@@ -310,6 +318,14 @@ func (r *replayer) apply(line int, ev replayLine) {
 				Error: ev.Error, Cancelled: ev.Cancelled, Truncated: ev.Truncated,
 			})
 		}
+	case EvTaskStarted:
+		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
+	case EvTaskFinished:
+		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
+		r.st.PendingTasks = append(r.st.PendingTasks, PendingTask{ID: ev.TaskID, Text: ev.Result})
+	case EvTaskDelivered:
+		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
+		r.st.PendingTasks = slices.DeleteFunc(r.st.PendingTasks, func(p PendingTask) bool { return p.ID == ev.TaskID })
 	}
 }
 

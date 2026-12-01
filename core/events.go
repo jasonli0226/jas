@@ -37,6 +37,9 @@ const (
 	EvInjected         = "injected"        // text added to the tool-results message by SessionConfig.Inject
 	EvShellRan         = "shell_ran"       // the owner's ! or !! command finished (ShellRun)
 	EvProfileChanged   = "profile_changed" // /profile switched the session's profile
+	EvTaskStarted      = "task_started"    // a background task began (TaskStarted)
+	EvTaskFinished     = "task_finished"   // a background task ended (TaskFinished)
+	EvTaskDelivered    = "task_delivered"  // a finished task's result reached the agent (TaskDelivered)
 	EvDreamProposed    = "dream_proposed"  // jas dream wrote a proposal
 	EvDreamApplied     = "dream_applied"   // jas dream apply changed memory
 	EvDreamDiscarded   = "dream_discarded" // jas dream discard dropped a proposal

@@ -746,3 +746,51 @@ func TestReplay_PendingShellAfterLastUserMessage(t *testing.T) {
 	assert.Eq(t, st.PendingShell[0].ExitCode, 1)
 	assert.Eq(t, len(st.Messages), 1) // shell_ran adds no message of its own
 }
+
+// taskLog appends task events to a fresh session log and replays it.
+func taskLog(t *testing.T, between bool) core.ReplayState {
+	t.Helper()
+	r := newRig(t, nil)
+	log := r.cfg.Log
+	assert.NoErr(t, log.Append(core.EvSessionStarted, map[string]any{"model": "m", "root": r.root}))
+	assert.NoErr(t, log.Append(core.EvUserMessage, map[string]any{"content": []map[string]any{{"type": "text", "text": "hi"}}}))
+	if between {
+		assert.NoErr(t, log.Append(core.EvTaskStarted, core.TaskStarted{ID: 1, Kind: "shell", Label: "a", By: "agent"}))
+		assert.NoErr(t, log.Append(core.EvTaskStarted, core.TaskStarted{ID: 2, Kind: "shell", Label: "b", By: "owner"}))
+		assert.NoErr(t, log.Append(core.EvTaskFinished, core.TaskFinished{ID: 1, Kind: "shell", State: "done", Result: "r1"}))
+		assert.NoErr(t, log.Append(core.EvTaskFinished, core.TaskFinished{ID: 2, Kind: "shell", State: "failed", Result: "r2"}))
+		assert.NoErr(t, log.Append(core.EvTaskDelivered, core.TaskDelivered{ID: 1, Via: "inject"}))
+	}
+	assert.NoErr(t, log.Append(core.EvAssistantMessage, map[string]any{"content": []map[string]any{{"type": "text", "text": "yo"}}}))
+	assert.NoErr(t, log.Close())
+	st, err := core.Replay(r.logPath)
+	assert.NoErr(t, err)
+	return st
+}
+
+func TestReplay_PendingTasks(t *testing.T) {
+	st := taskLog(t, true)
+	if !reflect.DeepEqual(st.PendingTasks, []core.PendingTask{{ID: 2, Text: "r2"}}) {
+		t.Fatalf("PendingTasks = %+v", st.PendingTasks)
+	}
+	assert.Eq(t, st.MaxTaskID, 2)
+}
+
+func TestReplay_TaskEventsLeaveHistory(t *testing.T) {
+	with, without := taskLog(t, true), taskLog(t, false)
+	if !reflect.DeepEqual(with.Messages, without.Messages) {
+		t.Fatalf("messages differ:\n%+v\n%+v", with.Messages, without.Messages)
+	}
+}
+
+func TestReplay_StartedNeverFinishedIsNotPending(t *testing.T) {
+	r := newRig(t, nil)
+	log := r.cfg.Log
+	assert.NoErr(t, log.Append(core.EvSessionStarted, map[string]any{"model": "m", "root": r.root}))
+	assert.NoErr(t, log.Append(core.EvTaskStarted, core.TaskStarted{ID: 3, Kind: "shell"}))
+	assert.NoErr(t, log.Close())
+	st, err := core.Replay(r.logPath)
+	assert.NoErr(t, err)
+	assert.Eq(t, len(st.PendingTasks), 0)
+	assert.Eq(t, st.MaxTaskID, 3)
+}
