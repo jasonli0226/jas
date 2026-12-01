@@ -56,9 +56,6 @@ func (m *Model) runBang(text string) tea.Cmd {
 	case command == "":
 		m.hint = "type !command to run it (output goes to the agent), or !!command to keep it local"
 		return nil
-	case m.viewing != "":
-		m.hint = "! commands run in the main chat; switch back first"
-		return nil
 	case m.bang != nil:
 		m.hint = "a ! command is already running · Ctrl+C cancels it"
 		return nil
@@ -148,17 +145,14 @@ func bangNote(command, output string) string {
 }
 
 // takeNotes returns what the next message carries in front of the owner's
-// text (farm notes, then ! command outputs) and its label, and clears them.
+// text (! command outputs) and its label, and clears them.
 func (m *Model) takeNotes() (note, label string) {
-	var parts, labels []string
-	if n, l := m.takeFarmNotes(); n != "" {
-		parts, labels = append(parts, n), append(labels, l)
+	if len(m.bangNotes) == 0 {
+		return "", ""
 	}
-	if len(m.bangNotes) > 0 {
-		parts, labels = append(parts, m.bangNotes...), append(labels, "command output")
-		m.bangNotes = nil
-	}
-	return strings.Join(parts, "\n\n"), strings.Join(labels, ", ")
+	note = strings.Join(m.bangNotes, "\n\n")
+	m.bangNotes = nil
+	return note, "command output"
 }
 
 // bangLine is the live-region line while a ! command runs.

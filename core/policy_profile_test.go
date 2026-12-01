@@ -134,7 +134,7 @@ func TestResolve_ProfileSkillWriteAllowed(t *testing.T) {
 	}
 	p.ProfileSkills, p.Writes = f.skills, []WriteRule{{All: []string{"**"}}}
 	if full, err := p.Resolve(skill); err == nil && p.WriteAllowed(full) {
-		t.Fatal("a write-limited policy (farm worker) may write the profile skills")
+		t.Fatal("a write-limited policy may write the profile skills")
 	}
 }
 

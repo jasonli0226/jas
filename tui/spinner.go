@@ -38,27 +38,15 @@ func (m *Model) onTick() tea.Cmd {
 	return m.armTick()
 }
 
-// animating reports whether the loader spins: a run, or the farm planning
-// or starting.
-func (m *Model) animating() bool { return m.running() || m.farmBusy != "" }
-
-// setFarmBusy shows what the farm is doing in the loader until its result
-// arrives, and starts the spinner.
-func (m *Model) setFarmBusy(what string) tea.Cmd {
-	m.farmBusy, m.farmSince = what, m.o.Now()
-	return m.armTick()
-}
+// animating reports whether the loader spins: a run is active.
+func (m *Model) animating() bool { return m.running() }
 
 // loader is the dim line above the input while a run is active: a braille
 // spinner, what the run is doing, and how long it has been running. Empty
 // when idle.
 func (m *Model) loader() string {
 	if !m.running() {
-		if m.farmBusy == "" {
-			return ""
-		}
-		elapsed := formatElapsed(m.o.Now().Sub(m.farmSince))
-		return dimStyle.Render(fmt.Sprintf("%c farm: %s… %s", spinnerFrames[m.frame], m.farmBusy, elapsed))
+		return ""
 	}
 	what := "working…"
 	if m.tr.thinking {

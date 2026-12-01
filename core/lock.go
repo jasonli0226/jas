@@ -25,13 +25,6 @@ func LockPath(path string) (release func() error, err error) {
 	return lockOpen(path, os.O_CREATE|os.O_RDWR)
 }
 
-// LockExisting is LockPath for a lock file that must already exist: it never
-// creates path, so a probe can't recreate a lock file someone just removed.
-// A missing file returns an error matching os.ErrNotExist.
-func LockExisting(path string) (release func() error, err error) {
-	return lockOpen(path, os.O_RDWR)
-}
-
 func lockOpen(path string, flag int) (release func() error, err error) {
 	f, err := os.OpenFile(path, flag, lockFileMode)
 	if err != nil {

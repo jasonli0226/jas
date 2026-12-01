@@ -7,8 +7,9 @@ behind it. Each section names who it's for, the job to be done, and what
 
 Owner day-to-day use (updated 2026-11-03 Asia/Tokyo): **interactive pair
 programming**, **starting a project from instructions / a future scenario or
-spec**, and **studying an existing repo to draft a scenario**. CI/`--json` and
-farm stay first-class strengths; they are not the only lead story.
+spec**, and **studying an existing repo to draft a scenario**. CI/`--json`
+stays a first-class strength: `jas run` is the door a script, CI or another
+agent uses. The farm was removed (#290).
 
 ## 1. Interactive pair programming (`jas` chat — v1)
 
@@ -232,8 +233,9 @@ docker run --rm -e JAS_BASE_URL -e JAS_MODEL -e JAS_API_KEY \
 Exit contract (design §3): `0` final answer · `1` provider/config/internal
 failure · `2` usage error · `3` context full · `4` turn cap · `5` approval
 needed but no TTY · `7` `--max-tokens` / `--timeout` budget · `9` final reply
-cut off at `max_output_tokens` · `130` interrupted (`6` and `8` are farm;
-full table in the [manual](manual.md#exit-codes)). Tool errors alone never
+cut off at `max_output_tokens` · `130` interrupted (`6`: the scenario
+`check` still fails after the fix round; full table in the
+[manual](manual.md#exit-codes)). Tool errors alone never
 fail the run:
 the model sees them as results. The last event, `session_ended`, carries the
 same code.
@@ -248,120 +250,37 @@ fine for your own repo, think twice for third-party PRs.
 **Done when:** the secrets fixture test from design §11 passes under `--json`
 in CI — zero secret values in the transcript and event log.
 
-## 5. Farm: one big task split into parts (experimental MVP)
-
-**Who:** a contributor with a change too big or too slow for one agent.
-**Job:** get it done in parallel, safely and auditably. Farm is not "better
-than one agent" and costs more tokens than one; it pays on decomposable work
-([research](research/farm-multi-agent-community-2026-11.md)).
-
-```sh
-jas farm plan "migrate logging to slog across all packages" -o plan.yaml
-jas farm run plan.yaml          # CI path; `jas farm "<task>"` in one terminal
-```
-
-- A planner agent drafts `plan.yaml`: parts, a role per part (`coder`,
-  `tester`, or the project's own `roles.<name>`), the files each part owns, the
-  order between parts, and the contracts they share. Refusing is the
-  default: small or single-package changes, overlapping ownership or purely
-  serial work get a structured reason, exit 8 and a `jas run` suggestion.
-- The owner reviews and approves (or edits, or asks for a new plan) before
-  any worker starts; the approved plan hash is what CI runs.
-- The supervisor (plain code, no LLM) runs 2–3 parts at a time, each in its
-  own worktree (under `<root>/.jas/worktrees/`, git-excluded) and branch.
-  Each part must pass `part_check` before it counts as done. Workers post typed
-  commitments (owns, interface, blocked, done) to an append-only board,
-  delivered as labelled context, a few rounds at most.
-- A failed part pauses the parts that depend on it and asks the owner:
-  retry, drop, or abort (take over is post-MVP). In CI,
-  `on_failure: drop|abort` decides.
-- An integrator agent merges the branches and fixes the seams; the
-  supervisor then runs the project's `check` — that is the verdict. With
-  `--review` (or `review: true`), a read-only reviewer then checks the
-  integrated diff against the plan. With a TTY the owner merges, keeps or
-  discards; without one the result is kept.
-- In the chat, `/farm "<task>"` does the same with live rows per agent,
-  Ctrl+1–9 to watch one, and approvals in the chat; `jas attach` watches and
-  controls a running farm from another terminal (§7).
-- Budgets are checked before each model call (per worker, farm total,
-  integrator reserve, time limits).
-- Worktrees still share the host FS and `$HOME` — not a sandbox. Per-task
-  containers are v3 (design.md §3.1 / §9).
-
-Good fits: cross-cutting migrations, a feature across layers (core, CLI,
-UI, docs), a batch of small issues grouped by the files they touch. Poor
-fits: debugging one bug, tightly coupled refactors, small tasks.
-
-**Done when:** the integrated branch passes the supervisor's `check` and the
-owner's decision is recorded — nothing merges without one. Full design:
-[design/2026-11-02-farm-design.md](design/2026-11-02-farm-design.md).
-
-## 6. Spec-driven work, alone or with farm (proposed)
+## 5. Spec-driven work (proposed)
 
 **Who:** anyone starting a new app or a sizeable feature. **Job:** turn a
-vague idea into a checked spec, then build it section by section — with one
-agent, or with farm when the work splits cleanly.
+vague idea into a checked spec, then build it section by section with one
+agent.
 
 ```sh
 jas spec spec.md                                    # grill-me interview → approved spec
 jas spec --check spec.md                            # CI: exit 0, or 2 with open questions
 jas run --spec spec.md --phase scaffold             # skeleton; jas runs `check`
 jas run --spec spec.md --section F-todos            # one feature, single agent
-jas farm plan --spec spec.md -o plan.yaml && jas farm run plan.yaml   # split by sections
 ```
 
-In chat the same steps are `/spec`, `/spec scaffold`, `/spec section <id>`
-and `/farm --spec spec.md` (live row per part, `/farm attach <part>`).
+In chat the same steps are `/spec`, `/spec scaffold` and `/spec section <id>`.
 
 | Story | Front end | Outcome |
 |---|---|---|
 | As a solo dev, I want jas to grill me one question at a time, so that my spec is concrete enough to build and test. | chat | approved spec, hash logged |
 | As a CI maintainer, I want incomplete specs to fail without model calls, so that I don't pay for vague work. | CLI | exit 2 + open-question list |
-| As a CI maintainer, I want a nightly farm from an approved plan + spec, so that big work progresses without touching `main`. | CLI | exit 0, branch kept |
 | As a repo owner, I want hard caps on PR-triggered section runs, so that a runaway agent stops before overspending. | CLI | exit 7 |
-| As a developer, I want the planner to refuse a split that won't pay and fall back to `jas run`. | both | exit 8 / back to chat |
-| As a team lead, I want to audit a farm from its files. | CLI | manifest + `farm.jsonl` answer who/what/why |
-| As a developer, I want to unblock a stuck worker and scope approvals to one part. | chat | `/farm attach`, "always (part)" |
-| As a developer, I want to drop a failing part, merge the rest, and resume after a crash. | chat | unmet recorded; `/farm resume` |
-| As a developer in a second terminal, I want a warning before editing files a farm part owns. | both | overlap ask / warn / fail |
 
 Fourteen step-by-step walkthroughs (commands, what jas shows, events, exit
 codes) are in the spec-driven-flow spec's
 [User stories & scenarios](design/2026-11-02-spec-driven-flow.md#user-stories--scenarios).
-Speed-ups there (e.g. ~2–3× wall-clock for a web app's first cut with farm)
-are expectations, not measurements; total tokens
-are higher with farm than with one agent.
+Walkthroughs there that use the farm predate its removal (#290).
 
-**Done when:** a spec-driven `--section` run and a spec-driven farm both end
-with every acceptance criterion listed as met (with evidence) or explicitly
+**Done when:** a spec-driven `--section` run ends with every acceptance
+criterion listed as met (with evidence) or explicitly
 unmet, and `check` run by jas passes.
 
-## 7. Attach to a running farm (`jas attach` — shipped)
-
-**Who:** the same contributor, mid-migration. **Job:** see and steer a farm
-that runs in CI, a tmux pane or another chat, and answer its approvals.
-
-```sh
-jas attach                       # the one running farm
-jas attach <farm-id> <part>      # also that part's replies and tool results
-```
-
-Attach prints the status table and then one line per event; from a terminal
-it also takes commands over `~/.jas/run/<farm-id>.sock`: `steer`, `pause`,
-`resume`, `drop`, `stop`, `status`, and answers to pending approvals (the
-first answer wins, from any terminal). In the chat, `/farm attach <part>`
-(or Ctrl+N) does the same inside the window that runs the farm. Ctrl-C
-detaches; the farm keeps running.
-
-**Not yet:** taking a part over at a turn boundary, and resuming a part from
-its event log after the supervisor died (`farm resume`, post-MVP; design:
-[jas attach](design/2026-11-22-jas-attach-design.md) non-goals).
-
-**Done when:** a headless `jas farm run --approval-wait 30m` waits for an
-approval that a later `jas attach` answers, and no mutating tool call is
-re-executed (design §3 side-effect rules).
-
-## 8. Research (opt-in web tools — shipped)
+## 6. Research (opt-in web tools — shipped)
 
 **Who:** a dev writing docs or evaluating a dependency. **Job:** pull real
 answers from the web into a task, scrubbed like any other tool output.
@@ -386,7 +305,7 @@ tools are on, the default approve level rises to `shell` unless you set
 **Done when:** the answer cites fetched URLs, and redaction (§9) has applied
 to every fetched page before it entered the transcript.
 
-## 9. Learning: turn a session into a skill (partly shipped)
+## 7. Learning: turn a session into a skill (partly shipped)
 
 **Who:** the dev who solved something fiddly once. **Job:** turn that
 research session into a reusable skill.
@@ -407,7 +326,7 @@ instead of installed.
 overwrites an existing skill without asking, and nothing web-derived is
 advertised before you approve it.
 
-## 10. Per-project operating rules (v2 scenarios)
+## 8. Per-project operating rules (v2 scenarios)
 
 **Who:** a repo owner. **Job:** version the agent's behavior with the code.
 
@@ -451,5 +370,5 @@ secrets fixture (design §11) passes under this scenario's deny floor.
 - **Not a secret store.** Secrets never enter the transcript (§9), but jas is
   not a vault — blind secret access (v2) proxies *declared* keys only.
 - **Not "pi, but better."** Different jobs: pi optimizes interactive coding
-  product depth; jas keeps chat + project setup on a CI-grade receipt and a
-  narrow farm. Pick by the job (design §14).
+  product depth; jas keeps chat + project setup on a CI-grade receipt that a
+  script or another agent can call. Pick by the job (design §14).

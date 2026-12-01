@@ -49,8 +49,6 @@ type Backend interface {
 	ContextFiles() []ContextFile
 	SkillFiles() map[string]string                // SKILL.md path -> skill name
 	SkillPrompt(name, text string) (string, bool) // redacted user message; false if unknown
-	// Farmer is the farm port; nil when this chat cannot run farms.
-	Farmer() Farmer
 	// DefaultSettingsScope is the write scope /settings uses when none is given
 	// (local).
 	DefaultSettingsScope() string
@@ -116,7 +114,7 @@ type CheckOutcome struct {
 
 // ProfileSwitch is what a profile switch changed. Notices describe what
 // loaded. Live holds the new effective values of the live settings
-// (approve, model, hints, farm_bell, scenario_check) that differ from before the switch;
+// (approve, model, hints, scenario_check) that differ from before the switch;
 // Deferred names the other settings whose effective value changed, which
 // wait for /new.
 type ProfileSwitch struct {

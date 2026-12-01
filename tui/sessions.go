@@ -80,9 +80,6 @@ func (m *Model) banner() []string {
 // banner. The session (context, grants, model) is unchanged. Sequence so
 // the clear runs before the banner print.
 func (m *Model) clearView() tea.Cmd {
-	if m.viewing != "" {
-		return m.flip(m.viewing) // Ctrl+L in an agent view redraws that view
-	}
 	return tea.Sequence(tea.ClearScreen, m.print(m.banner()...))
 }
 
@@ -109,14 +106,13 @@ func (m *Model) clearTerminal() tea.Cmd {
 
 // newSession replaces the current session with a fresh one on m.model.
 // It first rescans skills and project context like /reload (on a
-// goroutine, trust asks through the farm ask UI, m.reloading holding off
+// goroutine, trust asks through the ask UI, m.reloading holding off
 // other backend users), so the fresh session starts on what is on disk
 // now; onNewContext then clears the screen, prints the banner and opens.
 func (m *Model) newSession() tea.Cmd {
 	if m.reloading {
 		return m.notice(waitNotice)
 	}
-	m.backToMain()
 	m.reloading = true
 	send, b := m.send, m.b
 	go func() {
@@ -156,12 +152,12 @@ func (m *Model) onNewContext(msg newContextMsg) tea.Cmd {
 }
 
 // askVia is a trust ask for a backend call on a goroutine: it posts the
-// prompt as a farm question and waits for the owner's answer ("" when the
+// prompt as a question and waits for the owner's answer ("" when the
 // question is cancelled).
 func askVia(send func(tea.Msg)) func(string) string {
 	return func(prompt string) string {
 		ch := make(chan string, 1)
-		send(farmAskMsg{prompt: prompt, reply: ch})
+		send(askMsg{prompt: prompt, reply: ch})
 		ans, ok := <-ch
 		if !ok {
 			return ""
@@ -172,7 +168,6 @@ func askVia(send func(tea.Msg)) func(string) string {
 
 // resumeSession replaces the current session with the saved one at path.
 func (m *Model) resumeSession(path string) tea.Cmd {
-	m.backToMain()
 	b, gate := m.b, m.gate
 	return m.beginOpen(func(ui core.UI) sessionMsg {
 		live, notices, err := b.Resume(path, ui, gate)

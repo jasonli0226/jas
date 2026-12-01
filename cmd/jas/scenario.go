@@ -88,7 +88,7 @@ func scenarioTrustLabel(raw []byte) string {
 }
 
 // resolveScenario applies the trust decision pt to its scenario: nil when
-// there is none or it is untrusted (warned, like farm.yaml), the parse error
+// there is none or it is untrusted (warned), the parse error
 // when the trusted file is invalid. warn may be nil when nothing is warned.
 func resolveScenario(pt projectTrust, warn func(string)) (*scenario.Scenario, error) {
 	switch {
@@ -106,22 +106,12 @@ func resolveScenario(pt projectTrust, warn func(string)) (*scenario.Scenario, er
 }
 
 // invalidScenario is the exit-2 error for a trusted but invalid scenario
-// file (jas run, jas farm), nil otherwise.
+// file (jas run), nil otherwise.
 func (e *env) invalidScenario() error {
 	if e.scenarioErr == nil {
 		return nil
 	}
 	return &core.ExitError{Code: core.ExitUsage, Reason: e.scenarioErr.Error()}
-}
-
-// farmScenario is the scenario's edit checks and project tool for every
-// farm worker and the integrator (the farm's gate asks, so canAsk is true);
-// nil, nil without a scenario.
-func (e *env) farmScenario() ([]scenario.EditCheck, core.Tool) {
-	if e.scenario == nil {
-		return nil, nil
-	}
-	return e.scenario.EditCheck, e.projectTool(true)
 }
 
 // scenarioErrNotice is the chat's notice for an invalid scenario file.

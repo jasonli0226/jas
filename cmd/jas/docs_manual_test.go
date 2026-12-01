@@ -139,6 +139,34 @@ func TestManualSkill_SummaryListsCommands(t *testing.T) {
 	}
 }
 
+// TestDocs_NoFarmFeature fails when the user-facing docs still present the
+// removed farm or jas attach; the manual's Removed section may name them.
+func TestDocs_NoFarmFeature(t *testing.T) {
+	root := filepath.Join("..", "..")
+	for _, path := range []string{
+		filepath.Join(root, "README.md"),
+		filepath.Join(root, "docs", "use-cases.md"),
+		manualPath,
+		filepath.Join("manual", "jas", "SKILL.md"),
+	} {
+		text := readFile(t, path)
+		if i := strings.Index(text, "\n## Removed\n"); i >= 0 {
+			rest := text[i+1:]
+			end := strings.Index(rest[len("## Removed\n"):], "\n## ")
+			if end < 0 {
+				text = text[:i]
+			} else {
+				text = text[:i] + rest[len("## Removed\n")+end:]
+			}
+		}
+		for _, banned := range []string{"jas farm", "jas attach", "`/farm"} {
+			if strings.Contains(text, banned) {
+				t.Errorf("%s still mentions %s", path, banned)
+			}
+		}
+	}
+}
+
 func readFile(t *testing.T, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(path)

@@ -53,7 +53,7 @@ type TurnResult struct {
 	Code   int    // the Exit* code jas run would exit with
 	Reason string
 	// Pool names the token pool that refused a request when Reason is
-	// "tokens", so a farm can tell a part's cap from the farm's.
+	// "tokens", so a caller with chained pools can tell which cap was hit.
 	Pool  string
 	Turns int // model requests for this user message
 	Usage providers.Usage

@@ -15,8 +15,8 @@ const CheckTruncatedMarker = "[earlier output truncated]\n"
 // defaultCheckOutput is the output tail kept when CheckSpec.MaxOutput is 0.
 const defaultCheckOutput = 32 * 1024
 
-// CheckSpec is a project check command jas runs itself (the farm verdict,
-// spec runs): unlike a model's shell call, its exit code decides the outcome.
+// CheckSpec is a project check command jas runs itself (jas run's scenario
+// check, the chat's /check): unlike a model's shell call, its exit code decides the outcome.
 type CheckSpec struct {
 	Cmd       string
 	Dir       string
@@ -59,13 +59,8 @@ func RunCheck(ctx context.Context, s CheckSpec, run func(ctx context.Context, di
 	return r
 }
 
-// LogCheck writes check_ran with the redacted output tail.
-func LogCheck(log EventLog, s CheckSpec, r CheckResult, redact func(string) string) error {
-	return log.Append(EvCheckRan, checkRanData(s, r, redact))
-}
-
-// LogCheckRound is LogCheck for jas run's end-of-run check, with its round
-// (1, or 2 for the check after the fix round).
+// LogCheckRound writes check_ran with the redacted output tail and the
+// check's round (1, or 2 for jas run's check after the fix round).
 func LogCheckRound(log EventLog, s CheckSpec, r CheckResult, redact func(string) string, round int) error {
 	d := checkRanData(s, r, redact)
 	d["round"] = round

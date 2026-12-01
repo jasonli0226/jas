@@ -721,13 +721,11 @@ func TestChat_SettingsModelAcrossProvidersWaitsForNew(t *testing.T) {
 	assert.Eq(t, c.m.model, "m2")
 }
 
-func TestChat_SettingsHintsAndFarmBellApplyLive(t *testing.T) {
+func TestChat_SettingsHintsApplyLive(t *testing.T) {
 	c := newTestChat(t, newTestBackend(t))
-	c.m.o.Hints, c.m.o.FarmBell = true, true
+	c.m.o.Hints = true
 	c.submit("/settings hints false")
-	c.submit("/settings farm_bell false")
 	assert.Eq(t, c.m.o.Hints, false)
-	assert.Eq(t, c.m.o.FarmBell, false)
 	assert.NotContains(t, c.printedText(), "takes effect on /new")
 }
 
@@ -938,24 +936,13 @@ func TestCheck_InHelpAndMenu(t *testing.T) {
 	assert.Eq(t, commandDesc["check"], "run the project check")
 }
 
-func TestCheck_FailOfferIsQuiet(t *testing.T) {
+func TestCheck_FailOffersSend(t *testing.T) {
 	b := newTestBackend(t)
 	b.check = &CheckOutcome{Cmd: "go test ./...", ExitCode: 1}
-	c := newTestChatOpts(t, b, Options{FarmBell: true})
+	c := newTestChat(t, b)
 	c.submit("/check")
 	if c.m.ask == nil {
 		t.Fatal("no send-to-model question")
 	}
-	assert.Eq(t, c.m.bells, 0)
 	c.submit("")
-}
-
-func TestCheck_WaitingOfferClaimsNoFarm(t *testing.T) {
-	b := newTestBackend(t)
-	c := newTestChatOpts(t, b, Options{FarmBell: true})
-	c.m.askPending = append(c.m.askPending, farmAskMsg{prompt: checkSendPrompt, quiet: true})
-	assert.Eq(t, c.m.askStrip(), "")
-	c.m.askPending = append(c.m.askPending, farmAskMsg{prompt: "retry?"})
-	assert.Eq(t, c.m.askStrip(), farmNeedsYou)
-	c.m.askPending = nil
 }

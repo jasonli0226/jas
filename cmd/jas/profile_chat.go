@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/jasonli0226/jas-agent/core"
-	"github.com/jasonli0226/jas-agent/farm"
 	"github.com/jasonli0226/jas-agent/settings"
 	"github.com/jasonli0226/jas-agent/tui"
 )
@@ -17,7 +16,7 @@ const switchProfileSource = settings.Source("/profile")
 
 // liveSettings are the keys the chat applies to a running session (tui
 // applyLive); every other key waits for /new.
-var liveSettings = []string{"approve", "model", "hints", "farm_bell", "scenario_check"}
+var liveSettings = []string{"approve", "model", "hints", "scenario_check"}
 
 // MemoryReport is the /memory text, read fresh from the memory files. A
 // failure is the text, so /memory still answers.
@@ -84,7 +83,6 @@ func (b *chatBackend) SwitchProfile(s *core.Session, name string, ask func(strin
 		return tui.ProfileSwitch{}, err
 	}
 	e := b.e
-	b.publishWorkerProfile()
 	b.publishMemoryGuard()
 	files := contextFilesMeta(e.pc.files)
 	s.SetReadRoots(roots)
@@ -158,52 +156,4 @@ func contextFilesMeta(fs []contextFileMeta) []map[string]any {
 		out[i] = map[string]any{"path": f.Path, "loaded": f.Loaded, "sha256": f.SHA256}
 	}
 	return out
-}
-
-// workerProfile is the chat's profile context as a farm worker starts on it:
-// the resolved profile and its hash (for the receipt), the project context
-// (system prompt, skills, trust), its memory and the read fields of the
-// exec policy. It is never changed once published.
-type workerProfile struct {
-	name      string
-	prof      profileState
-	profHash  string
-	pc        projectContext
-	skillList []skillMeta
-	mem       memoryState
-	// profileSkills, inheritedSkills, profileMemory, homeDeny and readRoots
-	// are ExecPolicy's read exception.
-	profileSkills, profileMemory, homeDeny string
-	inheritedSkills, readRoots             []string
-}
-
-// publishWorkerProfile snapshots env for farm workers started from now on.
-// It runs in the chat's tea.Cmd; workers read it from farm goroutines.
-func (b *chatBackend) publishWorkerProfile() {
-	e := b.e
-	b.workerProf.Store(&workerProfile{
-		name: e.activeProfile(), prof: e.prof, profHash: e.profHash, pc: e.pc, skillList: e.skillList, mem: e.mem,
-		profileSkills: e.policy.ProfileSkills, profileMemory: e.policy.ProfileMemory, homeDeny: e.policy.HomeDeny,
-		inheritedSkills: slices.Clone(e.policy.InheritedSkills), readRoots: slices.Clone(e.policy.ReadRoots),
-	})
-}
-
-// workerSession is farmSession for a chat farm over e (the env the farm
-// started from): each worker starts on the chat's profile as it is when the
-// worker starts, so a profile switch reaches the workers started after it.
-// Workers already running keep theirs.
-func (b *chatBackend) workerSession(e *env) func(farm.WorkerSession) (*core.Session, error) {
-	return func(ws farm.WorkerSession) (*core.Session, error) {
-		p := b.workerProf.Load()
-		if p == nil {
-			return farmSession(e)(ws)
-		}
-		we := *e
-		we.profile, we.prof, we.profHash = p.name, p.prof, p.profHash
-		we.pc, we.skillList, we.mem = p.pc, p.skillList, p.mem
-		ws.Policy.ProfileSkills, ws.Policy.ProfileMemory, ws.Policy.HomeDeny = p.profileSkills, p.profileMemory, p.homeDeny
-		ws.Policy.InheritedSkills = slices.Clone(p.inheritedSkills)
-		ws.Policy.ReadRoots = slices.Clone(p.readRoots)
-		return farmSession(&we)(ws)
-	}
 }

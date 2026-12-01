@@ -12,7 +12,7 @@ import (
 
 // TokenPool caps the tokens a run may spend. Requests reserve their estimate
 // before they are sent and settle to the reported usage afterwards, so
-// concurrent sessions sharing a pool (a farm) can never overshoot it by an
+// concurrent sessions sharing a pool can never overshoot it by an
 // in-flight request. A pool with a parent also holds every reservation in
 // the parent chain.
 type TokenPool struct {

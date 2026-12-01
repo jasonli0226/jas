@@ -73,12 +73,12 @@ func TestChat_CommandAtApprovalPromptKeepsItOpen(t *testing.T) {
 func TestClassifyReply(t *testing.T) {
 	cases := map[string]reply{
 		"y": replyYes, " YES ": replyYes, "n": replyNo, "": replyNo, "no": replyNo,
-		"always": replyAlways, "a": replyAlways, " A ": replyAlways, "farm": replyFarm, "f": replyFree, "no, use make": replyFree, "yep": replyFree,
+		"always": replyAlways, "a": replyAlways, " A ": replyAlways, "farm": replyFree, "f": replyFree, "no, use make": replyFree, "yep": replyFree,
 	}
 	for text, want := range cases {
 		assert.Eq(t, classifyReply(text), want)
 	}
-	assert.Eq(t, replySteers("farm"), true) // only a farm part's prompt offers farm
+	assert.Eq(t, replySteers("farm"), true)
 	assert.Eq(t, replySteers("n"), false)
 }
 

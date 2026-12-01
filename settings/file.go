@@ -212,7 +212,10 @@ func (f File) Unset(key string) (File, error) {
 		return out, nil
 	}
 	if _, ok := LookupKey(key); !ok {
-		return f, unknownKey(key)
+		if _, stored := out.Values[key]; !stored {
+			return f, unknownKey(key)
+		}
+		// a key an older jas wrote (e.g. farm_bell): removing it still works
 	}
 	delete(out.Values, key)
 	return out, nil

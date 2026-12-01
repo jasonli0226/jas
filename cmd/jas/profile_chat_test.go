@@ -9,12 +9,10 @@ import (
 	"testing"
 
 	"github.com/jasonli0226/jas-agent/core"
-	"github.com/jasonli0226/jas-agent/farm"
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/internal/testutil"
 	"github.com/jasonli0226/jas-agent/providers/fake"
 	"github.com/jasonli0226/jas-agent/settings"
-	"github.com/jasonli0226/jas-agent/tools"
 )
 
 // profileChatEnv is testEnv on the default profile, as prepare builds it, with
@@ -199,88 +197,6 @@ func TestChatBackend_SwitchProfileReadException(t *testing.T) {
 	assert.NotContains(t, sent, "OLD-SKILL-BODY-7701")
 }
 
-func TestChatBackend_FarmAfterSwitchUsesNewProfile(t *testing.T) {
-	e, oldSkill, newSkill := profileChatEnv(t)
-	b := &chatBackend{e: e}
-	readOld, _ := json.Marshal(map[string]string{"path": oldSkill})
-	readNew, _ := json.Marshal(map[string]string{"path": newSkill})
-	e.provider = &fake.Provider{Turns: []fake.Turn{
-		{Calls: []fake.Call{{Name: "read", Args: string(readOld)}, {Name: "read", Args: string(readNew)}}},
-		{Text: "done"},
-	}}
-	worker := func(newSession func(farm.WorkerSession) (*core.Session, error), base core.ExecPolicy) (*core.Session, string) {
-		path := filepath.Join(t.TempDir(), "events.jsonl")
-		log, err := core.OpenEventLog(path, nil, nil)
-		assert.NoErr(t, err)
-		t.Cleanup(func() { log.Close() })
-		ws := farm.WorkerSession{Part: farm.Part{ID: "a"}, Root: e.root, Log: log, System: "FARM-PART",
-			Tools: tools.ReadOnly(), Policy: farm.WorkerPolicy(base, farm.Role{}, e.root), Gate: core.AllowAll{}}
-		s, err := newSession(ws)
-		assert.NoErr(t, err)
-		t.Cleanup(func() { _ = s.Close("ok", 0) })
-		return s, path
-	}
-
-	// jas farm run: farmSession reads env when the worker starts.
-	_, err := b.SwitchProfile(quietSession(t, e), "ds", nil)
-	assert.NoErr(t, err)
-	s, _ := worker(farmSession(e), e.policy)
-	assert.Contains(t, s.System(), "DS-PROF-RULES")
-	assert.NotContains(t, s.System(), "DEFAULT-PROF-RULES")
-	assert.Contains(t, s.System(), "FARM-PART")
-
-	// The chat's farm runs on a copy of env taken when it starts (farmEnv),
-	// with that copy's policy as the workers' base. A worker started after
-	// a switch still gets the new profile's prompt and read exception.
-	_, err = b.SwitchProfile(quietSession(t, e), "default", nil)
-	assert.NoErr(t, err)
-	started := *b.e
-	_, err = b.SwitchProfile(quietSession(t, e), "ds", nil)
-	assert.NoErr(t, err)
-	s, path := worker(b.workerSession(&started), started.policy)
-	assert.Contains(t, s.System(), "DS-PROF-RULES")
-	assert.Contains(t, s.System(), "newskill")
-	assert.NotContains(t, s.System(), "DEFAULT-PROF-RULES")
-	_, err = s.Send(t.Context(), "read both")
-	assert.NoErr(t, err)
-	assert.NoErr(t, s.Close("ok", 0))
-	var status []string // old, then new
-	for _, ev := range testutil.ReadEvents(t, path) {
-		if ev["type"] == core.EvToolResult {
-			status = append(status, ev["status"].(string))
-		}
-		if ev["type"] == core.EvSessionStarted {
-			assert.Eq(t, ev["profile"], any("ds"))
-		}
-	}
-	assert.Eq(t, len(status), 2)
-	assert.Eq(t, status[1], "ok")
-	if status[0] == "ok" {
-		t.Fatal("a worker started after the switch can read the old profile's skill")
-	}
-}
-
-func TestWorkerContext_UntrustedKeepsProfile(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	mainRoot, worktree, home := t.TempDir(), t.TempDir(), t.TempDir()
-	assert.NoErr(t, os.WriteFile(filepath.Join(mainRoot, "AGENTS.md"), []byte("PROJECT-RULES-5150"), 0o644))
-	assert.NoErr(t, os.WriteFile(filepath.Join(worktree, "AGENTS.md"), []byte("CHANGED-RULES"), 0o644))
-	writeProfile(t, home, "ds", map[string]string{"AGENTS.md": "DS-PROF-RULES"})
-	writeSkill(t, filepath.Join(home, "profiles", "ds", "skills"), "newskill", "Use for new work", "body\n")
-	e := &env{root: mainRoot, home: home, profile: "ds", trust: true, red: newRedactor(""),
-		policy: core.ExecPolicy{Root: mainRoot, Deny: denyPatterns(home)}}
-	_, _, err := e.reloadContext(nil)
-	assert.NoErr(t, err)
-	assert.Contains(t, e.pc.system, "PROJECT-RULES-5150")
-
-	sys, trusted := workerContext(e.pc, mainRoot, worktree)
-	assert.Eq(t, trusted, false)
-	assert.Contains(t, sys, "DS-PROF-RULES")
-	assert.Contains(t, sys, "newskill")
-	assert.NotContains(t, sys, "PROJECT-RULES-5150")
-	assert.NotContains(t, sys, "CHANGED-RULES")
-}
-
 func TestChatBackend_ProfilesAndSetDefault(t *testing.T) {
 	e, _, _ := profileChatEnv(t)
 	b := &chatBackend{e: e}
@@ -425,52 +341,4 @@ func TestChat_SwitchToChainedProfile(t *testing.T) {
 	if toFlat == toChild {
 		t.Fatal("two different profiles logged the same profile_hash")
 	}
-}
-
-func TestFarm_WorkerGetsChainPolicy(t *testing.T) {
-	e, parentSkill := chainChatEnv(t)
-	b := &chatBackend{e: e}
-	read, _ := json.Marshal(map[string]string{"path": parentSkill})
-	// worker starts one worker over host (the env its farm started from)
-	// and has it read the parent's skill.
-	worker := func(host *env, newSession func(farm.WorkerSession) (*core.Session, error)) string {
-		host.provider = &fake.Provider{Turns: []fake.Turn{{Calls: []fake.Call{{Name: "read", Args: string(read)}}}, {Text: "done"}}}
-		base := host.policy
-		path := filepath.Join(t.TempDir(), "events.jsonl")
-		log, err := core.OpenEventLog(path, nil, nil)
-		assert.NoErr(t, err)
-		t.Cleanup(func() { log.Close() })
-		ws := farm.WorkerSession{Part: farm.Part{ID: "a"}, Root: e.root, Log: log, System: "FARM-PART",
-			Tools: tools.ReadOnly(), Policy: farm.WorkerPolicy(base, farm.Role{}, e.root), Gate: core.AllowAll{}}
-		s, err := newSession(ws)
-		assert.NoErr(t, err)
-		_, err = s.Send(t.Context(), "read the parent skill")
-		assert.NoErr(t, err)
-		assert.NoErr(t, s.Close("ok", 0))
-		return path
-	}
-	check := func(path string) {
-		t.Helper()
-		res := eventsOf(t, path, core.EvToolResult)
-		assert.Eq(t, len(res), 1)
-		assert.Eq(t, res[0]["status"], any("ok"))
-		started := eventsOf(t, path, core.EvSessionStarted)[0]
-		assert.Eq(t, started["profile_hash"], any(e.profHash))
-		chain, _ := json.Marshal(started["profile_chain"])
-		assert.Eq(t, string(chain), `["p","c"]`)
-	}
-
-	// The chat's farm: started on default, a worker started after the
-	// switch to c runs on c's snapshot.
-	started := *b.e
-	_, err := b.SwitchProfile(quietSession(t, e), "c", nil)
-	assert.NoErr(t, err)
-	parentDir := filepath.Join(e.home, "profiles", "p", "skills")
-	assert.Eq(t, strings.Join(b.workerProf.Load().inheritedSkills, ","), parentDir)
-	assert.Eq(t, strings.HasPrefix(e.profHash, "sha256:"), true)
-	check(worker(&started, b.workerSession(&started)))
-
-	// jas farm run: workers start from the host env.
-	assert.Eq(t, strings.Join(e.policy.InheritedSkills, ","), parentDir)
-	check(worker(e, farmSession(e)))
 }

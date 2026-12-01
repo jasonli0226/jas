@@ -35,7 +35,7 @@ func (m *Model) cmdProfile(name string) tea.Cmd {
 func (m *Model) setDefaultProfile(name string) tea.Cmd { return m.switchProfile(name, true) }
 
 // switchProfile reloads the live session on profile name. Like cmdReload it
-// runs on a goroutine, with trust asks through the farm ask UI; m.reloading
+// runs on a goroutine, with trust asks through the ask UI; m.reloading
 // holds off every other backend user until profileDoneMsg arrives.
 func (m *Model) switchProfile(name string, asDefault bool) tea.Cmd {
 	if m.reloading || m.running() {
@@ -75,7 +75,7 @@ func (m *Model) onProfileDone(msg profileDoneMsg) tea.Cmd {
 	}
 	// The banner's [Profile] row is already in the scrollback and can't be
 	// rewritten: print a fresh one so the transcript shows the switch.
-	cmds := []tea.Cmd{m.answer(m.tr.Notice(dimStyle.Render("[Profile]") + " " + m.clean(m.profile))...)}
+	cmds := []tea.Cmd{m.print(m.tr.Notice(dimStyle.Render("[Profile]") + " " + m.clean(m.profile))...)}
 	if msg.defaulted {
 		cmds = append(cmds, m.notice("default profile "+m.clean(m.profile)))
 	}

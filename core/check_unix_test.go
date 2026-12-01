@@ -4,14 +4,12 @@ package core_test
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
-	"github.com/jasonli0226/jas-agent/internal/testutil"
 	"github.com/jasonli0226/jas-agent/tools"
 )
 
@@ -43,20 +41,4 @@ func TestRunCheck_KeepsOutputTail(t *testing.T) {
 	if !strings.HasSuffix(strings.TrimSpace(r.Output), "END") || len(r.Output) > 100+len(core.CheckTruncatedMarker) {
 		t.Fatalf("bad tail (%d bytes): %q", len(r.Output), r.Output)
 	}
-}
-
-func TestLogCheck_Redacts(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "events.jsonl")
-	log, err := core.OpenEventLog(path, nil, nil)
-	assert.NoErr(t, err)
-	red := &core.Redactor{Exact: []string{"sk-secret-value-123456"}}
-	s := core.CheckSpec{Cmd: "echo sk-secret-value-123456", Dir: t.TempDir()}
-	r := core.RunCheck(context.Background(), s, tools.RunShell)
-	assert.NoErr(t, core.LogCheck(log, s, r, red.Redact))
-	assert.NoErr(t, log.Close())
-	evs := testutil.ReadEvents(t, path)
-	ev := evs[len(evs)-1]
-	assert.Eq(t, ev["type"], any("check_ran"))
-	assert.NotContains(t, ev["output"].(string), "sk-secret-value-123456")
-	assert.Eq(t, ev["exit_code"], any(0.0))
 }

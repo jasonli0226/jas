@@ -46,11 +46,6 @@ const usage = `usage:
   jas [--continue] [--name T] [--model M] [--profile NAME] [--provider P] [--base-url U] [--approve L] [--max-turns N] [--max-output-tokens N] [--trust-project]
   jas run [--json] [--name T] [--model M] [--profile NAME] [--provider P] [--base-url U] [--approve L] [--max-turns N] [--max-output-tokens N]
           [--max-tokens N] [--timeout D] [--compact] [--trust-project] "task"
-  jas farm plan "task" [-o plan.yaml] [--allow-dirty]
-  jas farm run plan.yaml [--json] [--allow-dirty]
-  jas farm "task"
-  jas farm status|clean|vars
-  jas attach [<farm-id> [<part>]]
   jas config set|get|unset|list|init
   jas profile list [--json] | use <name> | new <name> | show [name]
   jas auth add|list|rm|rotate
@@ -93,16 +88,12 @@ func dispatch(ctx context.Context, args []string) int {
 		return report(profileCmd(args[1:]))
 	case "auth":
 		return report(authCmd(args[1:]))
-	case "farm":
-		return report(farmCmd(ctx, args[1:]))
 	case "memory":
 		return report(memoryCmd(args[1:]))
 	case "sessions":
 		return report(sessionsCmd(args[1:]))
 	case "dream":
 		return report(dreamCmd(ctx, args[1:]))
-	case "attach":
-		return report(attachCmd(ctx, args[1:]))
 	default:
 		fmt.Fprintf(os.Stderr, "jas: unknown command %q\n%s\n", args[0], usage)
 		return core.ExitUsage

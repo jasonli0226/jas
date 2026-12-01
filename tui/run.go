@@ -101,8 +101,6 @@ func (m *Model) startCompact(focus string) tea.Cmd {
 // and compaction rows.
 func (m *Model) onEvent(msg eventMsg) tea.Cmd {
 	switch msg.typ {
-	case EvSuggestFarm:
-		return m.suggestFarm(msg.data)
 	case core.EvUsage:
 		m.usage.prompt = intField(msg.data, "prompt_tokens")
 		m.usage.in += m.usage.prompt
@@ -181,7 +179,7 @@ func (m *Model) onRunDone(msg runDoneMsg) tea.Cmd {
 	fix := m.fixTurn
 	m.fixTurn = false
 	m.queued = nil
-	if m.approval != nil && m.approval.part == "" { // a farm part's prompt stays open
+	if m.approval != nil {
 		m.approval = nil
 		m.restoreInput()
 	}
@@ -215,7 +213,7 @@ func (m *Model) onRunDone(msg runDoneMsg) tea.Cmd {
 		}
 		return tea.Batch(printCmd, m.startRun(follow, shown))
 	}
-	return tea.Batch(closeCmd, printCmd, m.openFarmAsk(), m.turnCheck(msg.res, msg.err, fix, touched))
+	return tea.Batch(closeCmd, printCmd, m.openAsk(), m.turnCheck(msg.res, msg.err, fix, touched))
 }
 
 // restoreQueued puts steering that never reached the model, then follow-ups
@@ -267,9 +265,6 @@ func (m *Model) onCompactDone(msg compactDoneMsg) tea.Cmd {
 // and under a "<tool> <path>" header, in the tool group. One that arrives
 // with no run to answer for is refused at once.
 func (m *Model) onApproval(msg approvalMsg) tea.Cmd {
-	if msg.part != "" {
-		return m.farmApproval(msg)
-	}
 	if m.run == nil {
 		msg.reply <- ""
 		return nil
@@ -296,14 +291,13 @@ func (m *Model) answerApproval() tea.Cmd {
 		m.hint = "answer the approval first (y, N, a or always); commands work after"
 		return nil
 	}
-	part := m.approval.part
-	if part == "" && replySteers(text) { // free text to a farm part is just a denial
+	if replySteers(text) {
 		m.live.Session.Steer(text)
 		m.queued = append(m.queued, text)
 	}
 	m.approval.reply <- text // buffered: the gate waits for exactly one answer
 	m.approval = nil
-	return m.approvalDone(part)
+	return m.approvalDone()
 }
 
 // runNotice is the line printed after a run that did not end ok.
@@ -330,11 +324,7 @@ func runNotice(res core.TurnResult) string {
 // resumes the quit), then closes the session; the program ends after the
 // last print.
 func (m *Model) quit() tea.Cmd {
-	if m.farm.running() && !m.farmQuitting {
-		return m.confirmQuitFarm()
-	}
-	m.viewing = "" // the last blocks print wherever the owner was
-	m.cancelFarmAsks()
+	m.cancelAsks()
 	m.cancelCheck()
 	m.quitting = true
 	if m.bang != nil {

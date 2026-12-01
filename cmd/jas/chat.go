@@ -12,7 +12,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -72,7 +71,7 @@ func chatCmd(ctx context.Context, args []string) error {
 	e.warnUnknownWindow(e.cfg.Model)
 	return chatExit(ctx, tui.Run(ctx, &chatBackend{e: e, memFresh: true}, tui.Options{
 		Level: e.level, Model: e.cfg.Model, Root: e.root, Windows: runtime.GOOS == "windows", Version: version,
-		Continue: ca.cont, Name: ca.name, Now: time.Now, Redact: e.red.Redact, FarmBell: e.cfg.FarmBell,
+		Continue: ca.cont, Name: ca.name, Now: time.Now, Redact: e.red.Redact,
 		Hints: e.cfg.Hints, WebTools: e.cfg.WebTools,
 	}, os.Stdin, os.Stdout))
 }
@@ -168,12 +167,7 @@ func parseChat(args []string) (chatArgs, error) {
 // chatBackend is the chat's tui.Backend over the real settings, provider,
 // redaction, trust decision and skills.
 type chatBackend struct {
-	e          *env
-	farmerOnce sync.Once
-	farmer     *chatFarmer
-	// workerProf is the profile context farm workers start on, published
-	// after each /reload and profile switch; nil: what the farm started with.
-	workerProf atomic.Pointer[workerProfile]
+	e *env
 	// memGuard is the chat's memory write guard, republished with the
 	// memory each new session, /reload and profile switch loads; nil: off.
 	memGuard atomic.Pointer[memory.Guard]
@@ -194,9 +188,7 @@ func (b *chatBackend) loadSessionMemory() []string {
 		b.memFresh = false
 		return nil
 	}
-	notices := b.e.refreshMemory()
-	b.publishWorkerProfile()
-	return notices
+	return b.e.refreshMemory()
 }
 
 // publishMemoryGuard makes env's memory the one the chat's sessions check
@@ -338,8 +330,6 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 	ui = core.NewRedactingUI(ui, e.red.Redact)
 	log = core.NewUILog(log, ui)
 	toolset := e.scenarioTools(true) // the chat asks for an approve: always tool
-	b.Farmer()                       // sets b.farmer
-	toolset = append(toolset, suggestFarm{ui: ui, available: b.farmer.Available, tree: b.farmer.TreeReady})
 	b.publishMemoryGuard()
 	exec := &core.Executor{
 		Reg:    core.NewRegistry(toolset...),
@@ -710,14 +700,13 @@ func (b *chatBackend) ReloadContext(ask func(string) string) ([]string, error) {
 	return notices, nil
 }
 
-// reloadContext is env's reloadContext, then publishes what farm workers and
-// the memory guard start on.
+// reloadContext is env's reloadContext, then publishes the memory guard it
+// starts on.
 func (b *chatBackend) reloadContext(ask func(string) string) (notices, roots []string, err error) {
 	notices, roots, err = b.e.reloadContext(ask)
 	if err != nil {
 		return nil, nil, err
 	}
-	b.publishWorkerProfile()
 	b.publishMemoryGuard()
 	return notices, roots, nil
 }
