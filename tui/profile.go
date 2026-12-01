@@ -13,7 +13,7 @@ import (
 // opens a picker (Ctrl+S also stores the choice as the default profile).
 func (m *Model) cmdProfile(name string) tea.Cmd {
 	if name != "" {
-		return m.switchProfile(name, false)
+		return m.confirmSwitchProfile(name, false)
 	}
 	active := m.profile
 	var items []pickItem
@@ -24,7 +24,7 @@ func (m *Model) cmdProfile(name string) tea.Cmd {
 		}
 		items = append(items, it)
 	}
-	m.openPicker("profile", items, func(n string) tea.Cmd { return m.switchProfile(n, false) })
+	m.openPicker("profile", items, func(n string) tea.Cmd { return m.confirmSwitchProfile(n, false) })
 	m.picker.canDefault = true
 	m.picker.onDefault = m.setDefaultProfile
 	return nil
@@ -32,7 +32,12 @@ func (m *Model) cmdProfile(name string) tea.Cmd {
 
 // setDefaultProfile stores name as the config default profile, then
 // switches this session to it; both run on the switch goroutine.
-func (m *Model) setDefaultProfile(name string) tea.Cmd { return m.switchProfile(name, true) }
+func (m *Model) setDefaultProfile(name string) tea.Cmd { return m.confirmSwitchProfile(name, true) }
+
+// confirmSwitchProfile asks before a switch stops running background tasks.
+func (m *Model) confirmSwitchProfile(name string, asDefault bool) tea.Cmd {
+	return m.confirmStopTasks("switch profile", func() tea.Cmd { return m.switchProfile(name, asDefault) })
+}
 
 // switchProfile reloads the live session on profile name. Like cmdReload it
 // runs on a goroutine, with trust asks through the ask UI; m.reloading

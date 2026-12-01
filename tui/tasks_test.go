@@ -116,6 +116,112 @@ func TestTasks_ListOutputStop(t *testing.T) {
 	c.waitTask(1, "stopped")
 }
 
+// startSleeper starts one running owner job and returns once it is listed.
+func (c *testChat) startSleeper() {
+	c.t.Helper()
+	c.submit("/bg ! sleep 30")
+	assert.Eq(c.t, c.m.live.Tasks.Running(), 1)
+}
+
+func (c *testChat) assertAsk(want string) {
+	c.t.Helper()
+	if c.m.ask == nil {
+		c.t.Fatal("no question open")
+	}
+	assert.Eq(c.t, c.m.ask.prompt, want)
+}
+
+func TestQuit_AsksWithRunningTasks(t *testing.T) {
+	c := newTasksChat(t)
+	c.startSleeper()
+	c.submit("/quit")
+	c.assertAsk("1 task running — stop them and quit? [y/N]")
+	c.submit("n")
+	assert.Eq(t, c.m.quitting, false)
+	assert.Eq(t, c.m.live.Tasks.Running(), 1)
+	assert.Contains(t, c.printedText(), "kept running; nothing changed")
+
+	c.submit("/quit")
+	c.submit("y")
+	assert.Eq(t, c.m.quitting, true)
+	c.waitTask(1, "stopped")
+}
+
+func TestNew_AsksWithRunningTasks(t *testing.T) {
+	c := newTasksChat(t)
+	c.startSleeper()
+	c.submit("/new")
+	c.assertAsk("1 task running — stop them and start a new conversation? [y/N]")
+	c.submit("n")
+	assert.Eq(t, c.m.reloading, false)
+	assert.Eq(t, c.m.live.Tasks.Running(), 1)
+	c.submit("/new")
+	c.submit("y")
+	assert.Eq(t, c.m.reloading, true)
+	c.pumpUntil(func(msg tea.Msg) bool { _, ok := msg.(newContextMsg); return ok })
+}
+
+func TestResume_AsksWithRunningTasks(t *testing.T) {
+	c := newTasksChat(t)
+	c.m.picker = nil
+	c.startSleeper()
+	picked := ""
+	c.m.openPicker("resume", []pickItem{{label: "x", value: "p"}}, func(p string) tea.Cmd {
+		return c.m.confirmStopTasks("resume another session", func() tea.Cmd { picked = p; return nil })
+	})
+	c.key("enter")
+	c.assertAsk("1 task running — stop them and resume another session? [y/N]")
+	c.submit("n")
+	assert.Eq(t, picked, "")
+	c.m.openPicker("resume", []pickItem{{label: "x", value: "p"}}, func(p string) tea.Cmd {
+		return c.m.confirmStopTasks("resume another session", func() tea.Cmd { picked = p; return nil })
+	})
+	c.key("enter")
+	c.submit("y")
+	assert.Eq(t, picked, "p")
+}
+
+func TestProfile_AsksWithRunningTasks(t *testing.T) {
+	b := newTestBackend(t)
+	b.tasks = true
+	b.profiles = []string{"default", "ds"}
+	c := newTestChat(t, b)
+	t.Cleanup(func() { c.m.live.Tasks.StopAll() })
+	c.startSleeper()
+	c.submit("/profile ds")
+	c.assertAsk("1 task running — stop them and switch profile? [y/N]")
+	c.submit("n")
+	assert.Eq(t, c.m.reloading, false)
+}
+
+func TestQuit_NoTasksNoAsk(t *testing.T) {
+	c := newTasksChat(t)
+	c.submit("/quit")
+	assert.Eq(t, c.m.ask == nil, true)
+	assert.Eq(t, c.m.quitting, true)
+}
+
+func TestCtrlC_HintNamesTasks(t *testing.T) {
+	c := newTasksChat(t)
+	c.startSleeper()
+	c.update(ctrlC())
+	assert.Eq(t, c.m.hint, "1 task running — Ctrl-C again stops them and quits")
+	c.update(ctrlC())
+	assert.Eq(t, c.m.quitting, true)
+}
+
+func TestReload_KeepsTasks(t *testing.T) {
+	c := newTasksChat(t)
+	c.startSleeper()
+	c.submit("/reload")
+	assert.Eq(t, c.m.ask == nil, true)
+	c.pumpAsk() // the test backend's trust question, not a stop-tasks one
+	assert.NotContains(t, c.m.ask.prompt, "stop them")
+	c.submit("y")
+	c.pumpUntil(func(msg tea.Msg) bool { _, ok := msg.(reloadDoneMsg); return ok })
+	assert.Eq(t, c.m.live.Tasks.Running(), 1)
+}
+
 func TestTasks_NoManager(t *testing.T) {
 	c := newTestChat(t, newTestBackend(t))
 	c.submit("/tasks")

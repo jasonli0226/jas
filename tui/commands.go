@@ -21,9 +21,11 @@ const (
 
 // commands are the slash commands; /skill:<name> is handled apart.
 var commands = map[string]func(*Model, string) tea.Cmd{
-	"help":     (*Model).cmdHelp,
-	"quit":     func(m *Model, _ string) tea.Cmd { return m.quit() },
-	"new":      func(m *Model, _ string) tea.Cmd { return m.newSession() },
+	"help": (*Model).cmdHelp,
+	"quit": (*Model).cmdQuit,
+	"new": func(m *Model, _ string) tea.Cmd {
+		return m.confirmStopTasks("start a new conversation", m.newSession)
+	},
 	"model":    (*Model).cmdModel,
 	"name":     (*Model).cmdName,
 	"thinking": (*Model).cmdThinking,
@@ -692,6 +694,8 @@ func (m *Model) cmdResume(string) tea.Cmd {
 		}
 		items[i] = pickItem{label: m.clean(in.Started.Local().Format(timeLayout) + " " + label), value: in.Path}
 	}
-	m.openPicker("resume", items, m.resumeSession)
+	m.openPicker("resume", items, func(path string) tea.Cmd {
+		return m.confirmStopTasks("resume another session", func() tea.Cmd { return m.resumeSession(path) })
+	})
 	return nil
 }

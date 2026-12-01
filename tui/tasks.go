@@ -120,6 +120,52 @@ func (m *Model) taskOutput(id string) tea.Cmd {
 	return m.print(blocks...)
 }
 
+// runningTasks counts this session's running background tasks.
+func (m *Model) runningTasks() int {
+	if m.live == nil || m.live.Tasks == nil {
+		return 0
+	}
+	return m.live.Tasks.Running()
+}
+
+// taskCount words n running tasks: "1 task running", "2 tasks running".
+func taskCount(n int) string {
+	if n == 1 {
+		return "1 task running"
+	}
+	return fmt.Sprintf("%d tasks running", n)
+}
+
+const keptRunningNotice = "kept running; nothing changed"
+
+// confirmStopTasks runs then, first asking when background tasks are running:
+// a yes runs then (the old session's close stops the tasks), anything else
+// leaves everything as it was.
+func (m *Model) confirmStopTasks(verb string, then func() tea.Cmd) tea.Cmd {
+	n := m.runningTasks()
+	if n == 0 {
+		return then()
+	}
+	return m.onAsk(askMsg{
+		prompt: fmt.Sprintf("%s — stop them and %s? [y/N]", taskCount(n), verb),
+		then: func(ans string) tea.Cmd {
+			if isYes(ans) {
+				return then()
+			}
+			return m.notice(keptRunningNotice)
+		},
+	})
+}
+
+// cmdQuit quits; an idle chat with running tasks asks first. During a turn it
+// quits at once, like Ctrl-C twice.
+func (m *Model) cmdQuit(string) tea.Cmd {
+	if m.running() {
+		return m.quit()
+	}
+	return m.confirmStopTasks("quit", m.quit)
+}
+
 // taskLine is the transcript line for a task event, "" for one that prints
 // nothing. Labels come from the event: sanitized here.
 func taskLine(typ string, data map[string]any) string {

@@ -204,6 +204,9 @@ func (m *Model) onCtrlC() tea.Cmd {
 		return m.quit()
 	}
 	m.hint = quitHint
+	if n := m.runningTasks(); n > 0 {
+		m.hint = taskCount(n) + " — Ctrl-C again stops them and quits"
+	}
 	return nil
 }
 
