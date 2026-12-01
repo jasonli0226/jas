@@ -1,0 +1,111 @@
+package tasks
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jasonli0226/jas-agent/core"
+)
+
+// resultText is what Deliver hands the agent for a finished task: a header
+// line, then the tail of its log (at most limit bytes, sanitized) in a fence.
+//
+//	[background task #1 finished: shell `sleep 1; echo hi` · done · exit 0 · 1s]
+func resultText(t Task, limit int) string {
+	head := fmt.Sprintf("[background task #%d finished: %s `%s` · %s", t.ID, t.Kind, core.Sanitize(t.Label), t.State)
+	if t.ExitCode != nil {
+		head += fmt.Sprintf(" · exit %d", *t.ExitCode)
+	}
+	head += " · " + formatDuration(t.Ended.Sub(t.Started)) + "]"
+
+	raw, cut, err := readTail(t.LogPath, int64(limit))
+	if err != nil {
+		return head + "\n[could not read the task log: " + core.Sanitize(err.Error()) + "]"
+	}
+	text, trimmed := tailText(raw, limit, cut)
+	if text == "" {
+		return head + "\n(no output)"
+	}
+	if cut || trimmed {
+		head += fmt.Sprintf("\n[… earlier output in task_output %d]", t.ID)
+	}
+	return head + "\n```\n" + text + "\n```"
+}
+
+// formatDuration rounds to whole seconds, or milliseconds under a second.
+func formatDuration(d time.Duration) string {
+	if d < time.Second {
+		return d.Round(time.Millisecond).String()
+	}
+	return d.Round(time.Second).String()
+}
+
+// readTail reads the last limit bytes of the file at path, and reports
+// whether earlier bytes were left out.
+func readTail(path string, limit int64) ([]byte, bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, false, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, false, err
+	}
+	start := max(fi.Size()-limit, 0)
+	b, err := io.ReadAll(io.NewSectionReader(f, start, fi.Size()-start))
+	return b, start > 0, err
+}
+
+// tailText sanitizes the tail b line by line and keeps its last lines within
+// limit bytes. When b was cut from a longer log, the partial first line is
+// dropped so the text starts at a line start. trimmed reports lines dropped
+// here to fit the limit.
+func tailText(b []byte, limit int, cut bool) (text string, trimmed bool) {
+	if cut {
+		for len(b) > 0 && !utf8.RuneStart(b[0]) {
+			b = b[1:]
+		}
+		if i := strings.IndexByte(string(b), '\n'); i >= 0 && i+1 < len(b) {
+			b = b[i+1:]
+		}
+	}
+	s := strings.TrimRight(strings.ToValidUTF8(string(b), "�"), "\n")
+	if s == "" {
+		return "", false
+	}
+	lines := strings.Split(s, "\n")
+	kept, size := []string{}, -1 // -1: no separator before the first kept line
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := core.Sanitize(lines[i])
+		if size+1+len(line) > limit {
+			if len(kept) == 0 {
+				kept = append(kept, lastBytes(line, limit))
+			}
+			trimmed = true
+			break
+		}
+		kept = append(kept, line)
+		size += 1 + len(line)
+	}
+	for i, j := 0, len(kept)-1; i < j; i, j = i+1, j-1 {
+		kept[i], kept[j] = kept[j], kept[i]
+	}
+	return strings.Join(kept, "\n"), trimmed
+}
+
+// lastBytes keeps at most n bytes from the end of s, starting at a rune.
+func lastBytes(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	i := len(s) - n
+	for i < len(s) && !utf8.RuneStart(s[i]) {
+		i++
+	}
+	return s[i:]
+}
