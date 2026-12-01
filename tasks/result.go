@@ -12,11 +12,13 @@ import (
 )
 
 // resultText is what Deliver hands the agent for a finished task: a header
-// line, then the tail of its log (at most limit bytes, sanitized) in a fence.
+// line, then the tail of its log (at most limit bytes, redacted, sanitized)
+// in a fence. redact runs on the raw label and tail, before sanitizing and
+// fitting, as the shell tool's output is redacted before it is shown.
 //
 //	[background task #1 finished: shell `sleep 1; echo hi` · done · exit 0 · 1s]
-func resultText(t Task, limit int) string {
-	head := fmt.Sprintf("[background task #%d finished: %s `%s` · %s", t.ID, t.Kind, core.Sanitize(t.Label), t.State)
+func resultText(t Task, limit int, redact func(string) string) string {
+	head := fmt.Sprintf("[background task #%d finished: %s `%s` · %s", t.ID, t.Kind, core.Sanitize(redact(t.Label)), t.State)
 	if t.ExitCode != nil {
 		head += fmt.Sprintf(" · exit %d", *t.ExitCode)
 	}
@@ -24,9 +26,9 @@ func resultText(t Task, limit int) string {
 
 	raw, cut, err := readTail(t.LogPath, int64(limit))
 	if err != nil {
-		return head + "\n[could not read the task log: " + core.Sanitize(err.Error()) + "]"
+		return head + "\n[could not read the task log: " + core.Sanitize(redact(err.Error())) + "]"
 	}
-	text, trimmed := tailText(raw, limit, cut)
+	text, trimmed := tailText(redact(lineStart(raw, cut)), limit)
 	if text == "" {
 		return head + "\n(no output)"
 	}
@@ -61,11 +63,9 @@ func readTail(path string, limit int64) ([]byte, bool, error) {
 	return b, start > 0, err
 }
 
-// tailText sanitizes the tail b line by line and keeps its last lines within
-// limit bytes. When b was cut from a longer log, the partial first line is
-// dropped so the text starts at a line start. trimmed reports lines dropped
-// here to fit the limit.
-func tailText(b []byte, limit int, cut bool) (text string, trimmed bool) {
+// lineStart is b as valid UTF-8; when b was cut from a longer log, its
+// partial first line is dropped so the text starts at a line start.
+func lineStart(b []byte, cut bool) string {
 	if cut {
 		for len(b) > 0 && !utf8.RuneStart(b[0]) {
 			b = b[1:]
@@ -74,7 +74,13 @@ func tailText(b []byte, limit int, cut bool) (text string, trimmed bool) {
 			b = b[i+1:]
 		}
 	}
-	s := strings.TrimRight(strings.ToValidUTF8(string(b), "�"), "\n")
+	return strings.ToValidUTF8(string(b), "\uFFFD")
+}
+
+// tailText sanitizes s line by line and keeps its last lines within limit
+// bytes. trimmed reports lines dropped here to fit the limit.
+func tailText(s string, limit int) (text string, trimmed bool) {
+	s = strings.TrimRight(s, "\n")
 	if s == "" {
 		return "", false
 	}

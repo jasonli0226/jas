@@ -265,6 +265,22 @@ func TestManager_ResultTailCapped(t *testing.T) {
 	assert.Eq(t, strings.HasPrefix(fenced, "y\n"), true) // cut at a line start
 }
 
+func TestManager_ResultRedacted(t *testing.T) {
+	const secret = "sk-or-v1-abcdefghijklmnopqrstuvwxyz0123"
+	m, log := newManager(t, func(c *Config) {
+		c.Redact = (&core.Redactor{Exact: []string{"hunter2-label"}}).Redact
+	})
+	_, err := m.StartShell("echo key="+secret+" # hunter2-label", 0, "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	text, _ := m.Deliver("message")
+	assert.NotContains(t, text, secret)
+	assert.NotContains(t, text, "hunter2-label") // the label is redacted too
+	assert.Contains(t, text, "[REDACTED:openai_key]")
+	assert.Contains(t, text, "[REDACTED:exact]")
+	assert.Eq(t, text, finished(t, log, 0).Result)
+}
+
 func TestManager_Output(t *testing.T) {
 	m, _ := newManager(t)
 	_, err := m.StartShell("printf abcdefghij", 0, "agent")

@@ -73,6 +73,10 @@ type Config struct {
 	Now     func() time.Time
 	NextID  int                // 1 + ReplayState.MaxTaskID
 	Pending []core.PendingTask // ReplayState.PendingTasks
+	// Redact scrubs secrets from a result's output and label before it is
+	// held, logged or delivered (the session's Redactor.Redact); nil keeps
+	// the text as is.
+	Redact func(string) string
 }
 
 // job is a task plus what stops and awaits it.
@@ -91,6 +95,7 @@ type Manager struct {
 	policy core.ExecPolicy
 	log    core.EventLog
 	now    func() time.Time
+	redact func(string) string
 
 	mu     sync.Mutex
 	nextID int
@@ -105,12 +110,16 @@ func New(c Config) *Manager {
 		policy: c.Policy,
 		log:    c.Log,
 		now:    c.Now,
+		redact: c.Redact,
 		nextID: max(c.NextID, 1),
 		jobs:   map[int]*job{},
 		held:   append([]core.PendingTask(nil), c.Pending...),
 	}
 	if m.now == nil {
 		m.now = time.Now
+	}
+	if m.redact == nil {
+		m.redact = func(s string) string { return s }
 	}
 	return m
 }
@@ -200,7 +209,7 @@ func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 	t := m.snapshot(j)
 	t.State, t.ExitCode = finishState(code, runErr)
 	t.Ended = m.now()
-	text := resultText(t, m.policy.OutputLimit())
+	text := resultText(t, m.policy.OutputLimit(), m.redact)
 	// Best effort, like the other background appends: there is no caller to
 	// report to, and the result is still held and delivered.
 	_ = m.log.Append(core.EvTaskFinished, core.TaskFinished{
