@@ -232,3 +232,20 @@ func TestResearch_Steer(t *testing.T) {
 		t.Fatalf("Steer on a shell task: %v", err)
 	}
 }
+
+func TestResearch_CutResultNamesOffset(t *testing.T) {
+	const limit = 100
+	report := "\n\n" + strings.Repeat("a", limit) + "REST"
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: report}}}}
+	m, log := researchManager(t, f, func(c *Config) { c.Policy.MaxOutput = limit })
+	_, err := m.StartResearch("long", "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	fin := finished(t, log, 0)
+	assert.Contains(t, fin.Result, "[… rest in task_output 1 from offset 102]")
+	assert.Contains(t, fin.Result, strings.Repeat("a", limit))
+	assert.NotContains(t, fin.Result, "REST")
+	rest, err := m.Output(1, 102, limit)
+	assert.NoErr(t, err)
+	assert.Eq(t, rest, "REST")
+}
