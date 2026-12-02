@@ -2,7 +2,7 @@ package main
 
 import (
 	"io/fs"
-	"path/filepath"
+	"path"
 	"regexp"
 	"strings"
 	"testing"
@@ -19,7 +19,8 @@ func jasRunSkill(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := fs.ReadFile(sub, filepath.Join("jas-run", "SKILL.md"))
+	// embed.FS is slash-only; filepath.Join would yield a backslash on Windows.
+	data, err := fs.ReadFile(sub, path.Join("jas-run", "SKILL.md"))
 	if err != nil {
 		t.Fatalf("read embedded jas-run skill: %v", err)
 	}

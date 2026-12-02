@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -80,6 +81,9 @@ func TestPostWrite_FailRemovesNewFile(t *testing.T) {
 }
 
 func TestPostWrite_KeepsModeOnRestore(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod cannot set the exec bit; only the read-only bit is honored")
+	}
 	root := t.TempDir()
 	path := filepath.Join(root, "run.sh")
 	assert.NoErr(t, os.WriteFile(path, []byte("echo old\n"), 0o755))
