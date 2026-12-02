@@ -67,7 +67,7 @@ type TurnResult struct {
 // need no mutex.
 type Session struct {
 	c        SessionConfig
-	model    string
+	model    string // written under mu, so Model is safe from any goroutine
 	title    string
 	messages []providers.Message
 	ids      []string        // event id per message; "" for tool results
@@ -287,7 +287,9 @@ func (s *Session) MessageIDs() []string {
 // SetModel switches the model for later requests and logs model_changed. The
 // switch happens even if logging fails; the log error is returned.
 func (s *Session) SetModel(model string) error {
+	s.mu.Lock()
 	s.model = model
+	s.mu.Unlock()
 	data := map[string]any{"model": model}
 	for _, k := range []string{"provider", "base_url"} { // a switch stays on the session's endpoint
 		if v, ok := s.c.Meta[k]; ok {
@@ -298,6 +300,14 @@ func (s *Session) SetModel(model string) error {
 		return fmt.Errorf("event log: %w", err)
 	}
 	return nil
+}
+
+// Model is the model later requests use. Unlike SetModel it is safe from
+// any goroutine (a background researcher reads the chat's current model).
+func (s *Session) Model() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.model
 }
 
 // maxTitleRunes caps a session title, like the picker's first-message line.

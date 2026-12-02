@@ -47,7 +47,7 @@ func testGate() *tui.Gate {
 // openResearcher builds researcher 1 through b's factory, logging under dir.
 func openResearcher(t *testing.T, b *chatBackend, dir string) tasks.Researcher {
 	t.Helper()
-	f := b.researchFactory(b.e.provider, "m", testGate())
+	f := b.researchFactory(b.e.provider, func() string { return "m" }, testGate())
 	if f == nil {
 		t.Fatal("no researcher factory for the chat's gate")
 	}
@@ -94,7 +94,7 @@ func TestChatSession_HasResearchTool(t *testing.T) {
 // A gate without ForTask (no chat to park prompts in) turns researchers off.
 func TestResearchFactory_NilWithoutTaskGate(t *testing.T) {
 	b := &chatBackend{e: testEnv(t)}
-	if b.researchFactory(b.e.provider, "m", core.AllowAll{}) != nil {
+	if b.researchFactory(b.e.provider, func() string { return "m" }, core.AllowAll{}) != nil {
 		t.Fatal("researcher factory built for a gate without ForTask")
 	}
 	live, err := b.NewSession("m", core.NewQuietUI(), core.AllowAll{})
@@ -132,7 +132,7 @@ func TestResearchFactory_SessionConfig(t *testing.T) {
 	b := &chatBackend{e: e}
 	prov, err := b.provider(e.cfg.Provider, url)
 	assert.NoErr(t, err)
-	f := b.researchFactory(prov, "m", testGate())
+	f := b.researchFactory(prov, func() string { return "m" }, testGate())
 	dir := t.TempDir()
 	r, err := f(tasks.ResearchSpec{ID: 3, EventsPath: filepath.Join(dir, "3.events.jsonl")})
 	assert.NoErr(t, err)
@@ -223,4 +223,23 @@ func TestResearchFactory_DenyFloor(t *testing.T) {
 	assert.Eq(t, own[0]["status"], main[0]["status"])
 	assert.Eq(t, own[0]["output"], main[0]["output"])
 	assert.NotContains(t, own[0]["output"].(string), "secret")
+}
+
+// A researcher started after /model runs on the chat's current model.
+func TestResearchFactory_FollowsModelSwitch(t *testing.T) {
+	url, bodies := testutil.FakeOpenAI(t, []fake.Turn{{Text: "report"}})
+	e := testEnv(t)
+	e.cfg.BaseURL = url
+	b := &chatBackend{e: e}
+	live, err := b.NewSession("m", core.NewQuietUI(), testGate())
+	assert.NoErr(t, err)
+	assert.NoErr(t, live.Session.SetModel("m2"))
+	task, err := live.Tasks.StartResearch("q", "owner")
+	assert.NoErr(t, err)
+	waitTask(t, live.Tasks, task.ID)
+	assert.NoErr(t, live.Close("ok", 0))
+
+	reqs := bodies()
+	assert.Eq(t, len(reqs), 1)
+	assert.Contains(t, string(reqs[0]), `"model":"m2"`)
 }

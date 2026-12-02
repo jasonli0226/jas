@@ -19,12 +19,14 @@ type taskGater interface {
 	ForTask(id int, waiting func(bool)) core.Gate
 }
 
-// researchFactory builds the chat's researcher sessions on prov and model:
-// read, ls, grep, shell (and the web tools when web_tools is on) under the
+// researchFactory builds the chat's researcher sessions on prov and the
+// model that model returns when each starts (the chat's current one; /model
+// never changes the provider, it refuses a switch to another one): read,
+// ls, grep, shell (and the web tools when web_tools is on) under the
 // chat's policy and redaction, a per-task gate, and an event log of their
 // own that is not shown in the chat. Nil when gate cannot park prompts (no
 // chat to answer them in): researchers are then unavailable.
-func (b *chatBackend) researchFactory(prov providers.Provider, model string, gate core.Gate) func(tasks.ResearchSpec) (tasks.Researcher, error) {
+func (b *chatBackend) researchFactory(prov providers.Provider, model func() string, gate core.Gate) func(tasks.ResearchSpec) (tasks.Researcher, error) {
 	tg, ok := gate.(taskGater)
 	if !ok {
 		return nil
@@ -46,7 +48,7 @@ func (b *chatBackend) researchFactory(prov providers.Provider, model string, gat
 			Filter: e.red.Filter, Redact: e.red.Redact,
 		}
 		s, err := core.NewSession(core.SessionConfig{
-			Provider: prov, Model: model, System: core.BuildSystem(e.pc.system, researchBrief),
+			Provider: prov, Model: model(), System: core.BuildSystem(e.pc.system, researchBrief),
 			Exec: exec, Log: log, UI: core.NewQuietUI(), MaxTurns: e.cfg.MaxTurns,
 			Meta:      map[string]any{"task_id": spec.ID, "kind": "research"},
 			MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort,
