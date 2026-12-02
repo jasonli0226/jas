@@ -130,7 +130,9 @@ model, approval level, context use and token counts.
   to the session log as soon as they finish.
 - **Background tasks**: `/bg ! cmd` (or the agent's `task_shell`) runs a
   command in the background; `/tasks` lists, shows or stops them, and a
-  finished task's result reaches the agent once.
+  finished task's result reaches the agent once — `auto_continue_tasks`
+  picks how: a parked `y/N` prompt (default), an automatic turn, or held
+  for your next message.
 - **Background researchers**: `/bg <question>` (or the agent's
   `task_research`) starts a read-only researcher whose report reaches the
   agent when it ends; its approval prompts wait until the chat is idle.

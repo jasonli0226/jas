@@ -89,7 +89,10 @@ global > default. Keys: `profile`, `provider`, `model`, `base_url`, `approve`,
 `elide_at`, `keep_tool_results`, `cached_token_weight`, `redact_skip_paths`,
 `compact_reserve_tokens`, `compact_keep_tokens`, `compact_model`, `memory`,
 `web_tools`, `search_base_url`, `hints`, `scenario_check`
-(`off` | `turn`: the chat checks after a turn that changed files), per-model
+(`off` | `turn`: the chat checks after a turn that changed files),
+`auto_continue_tasks` (`ask` | `auto` | `never`: how a finished background
+task's result reaches the agent while the chat is idle — parked `y/N`
+prompt, automatic turn, or held for the next message), per-model
 `models.<name>.context_window` and named endpoints
 `providers.<name>.base_url`. Project (`<root>/.jas/config.json`) and local
 (`config.local.json`) files apply only in a trusted project; endpoint keys
