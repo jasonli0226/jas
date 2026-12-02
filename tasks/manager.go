@@ -56,7 +56,7 @@ const kindShell = "shell"
 type Task struct {
 	ID       int
 	Kind     string // "shell"
-	Label    string // the command
+	Label    string // the command, redacted
 	By       string // "agent" | "owner"
 	State    State
 	Started  time.Time
@@ -82,8 +82,9 @@ type Config struct {
 // job is a task plus what stops and awaits it.
 type job struct {
 	Task
-	cancel context.CancelFunc
-	done   chan struct{} // closed once the finish event is logged
+	command string // the command as run; Label is its redacted form
+	cancel  context.CancelFunc
+	done    chan struct{} // closed once the finish event is logged
 }
 
 // Manager owns one chat session's background tasks. One mutex guards jobs
@@ -168,11 +169,12 @@ func (m *Manager) reserve(command, by string, timeout time.Duration) (*job, cont
 	}
 	j := &job{
 		Task: Task{
-			ID: id, Kind: kindShell, Label: command, By: by, State: StateRunning,
+			ID: id, Kind: kindShell, Label: m.redact(command), By: by, State: StateRunning,
 			Started: m.now(), LogPath: filepath.Join(m.dir, strconv.Itoa(id)+".log"),
 		},
-		cancel: cancel,
-		done:   make(chan struct{}),
+		command: command,
+		cancel:  cancel,
+		done:    make(chan struct{}),
 	}
 	m.jobs[id] = j
 	return j, ctx, nil
@@ -202,7 +204,7 @@ func (m *Manager) openLog(j *job) (*logFile, error) {
 // holds the result for Deliver.
 func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 	defer close(j.done)
-	code, runErr := tools.RunShell(ctx, m.policy.Root, j.Label, tools.ShellEnv(m.policy.Env), lf)
+	code, runErr := tools.RunShell(ctx, m.policy.Root, j.command, tools.ShellEnv(m.policy.Env), lf)
 	lf.Close()
 	j.cancel()
 

@@ -489,7 +489,7 @@ Docker recipes.
 | `task_shell` | start a command in the background (chat only): it returns at once with the task id; at most 4 run at a time, each with its own log (`~/.jas/sessions/<id>/tasks/<n>.log`). A finished task's result (state, exit code, output tail) goes to the agent once: after the next tool results in the current turn, or else at the start of your next message. Closing the session stops tasks still running | `shell` (shares `shell`'s grants) |
 | `task_status` | list background tasks, or show one (chat only) | — |
 | `task_output` | read a background task's log so far (chat only) | — |
-| `task_stop` | stop a running background task (chat only) | — |
+| `task_stop` | stop a running background task (chat only) | `mutating` |
 
 File tools are confined to the project and a deny floor (secrets, `~/.jas`,
 session files); the openings in `~/.jas` are the active profile's `skills/`
@@ -975,7 +975,7 @@ one bumps `v`.
 | `dream_undone` | `jas dream undo` restored memory: dream_id |
 | `injected` | text added to a tool-results message: finished background task results in the chat (tasks: their ids); older builds' farm wrote it too |
 | `shell_ran` | your `!` / `!!` command finished: command, output, exit code, error, cancelled, truncated, local (`!!`) |
-| `task_started` | a background task began (chat only, never in `jas run`): task_id, kind (`shell`), label (the command), by (`agent` \| `owner`), log (log file path) |
+| `task_started` | a background task began (chat only, never in `jas run`): task_id, kind (`shell`), label (the command, redacted), by (`agent` \| `owner`), log (log file path) |
 | `task_finished` | a background task ended (chat only, never in `jas run`): task_id, kind, state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code, duration_ms, result (the text handed to the agent) |
 | `task_delivered` | a finished task's result reached the agent (chat only, never in `jas run`): task_id, via (`inject` \| `message`) |
 | `budget_stop` | reason (`tokens` \| `timeout`); for tokens: pool, limit, used (cached prompt tokens at `cached_token_weight`; raw counts are on `usage`), want |

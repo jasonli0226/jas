@@ -111,7 +111,7 @@ func TestTools_Kinds(t *testing.T) {
 	want := []struct {
 		name string
 		kind core.Kind
-	}{{"task_shell", core.Mutating}, {"task_status", core.ReadOnly}, {"task_output", core.ReadOnly}, {"task_stop", core.ReadOnly}}
+	}{{"task_shell", core.Mutating}, {"task_status", core.ReadOnly}, {"task_output", core.ReadOnly}, {"task_stop", core.Mutating}}
 	got := Tools(m)
 	assert.Eq(t, len(got), len(want))
 	for i, w := range want {

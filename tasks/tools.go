@@ -182,7 +182,10 @@ func (taskStop) Name() string { return "task_stop" }
 func (taskStop) Description() string {
 	return "Stop a running background task. A finished or unknown task is an error."
 }
-func (taskStop) Kind() core.Kind { return core.ReadOnly }
+
+// Stopping a job changes the world (it may be the owner's dev server), so
+// task_stop is gated like any other mutating tool.
+func (taskStop) Kind() core.Kind { return core.Mutating }
 func (taskStop) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{` +
 		`"id":{"type":"integer","description":"The task number."}},` +
