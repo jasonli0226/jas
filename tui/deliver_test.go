@@ -130,20 +130,24 @@ func TestDelivery_PlainMessageResolvesPrompt(t *testing.T) {
 }
 
 func TestDelivery_AutoStartsTurnAfterIdle(t *testing.T) {
+	// The resume arm fires as soon as the session opens idle: the held
+	// result goes to the agent with no prompt.
 	c, b := deliverChat(t, "auto")
-	armedDelivery(c)
-	assert.Eq(t, len(b.prov.Requests), 0)
-	c.idle()
 	c.pump()
 	assert.Eq(t, len(b.prov.Requests), 1)
 	assert.Contains(t, requestUser(t, b, 0), "[background task #1 finished")
+	assert.Contains(t, requestUser(t, b, 0), tasks.UntrustedNote)
 	assert.Eq(t, len(taskEvents(t, c.m.live.Path, core.EvTaskDelivered)), 1)
 }
 
 func TestDelivery_AutoDraftHolds(t *testing.T) {
+	// A fresh finish while a draft is in the box parks the auto run until
+	// the draft clears; the resume arm's run is pumped away first.
 	c, _ := deliverChat(t, "auto")
+	c.pump()
 	c.typeText("half a thought")
-	armedDelivery(c)
+	finishWhileIdle(c)
+	assert.Eq(t, c.m.running(), false)
 	c.now = c.now.Add(time.Minute)
 	c.update(parkedTickMsg{})
 	assert.Eq(t, c.m.running(), false) // no run while the draft holds
@@ -157,6 +161,20 @@ func TestDelivery_Never(t *testing.T) {
 	c.update(parkedTickMsg{})
 	assert.Eq(t, len(b.prov.Requests), 0)
 	assert.Eq(t, len(c.m.live.Tasks.Held()), 1)
+}
+
+func TestDelivery_FreeTextAnswerRunsAsMessage(t *testing.T) {
+	// Not y and not n: the typed text is a plain message; the offer's
+	// results ride it in front.
+	c, b := deliverChat(t, "ask")
+	armedDelivery(c)
+	c.submit("please summarize the results")
+	c.pump()
+	assert.Eq(t, len(b.prov.Requests), 1)
+	text := requestUser(t, b, 0)
+	assert.Contains(t, text, "[background task #1 finished")
+	assert.Contains(t, text, "please summarize the results")
+	assert.Eq(t, len(taskEvents(t, c.m.live.Path, core.EvTaskDelivered)), 1)
 }
 
 func TestDelivery_CancelledTurnDoesNotRehold(t *testing.T) {

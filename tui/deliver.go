@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/tasks"
 )
 
@@ -46,6 +47,9 @@ func (m *Model) armDeliveryHeld() tea.Cmd {
 	if m.deliver != nil { // an open offer's snapshot is fixed
 		return nil
 	}
+	if len(m.deliveryPending) > 0 { // a parked offer already covers them
+		return m.openParkedDelivery()
+	}
 	ids := make([]int, len(held))
 	for i, h := range held {
 		ids[i] = h.ID
@@ -65,7 +69,7 @@ func (m *Model) armAutoDelivery() tea.Cmd {
 	if wait := m.typingWait(); wait > 0 {
 		return m.armParkedTick(wait)
 	}
-	return m.openParked()
+	return m.openParkedDelivery()
 }
 
 // liveTasks is the open session's task manager, nil when it has none.
@@ -86,6 +90,9 @@ func (m *Model) openParkedDelivery() tea.Cmd {
 		return nil
 	}
 	if m.autoDeliver {
+		if m.running() || m.approval != nil || m.ask != nil {
+			return nil
+		}
 		if wait := m.typingWait(); wait > 0 {
 			return m.armParkedTick(wait)
 		}
@@ -119,8 +126,10 @@ func (m *Model) autoDeliverIDs() []int {
 
 // answerDelivery answers the open delivery offer with the input's text:
 // y sends the results to the agent (a turn starts on them), anything
-// else keeps them held for the owner's next message. Commands are
-// refused like a researcher's prompt: answer first.
+// else keeps them held — and, since anything but y or a command is a
+// plain message, sends that text as a new run, which the held results
+// ride in front of. Commands are refused like a researcher's prompt:
+// answer first.
 func (m *Model) answerDelivery() tea.Cmd {
 	text := m.submitText()
 	m.input.Reset()
@@ -131,10 +140,27 @@ func (m *Model) answerDelivery() tea.Cmd {
 	offer := m.deliver
 	m.deliver = nil
 	m.restoreInput()
-	if !isYes(text) {
+	if isYes(text) {
+		return tea.Batch(m.deliverRun(offer.ids), m.openPrompts())
+	}
+	// n or no: dismiss; the results stay held for the owner's next message.
+	if a := strings.ToLower(strings.TrimSpace(text)); a == "n" || a == "no" {
 		return m.openPrompts()
 	}
-	return tea.Batch(m.deliverRun(offer.ids), m.openPrompts())
+	// Other free text is a plain message (the offer's results ride it in
+	// front, held as before); empty (bare Enter) just dismisses.
+	m.resolveDelivery()
+	if strings.TrimSpace(text) == "" {
+		return m.openPrompts()
+	}
+	m.hist.add(text)
+	shown := m.tr.User(text)
+	m.tipURL(text)
+	if note, label := m.takeNotes(); note != "" {
+		shown = append(shown, m.tr.Notice(dimStyle.Render("("+label+" attached)"))...)
+		return m.startRun(note+"\n\n"+text, shown)
+	}
+	return tea.Batch(m.startRun(text, shown), m.openPrompts())
 }
 
 // dismissDelivery closes the open delivery offer without an answer (Esc,
@@ -160,7 +186,9 @@ func (m *Model) deliverRun(ids []int) tea.Cmd {
 	m.spawn(false, func(ctx context.Context) tea.Msg {
 		note, _ := tk.DeliverIDs(ids, "message")
 		if note == "" {
-			return nil // a racing delivery took them: nothing to send
+			// A racing delivery took them: nothing to send, but the run must
+			// still end, or the loader spins forever.
+			return runDoneMsg{gen: gen, res: core.TurnResult{Status: "ok"}}
 		}
 		res, err := s.Send(ctx, note)
 		return runDoneMsg{gen: gen, res: res, err: err}

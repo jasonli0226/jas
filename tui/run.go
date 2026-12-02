@@ -235,7 +235,7 @@ func (m *Model) onRunDone(msg runDoneMsg) tea.Cmd {
 		}
 		return tea.Batch(printCmd, m.startRun(follow, shown))
 	}
-	return tea.Batch(closeCmd, printCmd, m.openPrompts(), m.turnCheck(msg.res, msg.err, fix, touched))
+	return tea.Batch(closeCmd, printCmd, m.openPrompts(), m.turnCheck(msg.res, msg.err, fix, touched), m.armDeliveryHeld())
 }
 
 // restoreQueued puts steering that never reached the model, then follow-ups
@@ -279,7 +279,7 @@ func (m *Model) onCompactDone(msg compactDoneMsg) tea.Cmd {
 	if m.quitting {
 		closeCmd = m.closeSession() // before print, so flush waits for the close
 	}
-	return tea.Batch(closeCmd, m.print(m.tr.Notice(line)...), m.openPrompts())
+	return tea.Batch(closeCmd, m.print(m.tr.Notice(line)...), m.openPrompts(), m.armDeliveryHeld())
 }
 
 // onApproval takes an approval prompt. A main-session prompt that arrives
