@@ -338,13 +338,15 @@ func sessionTasks(path string, next int, pending []core.PendingTask) tasks.Confi
 // current trust decision, never from the file. Compaction is on in the chat
 // only; jas run leaves it off. So are background tasks: tc seeds the
 // session's task manager, which logs to the UI-forwarding log so task events
-// reach the transcript, and whose held results go out after a tool-results
-// message (Inject).
+// reach the transcript, whose held results go out after a tool-results
+// message (Inject), and which starts researchers when gate can park their
+// prompts (researchFactory).
 func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, model string, log core.EventLog, ui core.UI, gate core.Gate, tc tasks.Config) (core.SessionConfig, *tasks.Manager) {
 	e := b.e
 	ui = core.NewRedactingUI(ui, e.red.Redact)
 	log = core.NewUILog(log, ui)
 	tc.Policy, tc.Log, tc.Redact = e.policy, log, e.red.Redact
+	tc.Research = b.researchFactory(prov, model, gate)
 	tk := tasks.New(tc)
 	toolset := e.scenarioTools(true) // the chat asks for an approve: always tool
 	toolset = append(toolset, tasks.Tools(tk)...)
