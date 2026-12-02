@@ -44,6 +44,7 @@ type State string
 
 const (
 	StateRunning  State = "running"
+	StateWaiting  State = "waiting" // a researcher's approval is parked
 	StateDone     State = "done"
 	StateFailed   State = "failed"
 	StateStopped  State = "stopped"
@@ -55,8 +56,8 @@ const kindShell = "shell"
 // Task is a snapshot of one background task.
 type Task struct {
 	ID       int
-	Kind     string // "shell"
-	Label    string // the command, redacted
+	Kind     string // "shell" | "research"
+	Label    string // the command or the prompt's first line, redacted
 	By       string // "agent" | "owner"
 	State    State
 	Started  time.Time
@@ -77,12 +78,15 @@ type Config struct {
 	// held, logged or delivered (the session's Redactor.Redact); nil keeps
 	// the text as is.
 	Redact func(string) string
+	// Research builds a researcher's session; nil: researchers unavailable.
+	Research func(ResearchSpec) (Researcher, error)
 }
 
 // job is a task plus what stops and awaits it.
 type job struct {
 	Task
-	command string // the command as run; Label is its redacted form
+	command string        // the command as run, or the research prompt; Label is its redacted form
+	sess    *core.Session // a researcher's session; nil for shell
 	cancel  context.CancelFunc
 	done    chan struct{} // closed once the finish event is logged
 }
@@ -92,11 +96,12 @@ type job struct {
 // the log may block until the chat's event loop reads, and the event loop
 // calls Stop.
 type Manager struct {
-	dir    string
-	policy core.ExecPolicy
-	log    core.EventLog
-	now    func() time.Time
-	redact func(string) string
+	dir      string
+	policy   core.ExecPolicy
+	log      core.EventLog
+	now      func() time.Time
+	redact   func(string) string
+	research func(ResearchSpec) (Researcher, error)
 
 	mu     sync.Mutex
 	nextID int
@@ -107,14 +112,15 @@ type Manager struct {
 // New returns a Manager; c.Pending start out held for Deliver.
 func New(c Config) *Manager {
 	m := &Manager{
-		dir:    c.Dir,
-		policy: c.Policy,
-		log:    c.Log,
-		now:    c.Now,
-		redact: c.Redact,
-		nextID: max(c.NextID, 1),
-		jobs:   map[int]*job{},
-		held:   append([]core.PendingTask(nil), c.Pending...),
+		dir:      c.Dir,
+		policy:   c.Policy,
+		log:      c.Log,
+		now:      c.Now,
+		redact:   c.Redact,
+		research: c.Research,
+		nextID:   max(c.NextID, 1),
+		jobs:     map[int]*job{},
+		held:     append([]core.PendingTask(nil), c.Pending...),
 	}
 	if m.now == nil {
 		m.now = time.Now
@@ -129,7 +135,7 @@ func New(c Config) *Manager {
 // returns at once. timeout 0 means none. It refuses with ErrLimit while
 // MaxRunning tasks run.
 func (m *Manager) StartShell(command string, timeout time.Duration, by string) (Task, error) {
-	j, ctx, err := m.reserve(command, by, timeout)
+	j, ctx, err := m.reserve(kindShell, command, m.redact(command), by, timeout)
 	if err != nil {
 		return Task{}, err
 	}
@@ -152,7 +158,7 @@ func (m *Manager) StartShell(command string, timeout time.Duration, by string) (
 
 // reserve takes the next id and a running slot, under the mutex so the
 // limit holds against concurrent starts.
-func (m *Manager) reserve(command, by string, timeout time.Duration) (*job, context.Context, error) {
+func (m *Manager) reserve(kind, command, label, by string, timeout time.Duration) (*job, context.Context, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.running() >= MaxRunning {
@@ -160,6 +166,10 @@ func (m *Manager) reserve(command, by string, timeout time.Duration) (*job, cont
 	}
 	id := m.nextID
 	m.nextID++
+	ext := ".log"
+	if kind == kindResearch {
+		ext = ".md"
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	if timeout > 0 {
 		var cancelTimeout context.CancelFunc
@@ -169,8 +179,8 @@ func (m *Manager) reserve(command, by string, timeout time.Duration) (*job, cont
 	}
 	j := &job{
 		Task: Task{
-			ID: id, Kind: kindShell, Label: m.redact(command), By: by, State: StateRunning,
-			Started: m.now(), LogPath: filepath.Join(m.dir, strconv.Itoa(id)+".log"),
+			ID: id, Kind: kind, Label: label, By: by, State: StateRunning,
+			Started: m.now(), LogPath: filepath.Join(m.dir, strconv.Itoa(id)+ext),
 		},
 		command: command,
 		cancel:  cancel,
@@ -277,6 +287,10 @@ func (m *Manager) Get(id int) (Task, bool) {
 	return j.Task, true
 }
 
+// live reports whether the job has not ended (running, or a researcher
+// waiting on an approval).
+func (j *job) live() bool { return j.State == StateRunning || j.State == StateWaiting }
+
 // Output reads up to limit bytes of task id's log from offset; offset < 0
 // reads the last limit bytes. limit <= 0 means the policy's output limit.
 func (m *Manager) Output(id int, offset, limit int) (string, error) {
@@ -288,6 +302,9 @@ func (m *Manager) Output(id int, offset, limit int) (string, error) {
 		limit = m.policy.OutputLimit()
 	}
 	f, err := os.Open(t.LogPath)
+	if errors.Is(err, os.ErrNotExist) && t.Kind == kindResearch {
+		return fmt.Sprintf("task #%d is still researching", id), nil
+	}
 	if err != nil {
 		return "", err
 	}
@@ -316,7 +333,7 @@ func (m *Manager) Stop(id int) error {
 		m.mu.Unlock()
 		return ErrUnknown
 	}
-	running, cancel := j.State == StateRunning, j.cancel
+	running, cancel := j.live(), j.cancel
 	m.mu.Unlock()
 	if !running {
 		return fmt.Errorf("task %d is not running", id)
@@ -331,7 +348,7 @@ func (m *Manager) StopAll() {
 	m.mu.Lock()
 	var running []*job
 	for _, j := range m.jobs {
-		if j.State == StateRunning {
+		if j.live() {
 			running = append(running, j)
 		}
 	}
@@ -354,7 +371,7 @@ func (m *Manager) Running() int {
 func (m *Manager) running() int {
 	n := 0
 	for _, j := range m.jobs {
-		if j.State == StateRunning {
+		if j.live() {
 			n++
 		}
 	}
