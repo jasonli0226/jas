@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -10,6 +11,8 @@ import (
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/providers/fake"
+	"github.com/jasonli0226/jas-agent/tasks"
+	"github.com/jasonli0226/jas-agent/tools"
 )
 
 func newTasksChat(t *testing.T) *testChat {
@@ -91,7 +94,7 @@ func TestBg_ErrorPrinted(t *testing.T) {
 func TestBg_WithoutBangHints(t *testing.T) {
 	c := newTasksChat(t)
 	c.submit("/bg")
-	assert.Eq(t, c.m.hint, "/bg ! <command> starts a background shell job")
+	assert.Eq(t, c.m.hint, "/bg <question> starts a researcher · /bg ! <command> a shell job")
 	assert.Eq(t, len(c.m.live.Tasks.List()), 0)
 	c.submit("/bg ! ")
 	assert.Eq(t, len(c.m.live.Tasks.List()), 0)
@@ -327,4 +330,76 @@ func TestResume_ResearchTokensNotDoubled(t *testing.T) {
 	c.pump()
 	got := lastUserText(b.prov.Requests[len(b.prov.Requests)-1])
 	assert.Contains(t, got, "found it")
+}
+
+// withResearcher gives the chat a manager whose researchers answer with turn.
+func withResearcher(t *testing.T, c *testChat, turn fake.Turn) {
+	t.Helper()
+	dir := t.TempDir()
+	log, err := core.OpenEventLog(filepath.Join(dir, "events.jsonl"), nil, nil)
+	assert.NoErr(t, err)
+	mgr := tasks.New(tasks.Config{
+		Dir: filepath.Join(dir, "tasks"), Policy: core.ExecPolicy{Root: dir}, Log: log, NextID: 1,
+		Research: func(spec tasks.ResearchSpec) (tasks.Researcher, error) {
+			rlog, err := core.OpenEventLog(spec.EventsPath, nil, nil)
+			if err != nil {
+				return tasks.Researcher{}, err
+			}
+			ex := &core.Executor{Reg: core.NewRegistry(tools.ReadOnly()...), Policy: core.ExecPolicy{Root: dir}, Gate: core.AllowAll{}, Log: rlog}
+			s, err := core.NewSession(core.SessionConfig{
+				Provider: &fake.Provider{Turns: []fake.Turn{turn}}, Model: "m", System: "research", Exec: ex, Log: rlog,
+				UI: core.NewQuietUI(), MaxTurns: 10, WrapUp: true,
+			})
+			if err != nil {
+				_ = rlog.Close()
+				return tasks.Researcher{}, err
+			}
+			return tasks.Researcher{Session: s, Close: func(status string, code int) error {
+				err := s.Close(status, code)
+				_ = rlog.Close()
+				return err
+			}}, nil
+		},
+	})
+	t.Cleanup(func() {
+		mgr.StopAll()
+		_ = log.Close()
+	})
+	c.m.live.Tasks = mgr
+}
+
+func TestBg_StartsOwnerResearcher(t *testing.T) {
+	c := newTasksChat(t)
+	withResearcher(t, c, fake.Turn{Block: true})
+	c.typeText("/bg how does X work")
+	_, cmd := c.m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	assert.Eq(t, len(c.m.live.Tasks.List()), 0) // the start is the returned Cmd
+	c.run(cmd)
+	list := c.m.live.Tasks.List()
+	assert.Eq(t, len(list), 1)
+	assert.Eq(t, list[0].Kind, "research")
+	assert.Eq(t, list[0].By, "owner")
+	assert.Eq(t, list[0].Label, "how does X work")
+}
+
+func TestBg_ResearchUnavailableWithoutFactory(t *testing.T) {
+	c := newTasksChat(t)
+	c.submit("/bg how does X work")
+	assert.Contains(t, c.printedText(), "researchers are unavailable")
+}
+
+func TestTasks_ResearchOutputShowsReport(t *testing.T) {
+	c := newTasksChat(t)
+	withResearcher(t, c, fake.Turn{Text: "# Findings\nthe answer is 42"})
+	c.submit("/bg what is it")
+	c.waitTask(1, "done")
+	c.submit("/tasks 1")
+	assert.Contains(t, c.printedText(), "the answer is 42")
+}
+
+func TestStatus_TasksWaiting(t *testing.T) {
+	s := statusInfo{Model: "glm", Level: core.ShellOnly, Root: "/x/jas", Tasks: 2, Waiting: 1}
+	assert.Contains(t, ansi.Strip(s.Render(0)), "· 2 tasks (1 waiting)")
+	s.Waiting = 0
+	assert.NotContains(t, ansi.Strip(s.Render(0)), "waiting")
 }

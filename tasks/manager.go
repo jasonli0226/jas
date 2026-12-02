@@ -368,6 +368,19 @@ func (m *Manager) Running() int {
 	return m.running()
 }
 
+// Waiting counts the researchers parked on an approval.
+func (m *Manager) Waiting() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, j := range m.jobs {
+		if j.State == StateWaiting {
+			n++
+		}
+	}
+	return n
+}
+
 func (m *Manager) running() int {
 	n := 0
 	for _, j := range m.jobs {

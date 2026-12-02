@@ -335,9 +335,9 @@ func (m *Model) rule() string {
 }
 
 func (m *Model) statusLine() string {
-	running := 0
+	running, waiting := 0, 0
 	if m.live != nil && m.live.Tasks != nil {
-		running = m.live.Tasks.Running()
+		running, waiting = m.live.Tasks.Running(), m.live.Tasks.Waiting()
 	}
 	if m.hint != "" {
 		return dimStyle.Render(ansi.Truncate(m.hint, m.width, "…"))
@@ -345,7 +345,7 @@ func (m *Model) statusLine() string {
 	return statusInfo{
 		Profile: m.profile, Model: m.model, Level: m.gate.Level(), Prompt: m.usage.prompt, Window: m.window,
 		In: m.usage.in, Out: m.usage.out, Root: m.o.Root, Branch: m.branch, Title: m.title(),
-		Queued: len(m.queued) + len(m.followUps), Tasks: running, ShowThinking: m.tr.ShowThinking,
+		Queued: len(m.queued) + len(m.followUps), Tasks: running, Waiting: waiting, ShowThinking: m.tr.ShowThinking,
 	}.Render(m.width)
 }
 

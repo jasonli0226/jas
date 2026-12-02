@@ -14,9 +14,14 @@ import (
 
 const agentBy = "agent"
 
-// Tools returns the four agent-facing background task tools backed by m.
+// Tools returns the agent-facing background task tools backed by m;
+// task_research only when m can start researchers.
 func Tools(m *Manager) []core.Tool {
-	return []core.Tool{taskShell{m}, taskStatus{m}, taskOutput{m}, taskStop{m}}
+	out := []core.Tool{taskShell{m}}
+	if m.research != nil {
+		out = append(out, taskResearch{m})
+	}
+	return append(out, taskStatus{m}, taskOutput{m}, taskStop{m})
 }
 
 func errRes(format string, a ...any) (core.Result, error) {
@@ -74,6 +79,41 @@ func (t taskShell) Call(_ context.Context, p core.ExecPolicy, args json.RawMessa
 		return errRes("could not start task: %v", err)
 	}
 	return core.Result{Output: fmt.Sprintf("started task #%d (shell): %s. Its result is sent to you when it ends; do not poll. task_output %d shows output so far.", task.ID, a.Command, task.ID)}, nil
+}
+
+type taskResearch struct{ m *Manager }
+
+func (taskResearch) Name() string { return "task_research" }
+func (taskResearch) Description() string {
+	return "Start a background researcher on a self-contained question that would take many reads to answer. The researcher is read-only: it cannot edit files. Its report is sent to you automatically when it ends: do not poll task_status."
+}
+
+// The researcher's own shell calls are gated, so starting one is read-only.
+func (taskResearch) Kind() core.Kind { return core.ReadOnly }
+func (taskResearch) Schema() json.RawMessage {
+	return json.RawMessage(`{"type":"object","properties":{` +
+		`"prompt":{"type":"string","description":"The question to research, with the context the researcher needs."}},` +
+		`"required":["prompt"]}`)
+}
+
+func (t taskResearch) Call(_ context.Context, _ core.ExecPolicy, args json.RawMessage) (core.Result, error) {
+	var a struct {
+		Prompt string `json:"prompt"`
+	}
+	if err := json.Unmarshal(args, &a); err != nil {
+		return errRes("invalid arguments: %v", err)
+	}
+	if strings.TrimSpace(a.Prompt) == "" {
+		return errRes("prompt is required")
+	}
+	task, err := t.m.StartResearch(a.Prompt, agentBy)
+	if err != nil {
+		if errors.Is(err, ErrLimit) || errors.Is(err, ErrNoResearch) {
+			return errRes("%v", err)
+		}
+		return errRes("could not start researcher: %v", err)
+	}
+	return core.Result{Output: fmt.Sprintf("started research task #%d; its report arrives on its own", task.ID)}, nil
 }
 
 type taskStatus struct{ m *Manager }

@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	bgHint        = "/bg ! <command> starts a background shell job"
+	bgHint        = "/bg <question> starts a researcher · /bg ! <command> a shell job"
 	bgLocalHint   = "/bg !! is not supported; use /bg ! <command>"
 	tasksOffHint  = "background tasks are unavailable in this session"
 	ownerTaskBy   = "owner"
@@ -20,6 +20,9 @@ const (
 
 	// defaultTaskKind is the kind of events logged before kinds were named.
 	defaultTaskKind = "shell"
+
+	// kindResearch is the kind of a researcher task.
+	kindResearch = "research"
 )
 
 // taskStartedMsg reports a /bg start: the error is ErrLimit or a start failure.
@@ -33,8 +36,7 @@ func (m *Model) cmdBg(arg string) tea.Cmd {
 		return nil
 	}
 	if !isBang(arg) {
-		m.hint = bgHint
-		return nil
+		return m.bgResearch(strings.TrimSpace(arg))
 	}
 	command, local := parseBang(arg)
 	if local { // a job's result always goes to the agent: !! can't hold
@@ -49,6 +51,20 @@ func (m *Model) cmdBg(arg string) tea.Cmd {
 	// StartShell logs: it runs here, never inside Update.
 	return func() tea.Msg {
 		_, err := tk.StartShell(command, tasks.DefaultShellTimeout, ownerTaskBy)
+		return taskStartedMsg{err: err}
+	}
+}
+
+// bgResearch starts an owner researcher: "/bg <question>".
+func (m *Model) bgResearch(prompt string) tea.Cmd {
+	if prompt == "" {
+		m.hint = bgHint
+		return nil
+	}
+	tk := m.live.Tasks
+	// StartResearch logs: it runs here, never inside Update.
+	return func() tea.Msg {
+		_, err := tk.StartResearch(prompt, ownerTaskBy)
 		return taskStartedMsg{err: err}
 	}
 }
@@ -120,7 +136,8 @@ func (m *Model) taskOutput(id string) tea.Cmd {
 	}
 	blocks := m.tr.Notice(dimStyle.Render(m.clean(tasks.StatusLine(t))))
 	lines := strings.Split(strings.TrimRight(m.o.Redact(out), "\n"), "\n")
-	if skipped := len(lines) - transcriptPreviewLines; skipped > 0 {
+	// A report reads from the top; a shell log from the tail.
+	if skipped := len(lines) - transcriptPreviewLines; skipped > 0 && t.Kind != kindResearch {
 		blocks = append(blocks, dimStyle.Render(fmt.Sprintf("… %d earlier lines", skipped)))
 		lines = lines[skipped:]
 	}
