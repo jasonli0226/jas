@@ -685,8 +685,9 @@ read at start and on `/profile <name>` (even for the active profile), not on
 `show --resolved` are under [`jas profile`](#jas-profile).
 
 - Instructions: each profile's `AGENTS.md` goes in, root first, then the
-  project's. `replace_agents: true` drops the parents' `AGENTS.md` text; it
-  affects instructions only.
+  project's. Each file is capped at 64 KB on its own, so a chain of three
+  can carry up to 192 KB. `replace_agents: true` drops the parents'
+  `AGENTS.md` text; it affects instructions only.
 - Skills: project, then the profile, its parent, … the root, then the built-in
   manual; the first skill of a name wins. `exclude` is cumulative along the
   chain and hides a skill from the catalog only; it is not a security

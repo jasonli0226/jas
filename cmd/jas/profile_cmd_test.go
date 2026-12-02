@@ -218,6 +218,15 @@ func TestProfileShow_RetiredKey(t *testing.T) {
 	assert.Contains(t, out, "max_turns  9  (c)")
 }
 
+// A known key a session never reads from a profile (base_url) is marked too.
+func TestProfileShow_GlobalOnlyKey(t *testing.T) {
+	userHome, _ := chainHome(t, nil, map[string]string{"config.json": `{"base_url":"http://x","max_turns":"9"}`})
+	out, se, code := runJas(t, jasEnv(userHome, "http://127.0.0.1:1"), "profile", "show", "c")
+	ok(t, code == 0, se)
+	assert.Contains(t, out, "base_url  http://x  (ignored: global-only)")
+	assert.Contains(t, out, "max_turns  9\n")
+}
+
 func TestProfileShow_ResolvedBrokenChain(t *testing.T) {
 	userHome, _ := chainHome(t, nil, map[string]string{settings.ProfileMetaFile: "extends: nope\n"})
 	_, se, code := runJas(t, jasEnv(userHome, "http://127.0.0.1:1"), "profile", "show", "c", "--resolved")

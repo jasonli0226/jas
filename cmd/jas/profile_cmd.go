@@ -278,6 +278,8 @@ func profileShow(home string, args []string, resolved bool) error {
 		note := ""
 		if _, known := settings.LookupKey(k); !known { // e.g. farm_bell, written by an older jas
 			note = "  (ignored: not a setting)"
+		} else if settings.CheckWriteScope(k, settings.ScopeProfile) != nil { // e.g. base_url, written by hand
+			note = "  (ignored: global-only)"
 		}
 		fmt.Printf("  %s  %s%s\n", k, file.Values[k], note)
 	}

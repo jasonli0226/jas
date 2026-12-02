@@ -96,8 +96,11 @@ func runCheckHook(e *env, log core.EventLog, changed func() bool) func(ctx conte
 // redacted and safe for a terminal.
 func checkFailedNotice(cmd string, r core.CheckResult, redact func(string) string) string {
 	status := fmt.Sprintf("exit %d", r.ExitCode)
-	if r.TimedOut {
+	switch {
+	case r.TimedOut:
 		status = "timed out"
+	case r.ExitCode < 0:
+		status = "could not run"
 	}
 	return core.SanitizeLine(redact(fmt.Sprintf("jas: check failed: %s (%s); one fix round", cmd, status)))
 }
