@@ -78,8 +78,11 @@ func (m *Model) spawn(compact bool, work func(context.Context) tea.Msg) {
 
 // startRun prints the shown blocks and sends text on a goroutine, which
 // posts runDoneMsg when Send returns. Background task results still held go
-// first in the message; Deliver logs, so it runs on the goroutine.
+// first in the message; Deliver logs, so it runs on the goroutine. The run
+// also resolves every armed delivery offer: the held results ride the
+// message, so the offers must not open after it naming ids already sent.
 func (m *Model) startRun(text string, shown []string) tea.Cmd {
+	m.resolveDelivery()
 	gen, s, tk := m.gen, m.live.Session, m.live.Tasks
 	m.spawn(false, func(ctx context.Context) tea.Msg {
 		if tk != nil {
@@ -117,6 +120,13 @@ func (m *Model) onEvent(msg eventMsg) tea.Cmd {
 		// prints through the transcript only, so a resume never adds them.
 		m.usage.in += intField(msg.data, "in_tokens")
 		m.usage.out += intField(msg.data, "out_tokens")
+		// A task that finished while the chat is idle offers or starts its
+		// delivery per auto_continue_tasks. Replay prints history directly
+		// (History, not Event), so this only sees live finishes.
+		if !m.running() {
+			blocks := m.tr.Event(msg.typ, msg.data, m.o.Now())
+			return tea.Batch(m.print(blocks...), m.armDeliveryHeld())
+		}
 	case core.EvUserMessage:
 		if steer, _ := msg.data["steer"].(bool); steer {
 			m.queued = nil // the loop delivered every queued text at once
@@ -361,9 +371,15 @@ func (m *Model) armParkedTick(d time.Duration) tea.Cmd {
 	return m.after(d, func(time.Time) tea.Msg { return parkedTickMsg{} })
 }
 
-// onParkedTick re-checks the parked prompts.
+// onParkedTick re-checks the parked prompts (researcher approvals and
+// delivery offers).
 func (m *Model) onParkedTick() tea.Cmd {
 	m.parkTickPend = false
+	if m.approval == nil && m.ask == nil && m.deliver == nil {
+		if cmd := m.openParkedDelivery(); cmd != nil {
+			return tea.Batch(cmd, m.openParked())
+		}
+	}
 	return m.openParked()
 }
 
@@ -473,6 +489,7 @@ func runNotice(res core.TurnResult) string {
 func (m *Model) quit() tea.Cmd {
 	m.cancelAsks()
 	m.denyApprovals()
+	m.resolveDelivery() // held results stay held for the next session
 	m.cancelCheck()
 	m.quitting = true
 	if m.bang != nil {

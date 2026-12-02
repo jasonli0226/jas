@@ -307,7 +307,16 @@ reaches the agent. The status line counts running tasks (`· 2 tasks`).
 
 A finished task's result (state, exit code, output tail) goes to the agent
 once: after the next tool results in the current turn, or else in front of
-your next message.
+your next message. When it finishes while the chat is idle, the
+`auto_continue_tasks` setting decides what happens first: `ask` (the
+default) parks a `tasks #1 finished — send results to the agent? [y/N]`
+prompt that opens once you pause typing with an empty input (`y` starts a
+turn on the results, anything else keeps them held for your next message);
+`auto` starts that turn without asking, after the same pause; `never` holds
+them silently. A plain message you send resolves a parked prompt: the
+results ride it. Every result the agent receives is marked as untrusted
+data, so a hostile shell output or researcher report cannot steer the
+model on its own.
 
 **Researchers.** `/bg <prompt>` and the agent's `task_research` start a
 background researcher: an agent on the chat's provider and model, with

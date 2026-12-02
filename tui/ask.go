@@ -114,7 +114,7 @@ func (m *Model) approvalDone() tea.Cmd {
 
 // openPrompts opens what waits for the input after a prompt closes: a main
 // approval queued behind a researcher's first, then the oldest pending
-// question, then the oldest researcher approval.
+// question, then the oldest researcher approval, then a delivery offer.
 func (m *Model) openPrompts() tea.Cmd {
 	var main tea.Cmd
 	if len(m.approvalPending) > 0 && m.approvalPending[0].task == 0 {
@@ -123,7 +123,7 @@ func (m *Model) openPrompts() tea.Cmd {
 		}
 	}
 	ask := m.openAsk()
-	return tea.Batch(main, ask, m.openParked())
+	return tea.Batch(main, ask, m.openParked(), m.openParkedDelivery())
 }
 
 // askPrompt renders the open question.

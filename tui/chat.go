@@ -79,6 +79,14 @@ type Model struct {
 	// lastKey is when the owner last pressed a key or pasted (o.Now): a
 	// researcher's prompt waits until they pause (researcherPromptIdle).
 	lastKey time.Time
+	// deliver is the open delivery offer (a parked prompt asking to send
+	// finished task results to the agent); deliveryPending holds offers
+	// waiting for the same idle-and-empty gate; autoDeliver marks an auto
+	// run armed by auto_continue_tasks: auto, which fires from the parked
+	// tick with no prompt.
+	deliver         *deliverMsg
+	deliveryPending []deliverMsg
+	autoDeliver     bool
 	// parkTickPend is set while a re-check of the parked prompts is armed.
 	parkTickPend bool
 	// after arms a timer (tea.Tick; tests record it instead).
@@ -333,10 +341,13 @@ func (m *Model) pendingView(below int) string {
 // prompt is the slot between the queued list and the input where the
 // approval prompt renders.
 func (m *Model) prompt() string {
-	if m.approval == nil {
-		return m.askPrompt()
+	if m.approval != nil {
+		return boldStyle.Render(ansi.Wrap(m.approval.prompt, m.width, ""))
 	}
-	return boldStyle.Render(ansi.Wrap(m.approval.prompt, m.width, ""))
+	if m.deliver != nil {
+		return boldStyle.Render(ansi.Wrap(m.deliveryPrompt(m.deliver.ids), m.width, ""))
+	}
+	return m.askPrompt()
 }
 
 // rule is the dim horizontal line framing the input above and below.
