@@ -289,14 +289,20 @@ with `via: "inject"`. The removed farm wrote it for board deliveries, with
 `output`, `exit_code`; optional `error` (could not run), `cancelled`,
 `truncated`, `local` (`!!`: never sent to the model). Chat only.
 
-**`task_started`** — a background task began. `task_id`, `kind` (`shell`),
-`label` (the command, redacted), `by` (`agent` or `owner`), `log` (log file path). Chat
-only, never in `jas run`. The field is `task_id`, not `id`, which is the
+**`task_started`** — a background task began. `task_id`, `kind` (`shell` or
+`research`), `label` (the command or the research prompt's first line,
+redacted), `by` (`agent` or `owner`), `log` (the shell log, or the
+researcher's report file). Chat only, never in `jas run`. The field is `task_id`, not `id`, which is the
 event header's.
 
-**`task_finished`** — a background task ended. `task_id`, `kind`, `state`
-(`done`, `failed`, `stopped` or `timed_out`), `duration_ms`, `result` (the
-text handed to the agent); optional `exit_code`. Chat only.
+**`task_finished`** — a background task ended. `task_id`, `kind` (`shell`
+or `research`), `state` (`done`, `failed`, `stopped` or `timed_out`),
+`duration_ms`, `result` (the text handed to the agent); optional
+`exit_code` (shell), `reason` (why a researcher failed: its session's
+free-text stop reason, e.g. `tokens`), `in_tokens` and `out_tokens` (a researcher's prompt and
+completion tokens). Chat only. A researcher's own events are in
+`tasks/<n>.events.jsonl` next to the session's file, in this same format;
+they never appear in the session's log.
 
 **`task_delivered`** — a finished task's result reached the agent. `task_id`,
 `via` (`inject` or `message`). Chat only.

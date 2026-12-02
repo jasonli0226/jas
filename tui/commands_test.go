@@ -946,3 +946,11 @@ func TestCheck_FailOffersSend(t *testing.T) {
 	}
 	c.submit("")
 }
+
+func TestCommandDesc_CoversEveryBuiltin(t *testing.T) {
+	for name := range commands {
+		if _, ok := commandDesc[name]; !ok {
+			t.Errorf("command /%s has no commandDesc entry (the picker would say \"run a skill\")", name)
+		}
+	}
+}

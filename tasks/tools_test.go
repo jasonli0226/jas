@@ -11,6 +11,7 @@ import (
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
 func callTool(t *testing.T, m *Manager, name, args string) core.Result {
@@ -107,11 +108,12 @@ func TestTaskStop_RunningThenFinished(t *testing.T) {
 }
 
 func TestTools_Kinds(t *testing.T) {
-	m, _ := newManager(t)
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Block: true}}}}
+	m, _ := researchManager(t, f)
 	want := []struct {
 		name string
 		kind core.Kind
-	}{{"task_shell", core.Mutating}, {"task_status", core.ReadOnly}, {"task_output", core.ReadOnly}, {"task_stop", core.Mutating}}
+	}{{"task_shell", core.Mutating}, {"task_research", core.ReadOnly}, {"task_status", core.ReadOnly}, {"task_output", core.ReadOnly}, {"task_stop", core.Mutating}}
 	got := Tools(m)
 	assert.Eq(t, len(got), len(want))
 	for i, w := range want {
@@ -121,4 +123,34 @@ func TestTools_Kinds(t *testing.T) {
 			t.Fatalf("%s schema invalid", w.name)
 		}
 	}
+}
+
+func TestTools_NoResearchWithoutFactory(t *testing.T) {
+	m, _ := newManager(t)
+	for _, tl := range Tools(m) {
+		if tl.Name() == "task_research" {
+			t.Fatal("task_research offered without a factory")
+		}
+	}
+	assert.Eq(t, len(Tools(m)), 4)
+}
+
+func TestTaskResearch_EmptyPromptError(t *testing.T) {
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Block: true}}}}
+	m, _ := researchManager(t, f)
+	assert.Eq(t, callTool(t, m, "task_research", `{"prompt":"  "}`).IsError, true)
+	assert.Eq(t, callTool(t, m, "task_research", `{}`).IsError, true)
+	assert.Eq(t, len(m.List()), 0)
+}
+
+func TestTaskResearch_Starts(t *testing.T) {
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "REPORT"}}}}
+	m, _ := researchManager(t, f)
+	r := callTool(t, m, "task_research", `{"prompt":"how does X work"}`)
+	assert.Eq(t, r.IsError, false)
+	assert.Eq(t, r.Output, "started research task #1; its report arrives on its own")
+	task, ok := m.Get(1)
+	assert.Eq(t, ok, true)
+	assert.Eq(t, task.By, "agent")
+	waitIdle(t, m, 5*time.Second)
 }

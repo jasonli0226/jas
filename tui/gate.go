@@ -20,6 +20,7 @@ type (
 		header string     // "<tool> <path>" above the diff
 		diff   *core.Diff // nil: nothing to show
 		reply  chan<- string
+		task   int // 0: the main session; else the researcher's task id
 	}
 	// noticeMsg is a dim line for scrollback.
 	noticeMsg struct{ s string }
@@ -117,6 +118,19 @@ func (g *Gate) Allow(ctx context.Context, t core.Tool, args json.RawMessage, pre
 	if g.covered(t, args) {
 		return core.AutoGranted, nil
 	}
+	msg, reply := g.approval(t, args, preview)
+	g.send(msg)
+	select {
+	case <-ctx.Done():
+		return core.Denied, ctx.Err()
+	case text := <-reply:
+		return g.decide(t, args, text), nil
+	}
+}
+
+// approval builds the prompt for a gated call and the channel its answer
+// arrives on: the one place prompt text is redacted and sanitized.
+func (g *Gate) approval(t core.Tool, args json.RawMessage, preview func() *core.Diff) (approvalMsg, chan string) {
 	var (
 		diff   *core.Diff
 		header string
@@ -128,18 +142,12 @@ func (g *Gate) Allow(ctx context.Context, t core.Tool, args json.RawMessage, pre
 		header = core.Sanitize(g.redact(t.Name())) + " " + core.Sanitize(g.redact(diff.Path))
 	}
 	reply := make(chan string, 1)
-	g.send(approvalMsg{
+	return approvalMsg{
 		prompt: fmt.Sprintf("approve %s: %s? [y/N/always]", core.Sanitize(g.redact(t.Name())), core.SummarizeToolRedacted(t, g.redactArgs(args), g.redact)),
 		header: header,
 		diff:   diff,
 		reply:  reply,
-	})
-	select {
-	case <-ctx.Done():
-		return core.Denied, ctx.Err()
-	case text := <-reply:
-		return g.decide(t, args, text), nil
-	}
+	}, reply
 }
 
 // decide turns the user's answer into a decision, recording an always grant.

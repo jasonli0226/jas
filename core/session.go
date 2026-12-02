@@ -64,10 +64,12 @@ type TurnResult struct {
 // Messages and Close must not overlap; Steer is safe from any goroutine. The
 // chat (tui) runs Send on its own goroutine and refuses /new, /model, /resume
 // and /reload until it returns, so the other calls never run during a Send and
-// need no mutex.
+// need no mutex of their own; only the model is shared beyond that: Model
+// and SetModel take s.mu, so Model is safe from any goroutine (a researcher
+// starting reads the chat's current model).
 type Session struct {
 	c        SessionConfig
-	model    string
+	model    string // written under mu, so Model is safe from any goroutine
 	title    string
 	messages []providers.Message
 	ids      []string        // event id per message; "" for tool results
@@ -287,7 +289,9 @@ func (s *Session) MessageIDs() []string {
 // SetModel switches the model for later requests and logs model_changed. The
 // switch happens even if logging fails; the log error is returned.
 func (s *Session) SetModel(model string) error {
+	s.mu.Lock()
 	s.model = model
+	s.mu.Unlock()
 	data := map[string]any{"model": model}
 	for _, k := range []string{"provider", "base_url"} { // a switch stays on the session's endpoint
 		if v, ok := s.c.Meta[k]; ok {
@@ -298,6 +302,14 @@ func (s *Session) SetModel(model string) error {
 		return fmt.Errorf("event log: %w", err)
 	}
 	return nil
+}
+
+// Model is the model later requests use. Unlike SetModel it is safe from
+// any goroutine (a background researcher reads the chat's current model).
+func (s *Session) Model() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.model
 }
 
 // maxTitleRunes caps a session title, like the picker's first-message line.

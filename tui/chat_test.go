@@ -31,6 +31,9 @@ type testChat struct {
 	now  time.Time
 	quit bool
 	shut bool // shutdown ran; it runs once, as after the program exits
+	// ticks records the parked-prompt re-checks the model armed; tests
+	// deliver parkedTickMsg by hand instead of sleeping.
+	ticks []time.Duration
 }
 
 func newTestChat(t *testing.T, b *testBackend) *testChat {
@@ -67,6 +70,10 @@ func newUnopenedChat(t *testing.T, b *testBackend, o Options) (*testChat, tea.Cm
 	o.Now = func() time.Time { return c.now }
 	c.m = New(b, o)
 	c.m.send = func(msg tea.Msg) { c.msgs <- msg }
+	c.m.after = func(d time.Duration, _ func(time.Time) tea.Msg) tea.Cmd {
+		c.ticks = append(c.ticks, d)
+		return nil
+	}
 	return c, c.m.Init()
 }
 

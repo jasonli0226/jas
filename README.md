@@ -131,6 +131,9 @@ model, approval level, context use and token counts.
 - **Background tasks**: `/bg ! cmd` (or the agent's `task_shell`) runs a
   command in the background; `/tasks` lists, shows or stops them, and a
   finished task's result reaches the agent once.
+- **Background researchers**: `/bg <question>` (or the agent's
+  `task_research`) starts a read-only researcher whose report reaches the
+  agent when it ends; its approval prompts wait until the chat is idle.
 - **`/`** opens the command menu; `/help` lists every command and key.
 - `/model` switches models, `/resume` or `jas --continue` reopens a session,
   `/compact` frees context, `/reload` picks up edited `AGENTS.md` and skills.

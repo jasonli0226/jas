@@ -12,11 +12,17 @@ import (
 )
 
 const (
-	bgHint        = "/bg ! <command> starts a background shell job"
+	bgHint        = "/bg <question> starts a researcher · /bg ! <command> a shell job"
 	bgLocalHint   = "/bg !! is not supported; use /bg ! <command>"
 	tasksOffHint  = "background tasks are unavailable in this session"
 	ownerTaskBy   = "owner"
 	noTasksNotice = "no background tasks"
+
+	// defaultTaskKind is the kind of events logged before kinds were named.
+	defaultTaskKind = "shell"
+
+	// kindResearch is the kind of a researcher task.
+	kindResearch = "research"
 )
 
 // taskStartedMsg reports a /bg start: the error is ErrLimit or a start failure.
@@ -30,8 +36,7 @@ func (m *Model) cmdBg(arg string) tea.Cmd {
 		return nil
 	}
 	if !isBang(arg) {
-		m.hint = bgHint
-		return nil
+		return m.bgResearch(strings.TrimSpace(arg))
 	}
 	command, local := parseBang(arg)
 	if local { // a job's result always goes to the agent: !! can't hold
@@ -46,6 +51,20 @@ func (m *Model) cmdBg(arg string) tea.Cmd {
 	// StartShell logs: it runs here, never inside Update.
 	return func() tea.Msg {
 		_, err := tk.StartShell(command, tasks.DefaultShellTimeout, ownerTaskBy)
+		return taskStartedMsg{err: err}
+	}
+}
+
+// bgResearch starts an owner researcher: "/bg <question>".
+func (m *Model) bgResearch(prompt string) tea.Cmd {
+	if prompt == "" {
+		m.hint = bgHint
+		return nil
+	}
+	tk := m.live.Tasks
+	// StartResearch logs: it runs here, never inside Update.
+	return func() tea.Msg {
+		_, err := tk.StartResearch(prompt, ownerTaskBy)
 		return taskStartedMsg{err: err}
 	}
 }
@@ -111,12 +130,21 @@ func (m *Model) taskOutput(id string) tea.Cmd {
 	if !ok {
 		return m.notice(fmt.Sprintf("unknown task #%d", n))
 	}
-	out, err := m.live.Tasks.Output(n, -1, core.DefaultMaxOutput)
+	offset := -1 // a shell log's tail
+	if t.Kind == kindResearch {
+		offset = 0 // a report reads from its start
+	}
+	out, err := m.live.Tasks.Output(n, offset, core.DefaultMaxOutput)
 	if err != nil {
 		return m.print(errStyle.Render(m.clean(err.Error())))
 	}
 	blocks := m.tr.Notice(dimStyle.Render(m.clean(tasks.StatusLine(t))))
-	lines := strings.Split(strings.TrimRight(m.o.Redact(out), "\n"), "\n")
+	text := m.o.Redact(out)
+	if t.Kind == kindResearch {
+		blocks = append(blocks, reportLines(text, m.tr.Width, m.clean(t.LogPath))...)
+		return m.print(blocks...)
+	}
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
 	if skipped := len(lines) - transcriptPreviewLines; skipped > 0 {
 		blocks = append(blocks, dimStyle.Render(fmt.Sprintf("… %d earlier lines", skipped)))
 		lines = lines[skipped:]
@@ -171,6 +199,14 @@ func (m *Model) cmdQuit(string) tea.Cmd {
 	return m.confirmStopTasks("quit", m.quit)
 }
 
+// taskKind is the event's task kind; old logs carry none and were shell jobs.
+func taskKind(data map[string]any) string {
+	if k, _ := data["kind"].(string); k != "" {
+		return core.Sanitize(k)
+	}
+	return defaultTaskKind
+}
+
 // taskLine is the transcript line for a task event, "" for one that prints
 // nothing. Labels come from the event: sanitized here.
 func taskLine(typ string, data map[string]any) string {
@@ -178,7 +214,7 @@ func taskLine(typ string, data map[string]any) string {
 	switch typ {
 	case core.EvTaskStarted:
 		label, _ := data["label"].(string)
-		line := fmt.Sprintf("▸ shell#%d started: %s", id, core.Sanitize(label))
+		line := fmt.Sprintf("▸ %s#%d started: %s", taskKind(data), id, core.Sanitize(label))
 		if by, _ := data["by"].(string); by == ownerTaskBy {
 			line += " (you)"
 		}
@@ -193,20 +229,51 @@ func taskLine(typ string, data map[string]any) string {
 
 func taskFinishedLine(id int, data map[string]any) string {
 	state, _ := data["state"].(string)
+	name := fmt.Sprintf("%s#%d", taskKind(data), id)
 	dur := (time.Duration(intField(data, "duration_ms")) * time.Millisecond).Round(time.Second)
 	view := fmt.Sprintf(" — /tasks %d to view", id)
 	switch state {
 	case string(tasks.StateDone):
-		return fmt.Sprintf("✓ shell#%d done (%s)%s", id, dur, view)
+		return fmt.Sprintf("✓ %s done (%s)%s", name, dur, view)
 	case string(tasks.StateFailed):
-		if data["exit_code"] == nil { // it could not start: no exit status
-			return fmt.Sprintf("✗ shell#%d failed (%s)%s", id, dur, view)
+		if reason, _ := data["reason"].(string); reason != "" {
+			return fmt.Sprintf("✗ %s failed: %s (%s)%s", name, core.Sanitize(reason), dur, view)
 		}
-		return fmt.Sprintf("✗ shell#%d exit %d (%s)%s", id, intField(data, "exit_code"), dur, view)
+		if data["exit_code"] == nil { // it could not start: no exit status
+			return fmt.Sprintf("✗ %s failed (%s)%s", name, dur, view)
+		}
+		return fmt.Sprintf("✗ %s exit %d (%s)%s", name, intField(data, "exit_code"), dur, view)
 	case string(tasks.StateStopped):
-		return fmt.Sprintf("■ shell#%d stopped (%s)", id, dur)
+		return fmt.Sprintf("■ %s stopped (%s)", name, dur)
 	case string(tasks.StateTimedOut):
-		return fmt.Sprintf("✗ shell#%d timed out (%s)%s", id, dur, view)
+		return fmt.Sprintf("✗ %s timed out (%s)%s", name, dur, view)
 	}
-	return fmt.Sprintf("✗ shell#%d %s (%s)%s", id, core.Sanitize(state), dur, view)
+	return fmt.Sprintf("✗ %s %s (%s)%s", name, core.Sanitize(state), dur, view)
+}
+
+// reportPreviewLines caps the rendered lines /tasks <n> shows of a
+// researcher's report; the rest is in its report file.
+const reportPreviewLines = 40
+
+// reportLines lays a researcher's (already redacted) report out like assistant
+// text, with markdown and tables, capped at reportPreviewLines lines; the
+// more-note names path (already cleaned), the report file.
+func reportLines(report string, width int, path string) []string {
+	var st mdStream
+	raws := st.Feed(cleanText(report) + "\n")
+	if last, ok := st.Flush(); ok {
+		raws = append(raws, last)
+	}
+	var lines []string
+	for i, raw := range raws {
+		if i > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, strings.Split(renderBlock(raw, max(width, 0)), "\n")...)
+	}
+	if more := len(lines) - reportPreviewLines; more > 0 {
+		lines = append(lines[:reportPreviewLines],
+			dimStyle.Render(fmt.Sprintf("… %d more lines — the whole report is in %s", more, path)))
+	}
+	return []string{strings.Join(lines, "\n")}
 }

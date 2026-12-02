@@ -24,6 +24,7 @@ type statusInfo struct {
 	Title   string // session title, "" when unset
 	Queued  int    // steering texts waiting for the run
 	Tasks   int    // running background tasks
+	Waiting int    // of those, researchers waiting on an approval
 
 	ShowThinking bool // /thinking is on
 }
@@ -62,6 +63,9 @@ func (s statusInfo) Render(width int) string {
 			noun = "task"
 		}
 		tail += fmt.Sprintf(" · %d %s", s.Tasks, noun)
+		if s.Waiting > 0 {
+			tail += fmt.Sprintf(" (%d waiting)", s.Waiting)
+		}
 	}
 	line := dimStyle.Render(head) + s.ctxStyle().Render(fmt.Sprintf("%d%%", pct)) + dimStyle.Render(tail)
 	if width > 0 {

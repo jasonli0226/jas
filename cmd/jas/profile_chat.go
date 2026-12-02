@@ -76,10 +76,14 @@ func (b *chatBackend) SwitchProfile(s *core.Session, name string, ask func(strin
 		return tui.ProfileSwitch{}, fmt.Errorf("unknown profile %q", name)
 	}
 	from := b.e.activeProfile()
+	b.envMu.Lock()
 	saved := *b.e
 	sw, roots, err := b.loadSwitch(name, ask)
 	if err != nil {
 		*b.e = saved
+	}
+	b.envMu.Unlock()
+	if err != nil {
 		return tui.ProfileSwitch{}, err
 	}
 	e := b.e

@@ -252,8 +252,9 @@ in the transcript is the full text the model gets.
 | `/settings unset <key>` | remove a setting from local (or `--global` / `--in-profile` / `--project`; global by default in an untrusted project) |
 | `/memory` | show the memory mode, the profile and project memory dirs, index size against the cap and note counts; says why when the dir is ignored. See [Memory](#memory) |
 | `/check` | run the scenario `check` (`check:` in a trusted `.jas/scenario.yaml`) now and print a one-line verdict: `check passed: <cmd> (<time>)` or `check failed: <cmd> (exit N)`; a failure asks `send the output to the model? [y/N]`, and `y` sends the output tail as the next message, worded as `jas run`'s fix round (Ctrl-O shows the tail). Without a check it prints `no check: add check: to .jas/scenario.yaml`. Logs `check_ran` with `round` 1 |
-| `/bg ! <command>` | start a shell command as a background task (`by: owner`, no approval, no deny floor, like `!`). Bare `/bg` hints the form; `/bg !!` is refused (a task's result always goes to the agent). Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
-| `/tasks [n \| stop n]` | list background tasks (one line each, as `task_status`, or `no background tasks`); `/tasks <n>` prints the tail of task n's log (redacted, capped like a `!` preview); `/tasks stop <n>` stops it |
+| `/bg <prompt>` | start a background researcher on the prompt (`by: owner`): a read-only agent whose report goes to the agent when it ends. Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
+| `/bg ! <command>` | start a shell command as a background task (`by: owner`, no approval, no deny floor, like `!`). Bare `/bg` hints both forms; `/bg !!` is refused (a task's result always goes to the agent). Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
+| `/tasks [n \| stop n]` | list background tasks (one line each, as `task_status`, or `no background tasks`); `/tasks <n>` prints the tail of task n's log (redacted, capped like a `!` preview), or the first 40 lines of a researcher's report laid out like a reply (a longer one ends with a note naming its file, `tasks/<n>.md`); `/tasks stop <n>` stops it |
 | `/session` | session file, tokens used, context use |
 | `/thinking` | show or hide the model's thinking |
 | `/approve [level]` | show or set the approval level: `never` \| `shell` \| `mutating` |
@@ -306,7 +307,35 @@ reaches the agent. The status line counts running tasks (`· 2 tasks`).
 
 A finished task's result (state, exit code, output tail) goes to the agent
 once: after the next tool results in the current turn, or else in front of
-your next message. Lifecycle: with tasks running, `/quit`, `/new`, `/resume`
+your next message.
+
+**Researchers.** `/bg <prompt>` and the agent's `task_research` start a
+background researcher: an agent on the chat's provider and model, with
+`read`, `ls`, `grep`, `shell` and (with `web_tools=true`) `web_fetch` and
+`web_search` only, the chat's file confinement, deny floor and redaction,
+and no `write`, `edit`, memory writes or task tools. It is told not to change
+files, but its `shell` calls can, so they are gated at your approval level as
+usual. It has its own budget of 200k tokens (cached prompt tokens count at
+`cached_token_weight`, as for `jas run --max-tokens`) and `max_turns` turns; the request
+that would cross either asks for its final answer with tools off (wrap-up).
+Researchers count toward the 4 running tasks. Its events go to
+`~/.jas/sessions/<id>/tasks/<n>.events.jsonl` (not to the transcript) and its
+report to `tasks/<n>.md`; the report, redacted, is the result that goes to the
+agent. The transcript prints `▸ research#2 started: <first line>` and the end
+line as for shell tasks.
+
+A researcher's approval prompt reads `[research#2] approve shell: …`. The main
+agent's prompts always go first: a researcher's prompt opens only when no
+reply runs, no other prompt is open, the input box is empty and no key was
+pressed for 1.5 seconds (so it never takes the box while you type), and the
+oldest waiting prompt opens first. While it waits, the task
+shows `waiting` in `/tasks` and the status line (`· 2 tasks (1 waiting)`).
+Answers work as for the main agent (`y`, `n`, `a`/`always`, with always
+grants shared with it), except that free text denies the call and steers
+**that researcher**, not the main agent. The one command it takes is
+`/tasks stop <n>`; stopping that researcher withdraws its prompt.
+
+Lifecycle: with tasks running, `/quit`, `/new`, `/resume`
 and `/profile` ask before stopping them; Ctrl-C twice stops them and quits.
 Closing the session stops them.
 
@@ -383,7 +412,7 @@ or `--local` shows the file as written.
 | `max_turns` | 50 | model requests per user message before exit 4 |
 | `max_tool_output` | 32768 | bytes of tool output kept per call |
 | `elide_at` | 0.6 | fraction of the window at which old tool results are elided |
-| `cached_token_weight` | 0.1 | share of a cached prompt token (as the provider reports `cached_tokens`) charged against `--max-tokens`, above 0 and at most 1; 1 charges in full. Requests still reserve the full prompt first, so no cap is crossed |
+| `cached_token_weight` | 0.1 | share of a cached prompt token (as the provider reports `cached_tokens`) charged against `--max-tokens` and a background researcher's budget, above 0 and at most 1; 1 charges in full. Requests still reserve the full prompt first, so no cap is crossed |
 | `keep_tool_results` | 6 | most recent tool results never elided |
 | `redact_skip_paths` | — | comma-separated paths whose content is not redacted |
 | `compact_reserve_tokens` | 16384 | compact when the prompt passes window minus this (never below half the window) |
@@ -490,6 +519,7 @@ Docker recipes.
 | `task_status` | list background tasks, or show one (chat only) | — |
 | `task_output` | read a background task's log so far (chat only) | — |
 | `task_stop` | stop a running background task (chat only) | `mutating` |
+| `task_research` | start a background researcher on a question (chat only): it returns at once with the task id; the researcher's report goes to the agent when it ends. Researchers count toward the 4 running tasks; see [Background tasks](#background-tasks) | — (the researcher's own `shell` calls are gated as usual) |
 
 File tools are confined to the project and a deny floor (secrets, `~/.jas`,
 session files); the openings in `~/.jas` are the active profile's `skills/`
@@ -976,8 +1006,8 @@ one bumps `v`.
 | `dream_undone` | `jas dream undo` restored memory: dream_id |
 | `injected` | text added to a tool-results message: finished background task results in the chat (tasks: their ids); older builds' farm wrote it too |
 | `shell_ran` | your `!` / `!!` command finished: command, output, exit code, error, cancelled, truncated, local (`!!`) |
-| `task_started` | a background task began (chat only, never in `jas run`): task_id, kind (`shell`), label (the command, redacted), by (`agent` \| `owner`), log (log file path) |
-| `task_finished` | a background task ended (chat only, never in `jas run`): task_id, kind, state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code, duration_ms, result (the text handed to the agent) |
+| `task_started` | a background task began (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), label (the command or the prompt's first line, redacted), by (`agent` \| `owner`), log (log or report file path) |
+| `task_finished` | a background task ended (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code, duration_ms, reason (why a researcher failed, e.g. `tokens`), in_tokens and out_tokens (a researcher's token use), result (the text handed to the agent) |
 | `task_delivered` | a finished task's result reached the agent (chat only, never in `jas run`): task_id, via (`inject` \| `message`) |
 | `budget_stop` | reason (`tokens` \| `timeout`); for tokens: pool, limit, used (cached prompt tokens at `cached_token_weight`; raw counts are on `usage`), want |
 | `wrap_up` | reason (`turn_cap` \| `tokens`), max_tokens: `--wrap-up` asked for the final answer at the turn cap, or before the token cap leaves less than one output cap; a cut-off `tokens` reply ends at the token cap (exit 7) |
@@ -1014,6 +1044,8 @@ The farm (`jas farm`, the chat's `/farm`, the `suggest_farm` tool) and
 | `~/.jas/trust.json` | project trust decisions |
 | `~/.jas/sessions/<id>/events.jsonl` | session event logs |
 | `~/.jas/sessions/<id>/tasks/<n>.log` | a background task's output, bounded at 10 MB (the tail is kept) |
+| `~/.jas/sessions/<id>/tasks/<n>.events.jsonl` | a background researcher's own event log (same format as the session's) |
+| `~/.jas/sessions/<id>/tasks/<n>.md` | a background researcher's report (redacted) |
 | `<root>/.jas/config.json`, `config.local.json` | project / local settings |
 | `<root>/.jas/sessions/<id>.json` | live session records (`jas sessions`) |
 | `~/.jas/profiles/<name>/config.json` | a profile's settings (between global and project) |

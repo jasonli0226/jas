@@ -73,8 +73,18 @@ type Model struct {
 	hinted    map[string]bool // hints already shown this chat
 	denials   int             // tool calls denied in a row, for the reason hint
 	approval  *approvalMsg    // the open approval prompt
-	picker    *picker         // the open picker, shown in place of the input
-	onPick    func(value string) tea.Cmd
+	// approvalPending holds approval prompts waiting to open: researcher
+	// prompts oldest first, behind any main-session prompt at the front.
+	approvalPending []approvalMsg
+	// lastKey is when the owner last pressed a key or pasted (o.Now): a
+	// researcher's prompt waits until they pause (researcherPromptIdle).
+	lastKey time.Time
+	// parkTickPend is set while a re-check of the parked prompts is armed.
+	parkTickPend bool
+	// after arms a timer (tea.Tick; tests record it instead).
+	after  func(time.Duration, func(time.Time) tea.Msg) tea.Cmd
+	picker *picker // the open picker, shown in place of the input
+	onPick func(value string) tea.Cmd
 	// onPickCancel runs when the open picker is cancelled (Esc); nil: nothing.
 	onPickCancel func() tea.Cmd
 
@@ -152,7 +162,7 @@ func New(b Backend, o Options) *Model {
 	in.Focus()
 	m := &Model{
 		b: b, o: o, profile: b.Profile(), input: in, width: defaultWidth, model: o.Model,
-		tr: Transcript{Width: defaultWidth, Skills: b.SkillFiles()},
+		tr: Transcript{Width: defaultWidth, Skills: b.SkillFiles()}, after: tea.Tick,
 	}
 	// send is set after New (Run needs the program first), so read it late.
 	m.gate = NewGate(o.Level, o.Windows, o.Redact, func(msg tea.Msg) { m.send(msg) })
@@ -188,6 +198,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m, m.onKey(msg)
 	case tea.PasteMsg:
+		m.lastKey = m.o.Now()
 		if !m.quitting && m.picker == nil {
 			return m, m.onPaste(msg)
 		}
@@ -224,8 +235,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onProfileDone(msg)
 	case tickMsg:
 		return m, m.onTick()
+	case parkedTickMsg:
+		return m, m.onParkedTick()
 	case approvalMsg:
 		return m, m.onApproval(msg)
+	case approvalGoneMsg:
+		return m, m.onApprovalGone(msg)
 	case askMsg:
 		return m, m.onAsk(msg)
 	case taskStartedMsg:
@@ -330,9 +345,9 @@ func (m *Model) rule() string {
 }
 
 func (m *Model) statusLine() string {
-	running := 0
+	running, waiting := 0, 0
 	if m.live != nil && m.live.Tasks != nil {
-		running = m.live.Tasks.Running()
+		running, waiting = m.live.Tasks.Running(), m.live.Tasks.Waiting()
 	}
 	if m.hint != "" {
 		return dimStyle.Render(ansi.Truncate(m.hint, m.width, "…"))
@@ -340,7 +355,7 @@ func (m *Model) statusLine() string {
 	return statusInfo{
 		Profile: m.profile, Model: m.model, Level: m.gate.Level(), Prompt: m.usage.prompt, Window: m.window,
 		In: m.usage.in, Out: m.usage.out, Root: m.o.Root, Branch: m.branch, Title: m.title(),
-		Queued: len(m.queued) + len(m.followUps), Tasks: running, ShowThinking: m.tr.ShowThinking,
+		Queued: len(m.queued) + len(m.followUps), Tasks: running, Waiting: waiting, ShowThinking: m.tr.ShowThinking,
 	}.Render(m.width)
 }
 

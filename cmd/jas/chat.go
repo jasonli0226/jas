@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -173,6 +174,16 @@ func parseChat(args []string) (chatArgs, error) {
 // redaction, trust decision and skills.
 type chatBackend struct {
 	e *env
+	// envMu guards the env fields a researcher's factory reads (cfg, policy,
+	// pc, red) between the chat's writers (/reload, /new's reload,
+	// /profile, settings writes) and the factory, which runs on whatever
+	// starts a researcher. Writers hold it across the whole change, so the
+	// factory never sees half of one. Some writers (SetSetting,
+	// UnsetSetting, SetDefaultModel) run on Update and are safe only
+	// because /settings, /model etc. are refused while m.reloading or the
+	// model is busy; a new Update-side writer must keep that guarantee or
+	// take envMu itself.
+	envMu sync.Mutex
 	// memGuard is the chat's memory write guard, republished with the
 	// memory each new session, /reload and profile switch loads; nil: off.
 	memGuard atomic.Pointer[memory.Guard]
@@ -183,6 +194,15 @@ type chatBackend struct {
 	wrote atomic.Bool
 	// checkLog is the live session's log, for /check's check_ran.
 	checkLog atomic.Pointer[checkLogRef]
+	// main is the live session and its task manager: a researcher of that
+	// manager starts on the session's current model (after /model).
+	main atomic.Pointer[liveRef]
+}
+
+// liveRef is a live session and the task manager it owns.
+type liveRef struct {
+	s  *core.Session
+	tk *tasks.Manager
 }
 
 // loadSessionMemory reloads memory for a session about to start (/new,
@@ -193,6 +213,8 @@ func (b *chatBackend) loadSessionMemory() []string {
 		b.memFresh = false
 		return nil
 	}
+	b.envMu.Lock()
+	defer b.envMu.Unlock()
 	return b.e.refreshMemory()
 }
 
@@ -338,14 +360,17 @@ func sessionTasks(path string, next int, pending []core.PendingTask) tasks.Confi
 // current trust decision, never from the file. Compaction is on in the chat
 // only; jas run leaves it off. So are background tasks: tc seeds the
 // session's task manager, which logs to the UI-forwarding log so task events
-// reach the transcript, and whose held results go out after a tool-results
-// message (Inject).
+// reach the transcript, whose held results go out after a tool-results
+// message (Inject), and which starts researchers when gate can park their
+// prompts (researchFactory).
 func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, model string, log core.EventLog, ui core.UI, gate core.Gate, tc tasks.Config) (core.SessionConfig, *tasks.Manager) {
 	e := b.e
 	ui = core.NewRedactingUI(ui, e.red.Redact)
 	log = core.NewUILog(log, ui)
 	tc.Policy, tc.Log, tc.Redact = e.policy, log, e.red.Redact
-	tk := tasks.New(tc)
+	var tk *tasks.Manager
+	tc.Research = b.researchFactory(prov, b.currentModel(model, &tk), gate)
+	tk = tasks.New(tc)
 	toolset := e.scenarioTools(true) // the chat asks for an approve: always tool
 	toolset = append(toolset, tasks.Tools(tk)...)
 	b.publishMemoryGuard()
@@ -370,6 +395,17 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 	}, tk
 }
 
+// currentModel is the model a researcher of *tk starts on: its session's
+// current one once that session is live, else model (the one it opens on).
+func (b *chatBackend) currentModel(model string, tk **tasks.Manager) func() string {
+	return func() string {
+		if r := b.main.Load(); r != nil && r.tk == *tk {
+			return r.s.Model()
+		}
+		return model
+	}
+}
+
 // injectTasks hands tk's held results to the agent after a tool-results
 // message, logged with the task ids.
 func injectTasks(tk *tasks.Manager) func() (string, map[string]any) {
@@ -386,6 +422,7 @@ func injectTasks(tk *tasks.Manager) func() (string, map[string]any) {
 // their task_finished events land before session_ended.
 func (b *chatBackend) live(provName, path, model string, log core.EventLog, s *core.Session, bud *core.Budget, rec chatRecord, tk *tasks.Manager) *tui.Live {
 	b.checkLog.Store(&checkLogRef{log: log})
+	b.main.Store(&liveRef{s: s, tk: tk})
 	return &tui.Live{
 		Session: s, ID: filepath.Base(filepath.Dir(path)), Path: path, Model: model, Provider: provName, Budget: bud,
 		Tasks: tk,
@@ -513,7 +550,9 @@ func (b *chatBackend) SetDefaultModel(model string) error {
 	}
 	// Keep the reference the user picked (e.g. "openrouter/gpt-5.2"), not the
 	// bare id Build resolves for the wire.
+	b.envMu.Lock()
 	b.e.cfg.Model = model
+	b.envMu.Unlock()
 	return nil
 }
 
@@ -655,13 +694,15 @@ func (b *chatBackend) changeSetting(scope settings.Scope, change func(settings.F
 	if err != nil {
 		return err
 	}
+	b.envMu.Lock()
+	defer b.envMu.Unlock()
 	e.setFile(scope, next)
 	return b.reconfigure()
 }
 
 // reconfigure rebuilds e.cfg, and the exec policy's settings-driven fields,
 // from flags + env + layers after a settings write. Sessions copy both at
-// start, so the change reaches the next /new.
+// start, so the change reaches the next /new. The caller holds envMu.
 func (b *chatBackend) reconfigure() error {
 	cfg, err := settings.Resolve(b.e.flags, os.Getenv, b.e.layers).Build()
 	if err != nil {
@@ -738,7 +779,9 @@ func (b *chatBackend) ReloadContext(ask func(string) string) ([]string, error) {
 // reloadContext is env's reloadContext, then publishes the memory guard it
 // starts on.
 func (b *chatBackend) reloadContext(ask func(string) string) (notices, roots []string, err error) {
+	b.envMu.Lock()
 	notices, roots, err = b.e.reloadContext(ask)
+	b.envMu.Unlock()
 	if err != nil {
 		return nil, nil, err
 	}

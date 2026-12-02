@@ -23,6 +23,7 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 	if m.quitting {
 		return nil
 	}
+	m.lastKey = m.o.Now() // a researcher's prompt waits for a pause
 	k := msg.String()
 	// Native Windows terminals often collapse Shift+Enter to plain Enter
 	// (or ESC+Enter). Poll the physical Shift key like pi and rewrite so
@@ -64,14 +65,21 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.toolExpandOff = 0
 			return nil
 		}
+		var next tea.Cmd
 		if m.approval != nil {
-			m.approval = nil // the cancelled ctx unblocks the gate
-			m.restoreInput()
+			if m.approval.task != 0 {
+				m.approval.reply <- "" // Esc denies a researcher's call; its task runs on
+				m.approval = nil
+				next = m.approvalDone() // no run may end to open what waits
+			} else {
+				m.approval = nil // the cancelled ctx unblocks the gate
+				m.restoreInput()
+			}
 		}
 		if m.run != nil {
 			m.run.cancel()
 		}
-		return nil
+		return next
 	case "ctrl+c":
 		return m.onCtrlC()
 	case "ctrl+q":

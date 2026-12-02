@@ -87,11 +87,11 @@ func (m *Model) answerAsk() tea.Cmd {
 	m.ask = nil
 	if q.then != nil {
 		m.restoreInput()
-		return tea.Batch(q.then(ans), m.openAsk())
+		return tea.Batch(q.then(ans), m.openPrompts())
 	}
 	q.reply <- ans
 	m.restoreInput()
-	return m.openAsk()
+	return m.openPrompts()
 }
 
 // cancelAsks answers every question with no answer (on quit).
@@ -109,7 +109,21 @@ func (m *Model) cancelAsks() {
 // approvalDone gives the input back after an approval is answered.
 func (m *Model) approvalDone() tea.Cmd {
 	m.restoreInput()
-	return m.openAsk()
+	return m.openPrompts()
+}
+
+// openPrompts opens what waits for the input after a prompt closes: a main
+// approval queued behind a researcher's first, then the oldest pending
+// question, then the oldest researcher approval.
+func (m *Model) openPrompts() tea.Cmd {
+	var main tea.Cmd
+	if len(m.approvalPending) > 0 && m.approvalPending[0].task == 0 {
+		if main = m.openParked(); m.approval != nil {
+			return main
+		}
+	}
+	ask := m.openAsk()
+	return tea.Batch(main, ask, m.openParked())
 }
 
 // askPrompt renders the open question.
