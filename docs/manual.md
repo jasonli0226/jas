@@ -315,7 +315,8 @@ background researcher: an agent on the chat's provider and model, with
 `web_search` only, the chat's file confinement, deny floor and redaction,
 and no `write`, `edit`, memory writes or task tools. It is told not to change
 files, but its `shell` calls can, so they are gated at your approval level as
-usual. It has its own budget of 200k tokens and `max_turns` turns; the request
+usual. It has its own budget of 200k tokens (cached prompt tokens count at
+`cached_token_weight`, as for `jas run --max-tokens`) and `max_turns` turns; the request
 that would cross either asks for its final answer with tools off (wrap-up).
 Researchers count toward the 4 running tasks. Its events go to
 `~/.jas/sessions/<id>/tasks/<n>.events.jsonl` (not to the transcript) and its
@@ -411,7 +412,7 @@ or `--local` shows the file as written.
 | `max_turns` | 50 | model requests per user message before exit 4 |
 | `max_tool_output` | 32768 | bytes of tool output kept per call |
 | `elide_at` | 0.6 | fraction of the window at which old tool results are elided |
-| `cached_token_weight` | 0.1 | share of a cached prompt token (as the provider reports `cached_tokens`) charged against `--max-tokens`, above 0 and at most 1; 1 charges in full. Requests still reserve the full prompt first, so no cap is crossed |
+| `cached_token_weight` | 0.1 | share of a cached prompt token (as the provider reports `cached_tokens`) charged against `--max-tokens` and a background researcher's budget, above 0 and at most 1; 1 charges in full. Requests still reserve the full prompt first, so no cap is crossed |
 | `keep_tool_results` | 6 | most recent tool results never elided |
 | `redact_skip_paths` | — | comma-separated paths whose content is not redacted |
 | `compact_reserve_tokens` | 16384 | compact when the prompt passes window minus this (never below half the window) |

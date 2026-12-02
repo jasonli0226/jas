@@ -52,7 +52,7 @@ func (b *chatBackend) researchFactory(prov providers.Provider, model func() stri
 			Exec: exec, Log: log, UI: core.NewQuietUI(), MaxTurns: e.cfg.MaxTurns,
 			Meta:      map[string]any{"task_id": spec.ID, "kind": "research"},
 			MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort,
-			Tokens: core.NewTokenPool("research", tasks.ResearchTokens, nil),
+			Tokens: researchPool(e.cfg.CachedTokenWeight),
 			WrapUp: true,
 		})
 		if err != nil {
@@ -65,4 +65,10 @@ func (b *chatBackend) researchFactory(prov providers.Provider, model func() stri
 			},
 		}, nil
 	}
+}
+
+// researchPool is a researcher's own token budget, tasks.ResearchTokens,
+// charging cached prompt tokens at cachedWeight like jas run's.
+func researchPool(cachedWeight float64) *core.TokenPool {
+	return rootPool("research", tasks.ResearchTokens, cachedWeight)
 }

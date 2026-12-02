@@ -14,6 +14,7 @@ import (
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/providers"
 	"github.com/jasonli0226/jas-agent/providers/fake"
 	"github.com/jasonli0226/jas-agent/tasks"
 	"github.com/jasonli0226/jas-agent/tui"
@@ -242,4 +243,12 @@ func TestResearchFactory_FollowsModelSwitch(t *testing.T) {
 	reqs := bodies()
 	assert.Eq(t, len(reqs), 1)
 	assert.Contains(t, string(reqs[0]), `"model":"m2"`)
+}
+
+func TestResearchPool_WeighsCachedTokens(t *testing.T) {
+	p := researchPool(0.1)
+	r, err := p.Reserve(1)
+	assert.NoErr(t, err)
+	r.SettleUsage(providers.Usage{PromptTokens: 1000, CachedTokens: 1000, CompletionTokens: 10})
+	assert.Eq(t, p.Used(), 110)
 }
