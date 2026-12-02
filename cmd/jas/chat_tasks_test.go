@@ -112,6 +112,7 @@ func TestChatSession_InjectDeliversHeld(t *testing.T) {
 	const head = "[background task #1 finished: shell `echo hi`"
 	assert.NotContains(t, string(reqs[0]), head)
 	assert.Contains(t, string(reqs[1]), head)
+	assert.Contains(t, string(reqs[1]), tasks.UntrustedNote)
 
 	inj := eventsOf(t, live.Path, core.EvInjected)
 	assert.Eq(t, len(inj), 1)

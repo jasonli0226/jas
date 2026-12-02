@@ -93,6 +93,17 @@ func finished(t *testing.T, log *memLog, i int) core.TaskFinished {
 	return evs[i].(core.TaskFinished)
 }
 
+// Every delivered result carries the untrusted-data note under its header.
+func TestManager_DeliveredResultNotesUntrusted(t *testing.T) {
+	m, log := newManager(t)
+	_, err := m.StartShell("echo hi", 0, "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	fin := finished(t, log, 0)
+	assert.Contains(t, fin.Result, UntrustedNote)
+	assert.Contains(t, fin.Result, "[background task #1 finished:")
+}
+
 func TestManager_ShellDone(t *testing.T) {
 	m, log := newManager(t)
 	task, err := m.StartShell("echo hi", 0, "agent")

@@ -17,7 +17,7 @@ import (
 	"github.com/jasonli0226/jas-agent/tasks"
 )
 
-const heldTaskText = "[background task #1 finished: shell `make` · done · exit 0 · 1s]\n(no output)"
+const heldTaskText = "[background task #1 finished: shell `make` · done · exit 0 · 1s]\n" + tasks.UntrustedNote + "\n(no output)"
 
 // lastUserText is the text of a request's last message.
 func lastUserText(req providers.Request) string {

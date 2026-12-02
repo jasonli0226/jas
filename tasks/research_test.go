@@ -77,6 +77,18 @@ func researchManager(t *testing.T, f *factory, mutate ...func(*Config)) (*Manage
 	return newManager(t, append([]func(*Config){func(c *Config) { c.Research = f.build }}, mutate...)...)
 }
 
+// A researcher's delivered report carries the untrusted-data note too.
+func TestResearch_ResultNotesUntrusted(t *testing.T) {
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "findings"}}}}
+	m, log := researchManager(t, f)
+	_, err := m.StartResearch("look", "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	fin := finished(t, log, 0)
+	assert.Contains(t, fin.Result, UntrustedNote)
+	assert.Contains(t, fin.Result, "findings")
+}
+
 func TestResearch_DoneReportHeldOnce(t *testing.T) {
 	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "REPORT: x", Usage: providers.Usage{PromptTokens: 11, CompletionTokens: 7}}}}}
 	m, log := researchManager(t, f)
