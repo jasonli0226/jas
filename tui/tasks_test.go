@@ -301,16 +301,30 @@ func TestStatus_ResearchTokensAdded(t *testing.T) {
 }
 
 func TestResume_ResearchTokensNotDoubled(t *testing.T) {
-	b := newTestBackend(t, fake.Turn{Text: "hi"})
+	b := newTestBackend(t, fake.Turn{Text: "hi"}, fake.Turn{Text: "ok"})
+	b.tasks = true
 	first := newTestChat(t, b)
 	first.submit("hello")
 	first.pump()
-	first.update(eventMsg{gen: first.m.gen, typ: core.EvTaskFinished, data: map[string]any{
-		"task_id": 2, "kind": "research", "state": "done", "in_tokens": 1200, "out_tokens": 300}})
-	first.key("ctrl+c")
-	first.key("ctrl+c")
+	path := first.m.live.Path
+	assert.NoErr(t, first.shutdown())
+
+	// Seed a finished researcher into the session's own events log.
+	log, err := core.OpenEventLog(path, nil, nil)
+	assert.NoErr(t, err)
+	assert.NoErr(t, log.Append(core.EvTaskFinished, core.TaskFinished{
+		ID: 2, Kind: "research", State: "done", DurationMS: 41000, InTokens: 1200, OutTokens: 300, Result: "found it"}))
+	assert.NoErr(t, log.Close())
 
 	c := newTestChatOpts(t, b, Options{Continue: true})
+	assert.Eq(t, c.m.live.Path, path)
+	// The resume reprint is built from messages, not task events, so it
+	// prints no task line and adds no tokens: the status starts at zero.
 	assert.Eq(t, c.m.usage.in, 0)
 	assert.Eq(t, c.m.usage.out, 0)
+	// Replay did read the seeded event: its result is still pending.
+	c.submit("next")
+	c.pump()
+	got := lastUserText(b.prov.Requests[len(b.prov.Requests)-1])
+	assert.Contains(t, got, "found it")
 }
