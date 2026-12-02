@@ -41,6 +41,14 @@ func (b *chatBackend) CheckMode() string {
 	return b.e.cfg.ScenarioCheck
 }
 
+// TaskDelivery is the auto_continue_tasks setting: ask, auto or never.
+func (b *chatBackend) TaskDelivery() string {
+	if b.e.cfg.AutoContinue == "" {
+		return "ask"
+	}
+	return b.e.cfg.AutoContinue
+}
+
 // RunCheck runs the scenario's check in the project root with the shell's
 // environment and logs check_ran (round 1) to the live session. The chat
 // calls it from a command, never from Update.

@@ -97,6 +97,10 @@ type Backend interface {
 	// CheckMode is the scenario_check setting: "off" or "turn" (check after
 	// a turn that changed files).
 	CheckMode() string
+	// TaskDelivery is the auto_continue_tasks setting: "ask", "auto" or
+	// "never" — what the chat does when a background task finishes while
+	// it is idle.
+	TaskDelivery() string
 	// TakeTouched reports whether a write or edit succeeded since the last
 	// call, and resets it. Shell calls do not count.
 	TakeTouched() bool

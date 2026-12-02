@@ -74,6 +74,23 @@ func TestCLI_RunHasNoTaskTools(t *testing.T) {
 	}
 }
 
+// auto_continue_tasks is chat-only: a valid value must not change jas run.
+func TestRun_AutoContinueSettingIgnored(t *testing.T) {
+	for _, v := range []string{"", "ask", "auto", "never"} {
+		env := []string{"JAS_MODEL=m", "JAS_BASE_URL=", "JAS_API_KEY=test"}
+		if v != "" {
+			env = append(env, "JAS_AUTO_CONTINUE_TASKS="+v)
+		}
+		url, bodies := testutil.FakeOpenAI(t, []fake.Turn{{Text: "ok"}})
+		env = append(env, "JAS_BASE_URL="+url)
+		_, _, code := runJas(t, env, "run", "q")
+		assert.Eq(t, code, 0)
+		if reqs := bodies(); len(reqs) != 1 {
+			t.Fatalf("auto_continue_tasks=%q: %d requests, want 1", v, len(reqs))
+		}
+	}
+}
+
 func TestChatSession_InjectDeliversHeld(t *testing.T) {
 	url, bodies := testutil.FakeOpenAI(t, []fake.Turn{
 		{Calls: []fake.Call{{Name: "task_status", Args: `{}`}}},

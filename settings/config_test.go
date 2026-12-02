@@ -287,6 +287,31 @@ func TestConfig_ClosedSetOptions(t *testing.T) {
 	}
 }
 
+func TestAutoContinueTasks(t *testing.T) {
+	env := map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1"}
+
+	r, err := Resolve(nil, envOf(env), Layers{}).Build()
+	assert.NoErr(t, err)
+	assert.Eq(t, r.AutoContinue, "ask") // the default
+
+	r, err = Resolve(nil, envOf(map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1", "JAS_AUTO_CONTINUE_TASKS": "auto"}), Layers{}).Build()
+	assert.NoErr(t, err)
+	assert.Eq(t, r.AutoContinue, "auto")
+
+	if _, err := (File{}).Set("auto_continue_tasks", "banana"); err == nil {
+		t.Fatal("auto_continue_tasks=banana should fail")
+	}
+	k, ok := LookupKey("auto_continue_tasks")
+	if !ok {
+		t.Fatal("no key auto_continue_tasks")
+	}
+	for _, v := range []string{"ask", "auto", "never"} {
+		if err := k.Validate(v); err != nil {
+			t.Fatalf("auto_continue_tasks=%s: %v", v, err)
+		}
+	}
+}
+
 func TestReasoningEffort_DefaultsBuildValidate(t *testing.T) {
 	r, err := Resolve(nil, envOf(map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1"}), Layers{}).Build()
 	assert.NoErr(t, err)

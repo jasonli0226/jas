@@ -3,6 +3,7 @@ package settings
 import (
 	"fmt"
 	"strconv"
+	"cmp"
 	"strings"
 )
 
@@ -30,6 +31,7 @@ type Run struct {
 	ReasoningEffort   string   // "" = omit; off|low|medium|high caps a reasoning model's thinking
 	Hints             bool     // one-time chat tips that teach a command when it would help
 	ScenarioCheck     string   // off|turn: the chat runs the scenario check after a turn that changed files
+	AutoContinue      string   // ask|auto|never: the chat's move when a background task finishes while it is idle
 	WebTools          bool     // enable web_fetch + web_search
 	SearchBaseURL     string   // optional SearXNG root for web_search
 	Warnings          []string // resolution notes the caller prints (e.g. a vendor-shadowing provider)
@@ -90,6 +92,7 @@ func (e Effective) Build() (Run, error) {
 	r.ReasoningEffort = e["reasoning_effort"].Raw
 	r.Hints = e["hints"].Raw != "false"
 	r.ScenarioCheck = e["scenario_check"].Raw
+	r.AutoContinue = cmp.Or(e["auto_continue_tasks"].Raw, "ask")
 	for _, p := range strings.Split(e["redact_skip_paths"].Raw, ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			r.RedactSkipPaths = append(r.RedactSkipPaths, p)
