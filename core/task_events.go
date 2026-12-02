@@ -17,7 +17,7 @@ type TaskFinished struct {
 	State      string `json:"state"` // done | failed | stopped | timed_out
 	ExitCode   *int   `json:"exit_code,omitempty"`
 	DurationMS int64  `json:"duration_ms"`
-	Reason     string `json:"reason,omitempty"`     // why a task failed: "tokens", "turn_cap"
+	Reason     string `json:"reason,omitempty"`     // why a researcher failed: its session's free-text stop reason, e.g. "tokens"
 	InTokens   int    `json:"in_tokens,omitempty"`  // a researcher's prompt tokens
 	OutTokens  int    `json:"out_tokens,omitempty"` // a researcher's completion tokens
 	Result     string `json:"result"`               // the text Deliver hands to the agent

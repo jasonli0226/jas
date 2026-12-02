@@ -64,7 +64,9 @@ type TurnResult struct {
 // Messages and Close must not overlap; Steer is safe from any goroutine. The
 // chat (tui) runs Send on its own goroutine and refuses /new, /model, /resume
 // and /reload until it returns, so the other calls never run during a Send and
-// need no mutex.
+// need no mutex of their own; only the model is shared beyond that: Model
+// and SetModel take s.mu, so Model is safe from any goroutine (a researcher
+// starting reads the chat's current model).
 type Session struct {
 	c        SessionConfig
 	model    string // written under mu, so Model is safe from any goroutine
