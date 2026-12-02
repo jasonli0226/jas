@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/providers/fake"
@@ -174,7 +176,6 @@ func (c *testChat) fakeRun() {
 func TestApproval_ResearcherWaitsForIdle(t *testing.T) {
 	c := newTestChat(t, newTestBackend(t))
 	c.fakeRun()
-	c.typeText("half a thought")
 	msg, reply := researcherApproval(2, "[research#2] approve shell: git log? [y/N/always]")
 	c.update(msg)
 	assert.Eq(t, c.m.approval == nil, true)
@@ -185,10 +186,8 @@ func TestApproval_ResearcherWaitsForIdle(t *testing.T) {
 		t.Fatal("researcher prompt not opened after the turn ended")
 	}
 	assert.Eq(t, len(c.m.approvalPending), 0)
-	assert.Eq(t, c.m.input.Value(), "")
 	c.submit("y")
 	assert.Eq(t, <-reply, "y")
-	assert.Contains(t, c.m.input.Value(), "half a thought")
 }
 
 func TestApproval_MainStillDeniedWithoutRun(t *testing.T) {
@@ -240,6 +239,8 @@ func TestApproval_ResearcherOldestFirstAfterAsks(t *testing.T) {
 	}
 	c.submit("y")
 	assert.Eq(t, <-got, "y")
+	assert.Eq(t, c.m.approval == nil, true) // the answer's keys were just pressed
+	c.idle()
 	if c.m.approval == nil || c.m.approval.task != 2 {
 		t.Fatal("oldest researcher prompt should open next")
 	}
@@ -317,13 +318,12 @@ func TestApproval_ResearcherGoneWhileQueued(t *testing.T) {
 
 func TestApproval_ResearcherGoneWhileOpen(t *testing.T) {
 	c := newTestChat(t, newTestBackend(t))
-	c.typeText("half a thought")
 	r2, reply2 := researcherApproval(2, "[research#2] approve shell: a? [y/N/always]")
 	c.update(r2)
-	assert.Eq(t, c.m.input.Value(), "")
+	c.typeText("half an answer")
 	c.update(approvalGoneMsg{reply: reply2})
 	assert.Eq(t, c.m.approval == nil, true)
-	assert.Eq(t, c.m.input.Value(), "half a thought")
+	assert.Eq(t, c.m.input.Value(), "") // the unsent answer goes with the prompt
 }
 
 func TestQuit_DeniesParkedApprovals(t *testing.T) {
@@ -349,6 +349,7 @@ func TestApproval_EscOnResearcherOpensNextQueued(t *testing.T) {
 	c.update(r3)
 	c.key("esc")
 	assert.Eq(t, answered(t, reply2), "")
+	c.idle() // Esc was a key press: the next prompt waits for a pause
 	if c.m.approval == nil || c.m.approval.task != 3 {
 		t.Fatal("queued researcher prompt did not open after Esc")
 	}
@@ -369,4 +370,139 @@ func TestApproval_EscOnResearcherOpensPendingAsk(t *testing.T) {
 	}
 	c.submit("y")
 	assert.Eq(t, <-got, "y")
+}
+
+// idle lets the owner's last key press age past researcherPromptIdle and
+// delivers the armed re-check.
+func (c *testChat) idle() {
+	c.now = c.now.Add(researcherPromptIdle)
+	c.update(parkedTickMsg{})
+}
+
+func TestApproval_ResearcherWaitsForDraft(t *testing.T) {
+	c := newTestChat(t, newTestBackend(t))
+	c.typeText("half a thought")
+	c.now = c.now.Add(time.Minute) // long idle, but a draft is in the box
+	msg, reply := researcherApproval(2, "[research#2] approve shell: git log? [y/N/always]")
+	c.update(msg)
+	assert.Eq(t, c.m.approval == nil, true)
+	assert.Eq(t, len(c.m.approvalPending), 1)
+	assert.Eq(t, len(reply), 0)
+	assert.Eq(t, len(c.ticks), 1) // re-checked later, not busy
+	c.update(parkedTickMsg{})
+	assert.Eq(t, c.m.approval == nil, true)
+	assert.Eq(t, c.m.input.Value(), "half a thought")
+	for range len("half a thought") {
+		c.key("backspace")
+	}
+	c.idle()
+	if c.m.approval == nil || c.m.approval.task != 2 {
+		t.Fatal("researcher prompt not opened once the box was empty and idle")
+	}
+}
+
+func TestApproval_ResearcherWaitsForTypingPause(t *testing.T) {
+	c := newTestChat(t, newTestBackend(t))
+	c.typeText("x")
+	c.key("backspace") // empty again, but a key was just pressed
+	c.now = c.now.Add(researcherPromptIdle / 2)
+	msg, _ := researcherApproval(2, "[research#2] approve shell: git log? [y/N/always]")
+	c.update(msg)
+	assert.Eq(t, c.m.approval == nil, true)
+	assert.Eq(t, len(c.ticks), 1)
+	assert.Eq(t, c.ticks[0], researcherPromptIdle/2) // armed for when the pause is long enough
+	other, _ := researcherApproval(3, "[research#3] approve shell: ls? [y/N/always]")
+	c.update(other)
+	assert.Eq(t, len(c.ticks), 1) // one pending tick at a time
+	c.now = c.now.Add(researcherPromptIdle / 2)
+	c.update(parkedTickMsg{})
+	if c.m.approval == nil || c.m.approval.task != 2 {
+		t.Fatal("researcher prompt not opened after the pause")
+	}
+}
+
+func TestApproval_ResearcherOpensWhenIdleAndEmpty(t *testing.T) {
+	c := newTestChat(t, newTestBackend(t))
+	msg, _ := researcherApproval(2, "[research#2] approve shell: git log? [y/N/always]")
+	c.update(msg)
+	if c.m.approval == nil || c.m.approval.task != 2 {
+		t.Fatal("researcher prompt not opened on an idle chat")
+	}
+	assert.Eq(t, len(c.ticks), 0)
+}
+
+func TestApproval_MainOpensOverTyping(t *testing.T) {
+	c := newTestChat(t, newTestBackend(t))
+	c.fakeRun()
+	c.typeText("half a thought")
+	reply := make(chan string, 1)
+	c.update(approvalMsg{prompt: "approve shell: go test? [y/N/always]", reply: reply})
+	if c.m.approval == nil || c.m.approval.task != 0 {
+		t.Fatal("main prompt should open at once")
+	}
+}
+
+func TestApproval_ResearcherNotOpenedWhileQuitting(t *testing.T) {
+	c := newTestChat(t, newTestBackend(t))
+	c.m.quitting = true
+	msg, _ := researcherApproval(2, "[research#2] approve shell: git log? [y/N/always]")
+	c.update(msg)
+	assert.Eq(t, c.m.approval == nil, true)
+	c.m.quitting = false // let cleanup close the session as usual
+}
+
+func TestApproval_ResearcherPromptAllowsTasksStop(t *testing.T) {
+	b := newTestBackend(t)
+	c := newTestChat(t, b)
+	dir := t.TempDir()
+	log, err := core.OpenEventLog(filepath.Join(dir, "events.jsonl"), nil, nil)
+	assert.NoErr(t, err)
+	gate := NewGate(core.ShellOnly, false, nil, c.m.send)
+	prov := &fake.Provider{Turns: []fake.Turn{{Calls: []fake.Call{{Name: "shell", Args: string(shellArgs("git log"))}}}}}
+	mgr := tasks.New(tasks.Config{
+		Dir: filepath.Join(dir, "tasks"), Policy: core.ExecPolicy{Root: b.root}, Log: log, NextID: 2,
+		Research: func(spec tasks.ResearchSpec) (tasks.Researcher, error) {
+			rlog, err := core.OpenEventLog(spec.EventsPath, nil, nil)
+			if err != nil {
+				return tasks.Researcher{}, err
+			}
+			ex := &core.Executor{
+				Reg: core.NewRegistry(tools.Shell{}), Policy: core.ExecPolicy{Root: b.root},
+				Gate: gate.ForTask(spec.ID, spec.Waiting), Log: rlog,
+			}
+			s, err := core.NewSession(core.SessionConfig{
+				Provider: prov, Model: "m", System: "research", Exec: ex, Log: rlog,
+				UI: core.NewQuietUI(), MaxTurns: 10,
+			})
+			if err != nil {
+				_ = rlog.Close()
+				return tasks.Researcher{}, err
+			}
+			return tasks.Researcher{Session: s, Close: func(status string, code int) error {
+				err := s.Close(status, code)
+				_ = rlog.Close()
+				return err
+			}}, nil
+		},
+	})
+	t.Cleanup(func() {
+		mgr.StopAll()
+		_ = log.Close()
+	})
+	c.m.live.Tasks = mgr
+	_, err = mgr.StartResearch("look around", "agent")
+	assert.NoErr(t, err)
+	c.pumpUntil(func(msg tea.Msg) bool { _, ok := msg.(approvalMsg); return ok })
+	if c.m.approval == nil || c.m.approval.task != 2 {
+		t.Fatal("researcher prompt not opened")
+	}
+	c.submit("/help")
+	if c.m.approval == nil {
+		t.Fatal("another command closed the prompt")
+	}
+	c.submit("/tasks stop 2")
+	c.pumpUntil(func(msg tea.Msg) bool { _, ok := msg.(approvalGoneMsg); return ok })
+	assert.Eq(t, c.m.approval == nil, true)
+	assert.Contains(t, c.printedText(), "stopping task #2")
+	c.waitTask(2, "stopped")
 }

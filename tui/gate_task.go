@@ -4,9 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
 )
+
+// researcherPromptIdle is how long the owner must not have pressed a key
+// before a researcher's prompt takes the (empty) input box.
+const researcherPromptIdle = 1500 * time.Millisecond
+
+// parkedTickMsg re-checks the parked researcher prompts once the owner may
+// have stopped typing.
+type parkedTickMsg struct{}
 
 // approvalGoneMsg withdraws a parked or open researcher prompt whose call
 // ended (ctx done).

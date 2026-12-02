@@ -310,13 +310,23 @@ func (m *Model) openApproval(msg approvalMsg) tea.Cmd {
 
 // openParked opens the next queued approval prompt when it can: a main one
 // at the front once no prompt is open (refused if its run has ended), a
-// researcher's only when no main turn runs, no prompt is open and no
-// question is pending.
+// researcher's only when no main turn runs, no prompt is open, no question
+// is pending, the input box is empty and the owner has not pressed a key for
+// researcherPromptIdle. When only the draft or typing holds it back, a timer
+// re-checks later. Nothing opens once the chat is quitting.
 func (m *Model) openParked() tea.Cmd {
+	if m.quitting {
+		return nil
+	}
 	for m.approval == nil && m.ask == nil && len(m.approvalPending) > 0 {
 		next := m.approvalPending[0]
 		if next.task != 0 && (m.running() || len(m.askPending) > 0) {
 			return nil
+		}
+		if next.task != 0 {
+			if wait := m.typingWait(); wait > 0 {
+				return m.armParkedTick(wait)
+			}
 		}
 		m.approvalPending = m.approvalPending[1:]
 		if next.task == 0 && m.run == nil {
@@ -326,6 +336,35 @@ func (m *Model) openParked() tea.Cmd {
 		return m.openApproval(next)
 	}
 	return nil
+}
+
+// typingWait is how long a researcher's prompt should still wait for the
+// owner: researcherPromptIdle while a draft is in the input box, else what is
+// left of researcherPromptIdle since the last key press (<= 0: none).
+func (m *Model) typingWait() time.Duration {
+	if m.input.Value() != "" {
+		return researcherPromptIdle
+	}
+	if m.lastKey.IsZero() {
+		return 0
+	}
+	return researcherPromptIdle - m.o.Now().Sub(m.lastKey)
+}
+
+// armParkedTick arms one re-check of the parked prompts after d; while one
+// is armed it does nothing.
+func (m *Model) armParkedTick(d time.Duration) tea.Cmd {
+	if m.parkTickPend {
+		return nil
+	}
+	m.parkTickPend = true
+	return m.after(d, func(time.Time) tea.Msg { return parkedTickMsg{} })
+}
+
+// onParkedTick re-checks the parked prompts.
+func (m *Model) onParkedTick() tea.Cmd {
+	m.parkTickPend = false
+	return m.openParked()
 }
 
 // onApprovalGone withdraws a researcher's prompt whose call ended: dropped
@@ -358,6 +397,15 @@ func (m *Model) answerApproval() tea.Cmd {
 	text := m.submitText()
 	m.input.Reset()
 	if strings.HasPrefix(text, "/") { // a command is not an answer: ask again
+		if m.approval.task != 0 {
+			// A researcher's prompt can be dismissed by stopping a task: its
+			// gate withdraws the prompt (approvalGoneMsg).
+			if id, ok := tasksStopArg(text); ok {
+				return m.stopTask(id)
+			}
+			m.hint = "answer the approval first (y, N, a or always) or /tasks stop <n>; commands work after"
+			return nil
+		}
 		m.hint = "answer the approval first (y, N, a or always); commands work after"
 		return nil
 	}
@@ -369,6 +417,16 @@ func (m *Model) answerApproval() tea.Cmd {
 	a.reply <- text // buffered: the gate waits for exactly one answer
 	m.approval = nil
 	return tea.Batch(steerCmd, m.approvalDone())
+}
+
+// tasksStopArg is n from "/tasks stop <n>", the one command a researcher's
+// open prompt takes.
+func tasksStopArg(text string) (string, bool) {
+	f := strings.Fields(text)
+	if len(f) != 3 || f[0] != "/tasks" || f[1] != "stop" {
+		return "", false
+	}
+	return f[2], true
 }
 
 // steerOwner sends free text from an approval answer to the prompt's owner:

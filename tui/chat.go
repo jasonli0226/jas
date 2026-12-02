@@ -76,8 +76,15 @@ type Model struct {
 	// approvalPending holds approval prompts waiting to open: researcher
 	// prompts oldest first, behind any main-session prompt at the front.
 	approvalPending []approvalMsg
-	picker          *picker // the open picker, shown in place of the input
-	onPick          func(value string) tea.Cmd
+	// lastKey is when the owner last pressed a key or pasted (o.Now): a
+	// researcher's prompt waits until they pause (researcherPromptIdle).
+	lastKey time.Time
+	// parkTickPend is set while a re-check of the parked prompts is armed.
+	parkTickPend bool
+	// after arms a timer (tea.Tick; tests record it instead).
+	after  func(time.Duration, func(time.Time) tea.Msg) tea.Cmd
+	picker *picker // the open picker, shown in place of the input
+	onPick func(value string) tea.Cmd
 	// onPickCancel runs when the open picker is cancelled (Esc); nil: nothing.
 	onPickCancel func() tea.Cmd
 
@@ -155,7 +162,7 @@ func New(b Backend, o Options) *Model {
 	in.Focus()
 	m := &Model{
 		b: b, o: o, profile: b.Profile(), input: in, width: defaultWidth, model: o.Model,
-		tr: Transcript{Width: defaultWidth, Skills: b.SkillFiles()},
+		tr: Transcript{Width: defaultWidth, Skills: b.SkillFiles()}, after: tea.Tick,
 	}
 	// send is set after New (Run needs the program first), so read it late.
 	m.gate = NewGate(o.Level, o.Windows, o.Redact, func(msg tea.Msg) { m.send(msg) })
@@ -191,6 +198,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m, m.onKey(msg)
 	case tea.PasteMsg:
+		m.lastKey = m.o.Now()
 		if !m.quitting && m.picker == nil {
 			return m, m.onPaste(msg)
 		}
@@ -227,6 +235,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onProfileDone(msg)
 	case tickMsg:
 		return m, m.onTick()
+	case parkedTickMsg:
+		return m, m.onParkedTick()
 	case approvalMsg:
 		return m, m.onApproval(msg)
 	case approvalGoneMsg:

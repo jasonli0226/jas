@@ -23,6 +23,7 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 	if m.quitting {
 		return nil
 	}
+	m.lastKey = m.o.Now() // a researcher's prompt waits for a pause
 	k := msg.String()
 	// Native Windows terminals often collapse Shift+Enter to plain Enter
 	// (or ESC+Enter). Poll the physical Shift key like pi and rewrite so

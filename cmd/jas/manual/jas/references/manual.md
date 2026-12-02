@@ -325,12 +325,14 @@ line as for shell tasks.
 
 A researcher's approval prompt reads `[research#2] approve shell: …`. The main
 agent's prompts always go first: a researcher's prompt opens only when no
-reply runs and no other prompt is open (a half-typed draft is set aside and
-restored), and the oldest waiting prompt opens first. While it waits, the task
+reply runs, no other prompt is open, the input box is empty and no key was
+pressed for 1.5 seconds (so it never takes the box while you type), and the
+oldest waiting prompt opens first. While it waits, the task
 shows `waiting` in `/tasks` and the status line (`· 2 tasks (1 waiting)`).
 Answers work as for the main agent (`y`, `n`, `a`/`always`, with always
 grants shared with it), except that free text denies the call and steers
-**that researcher**, not the main agent.
+**that researcher**, not the main agent. The one command it takes is
+`/tasks stop <n>`; stopping that researcher withdraws its prompt.
 
 Lifecycle: with tasks running, `/quit`, `/new`, `/resume`
 and `/profile` ask before stopping them; Ctrl-C twice stops them and quits.
