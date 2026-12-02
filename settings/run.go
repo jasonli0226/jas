@@ -1,9 +1,9 @@
 package settings
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
-	"cmp"
 	"strings"
 )
 
