@@ -163,6 +163,26 @@ func TestDelivery_Never(t *testing.T) {
 	assert.Eq(t, len(c.m.live.Tasks.Held()), 1)
 }
 
+func TestDelivery_MultipleResultsOnePrompt(t *testing.T) {
+	b := newTestBackend(t, fake.Turn{Text: "ok"})
+	b.tasks = true
+	b.delivery = "ask"
+	b.pending = []core.PendingTask{{ID: 1, Text: "r1"}, {ID: 3, Text: "r3"}}
+	c := newTestChat(t, b)
+	if c.m.deliver == nil {
+		t.Fatal("no delivery offer")
+	}
+	assert.Contains(t, ansi.Strip(c.m.prompt()), "tasks #1, #3 finished")
+	c.submit("y")
+	c.pump()
+	text := requestUser(t, b, 0)
+	assert.Contains(t, text, "r1")
+	assert.Contains(t, text, "r3")
+	del := taskEvents(t, c.m.live.Path, core.EvTaskDelivered)
+	assert.Eq(t, len(del), 2)
+	assert.Eq(t, len(c.m.live.Tasks.Held()), 0)
+}
+
 func TestDelivery_FreeTextAnswerRunsAsMessage(t *testing.T) {
 	// Not y and not n: the typed text is a plain message; the offer's
 	// results ride it in front.

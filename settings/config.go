@@ -72,9 +72,9 @@ var Keys = []KeySpec{
 	{Name: "reasoning_effort", Options: []string{"off", "low", "medium", "high"}, Validate: emptyOrOneOf("off", "low", "medium", "high")}, // "" = omit; a reasoning model left uncontrolled can burn tens of thousands of hidden thinking tokens per request
 	{Name: "web_tools", Default: "false", Options: []string{"true", "false"}, Validate: oneOf("true", "false")},                           // opt-in web_fetch + web_search (§12.1)
 	{Name: "search_base_url", Validate: emptyOrURL},
-	{Name: "hints", Default: "true", Options: []string{"true", "false"}, Validate: oneOf("true", "false")},        // one-time chat tips                                                                  // optional SearXNG root for web_search
-	{Name: "memory", Default: "on", Options: []string{"on", "read", "off"}, Validate: oneOf("on", "read", "off")}, // profile memory (memory.ResolveMode)
-	{Name: "scenario_check", Default: "off", Options: []string{"off", "turn"}, Validate: oneOf("off", "turn")},   // the chat checks after a turn that changed files
+	{Name: "hints", Default: "true", Options: []string{"true", "false"}, Validate: oneOf("true", "false")},                            // one-time chat tips                                                                  // optional SearXNG root for web_search
+	{Name: "memory", Default: "on", Options: []string{"on", "read", "off"}, Validate: oneOf("on", "read", "off")},                     // profile memory (memory.ResolveMode)
+	{Name: "scenario_check", Default: "off", Options: []string{"off", "turn"}, Validate: oneOf("off", "turn")},                        // the chat checks after a turn that changed files
 	{Name: "auto_continue_tasks", Default: "ask", Options: []string{"ask", "auto", "never"}, Validate: oneOf("ask", "auto", "never")}, // what the chat does when a background task finishes while it is idle
 }
 
