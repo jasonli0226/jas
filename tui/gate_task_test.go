@@ -340,3 +340,33 @@ func TestQuit_DeniesParkedApprovals(t *testing.T) {
 	assert.Eq(t, c.m.approval == nil, true)
 	assert.Eq(t, len(c.m.approvalPending), 0)
 }
+
+func TestApproval_EscOnResearcherOpensNextQueued(t *testing.T) {
+	c := newTestChat(t, newTestBackend(t))
+	r2, reply2 := researcherApproval(2, "[research#2] approve shell: a? [y/N/always]")
+	r3, _ := researcherApproval(3, "[research#3] approve shell: b? [y/N/always]")
+	c.update(r2)
+	c.update(r3)
+	c.key("esc")
+	assert.Eq(t, answered(t, reply2), "")
+	if c.m.approval == nil || c.m.approval.task != 3 {
+		t.Fatal("queued researcher prompt did not open after Esc")
+	}
+	assert.Eq(t, len(c.m.approvalPending), 0)
+}
+
+func TestApproval_EscOnResearcherOpensPendingAsk(t *testing.T) {
+	c := newTestChat(t, newTestBackend(t))
+	r2, reply2 := researcherApproval(2, "[research#2] approve shell: a? [y/N/always]")
+	c.update(r2)
+	got := make(chan string, 1)
+	c.update(askMsg{prompt: "trust?", reply: got})
+	assert.Eq(t, c.m.ask == nil, true) // waits behind the open prompt
+	c.key("esc")
+	assert.Eq(t, answered(t, reply2), "")
+	if c.m.ask == nil {
+		t.Fatal("pending question did not open after Esc")
+	}
+	c.submit("y")
+	assert.Eq(t, <-got, "y")
+}

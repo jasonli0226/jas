@@ -64,17 +64,21 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.toolExpandOff = 0
 			return nil
 		}
+		var next tea.Cmd
 		if m.approval != nil {
 			if m.approval.task != 0 {
 				m.approval.reply <- "" // Esc denies a researcher's call; its task runs on
+				m.approval = nil
+				next = m.approvalDone() // no run may end to open what waits
+			} else {
+				m.approval = nil // the cancelled ctx unblocks the gate
+				m.restoreInput()
 			}
-			m.approval = nil // a main prompt: the cancelled ctx unblocks the gate
-			m.restoreInput()
 		}
 		if m.run != nil {
 			m.run.cancel()
 		}
-		return nil
+		return next
 	case "ctrl+c":
 		return m.onCtrlC()
 	case "ctrl+q":
