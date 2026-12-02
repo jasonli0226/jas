@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
 func newTasksChat(t *testing.T) *testChat {
@@ -271,4 +272,45 @@ func TestTasks_NoManager(t *testing.T) {
 	assert.Contains(t, c.printedText(), "no background tasks")
 	c.submit("/bg ! x")
 	assert.Contains(t, c.m.hint, "unavailable")
+}
+
+func TestTranscript_ResearchLines(t *testing.T) {
+	var tr Transcript
+	line := func(typ string, data map[string]any) string {
+		got := plain(tr.Event(typ, data, t0))
+		assert.Eq(t, len(got), 1)
+		return got[0]
+	}
+	assert.Eq(t, line("task_started", map[string]any{"task_id": 2, "kind": "research", "label": "how does compaction work", "by": "agent"}), "▸ research#2 started: how does compaction work")
+	assert.Eq(t, line("task_finished", map[string]any{"task_id": 2, "kind": "research", "state": "done", "duration_ms": 41000}), "✓ research#2 done (41s) — /tasks 2 to view")
+}
+
+func TestTranscript_ResearchFailedReason(t *testing.T) {
+	var tr Transcript
+	got := plain(tr.Event("task_finished", map[string]any{"task_id": 2, "kind": "research", "state": "failed", "reason": "tokens", "duration_ms": 180000}, t0))
+	assert.Eq(t, len(got), 1)
+	assert.Eq(t, got[0], "✗ research#2 failed: tokens (3m0s) — /tasks 2 to view")
+}
+
+func TestStatus_ResearchTokensAdded(t *testing.T) {
+	c := newTasksChat(t)
+	c.update(eventMsg{gen: c.m.gen, typ: core.EvTaskFinished, data: map[string]any{
+		"task_id": 2, "kind": "research", "state": "done", "in_tokens": 1200, "out_tokens": 300}})
+	assert.Eq(t, c.m.usage.in, 1200)
+	assert.Eq(t, c.m.usage.out, 300)
+}
+
+func TestResume_ResearchTokensNotDoubled(t *testing.T) {
+	b := newTestBackend(t, fake.Turn{Text: "hi"})
+	first := newTestChat(t, b)
+	first.submit("hello")
+	first.pump()
+	first.update(eventMsg{gen: first.m.gen, typ: core.EvTaskFinished, data: map[string]any{
+		"task_id": 2, "kind": "research", "state": "done", "in_tokens": 1200, "out_tokens": 300}})
+	first.key("ctrl+c")
+	first.key("ctrl+c")
+
+	c := newTestChatOpts(t, b, Options{Continue: true})
+	assert.Eq(t, c.m.usage.in, 0)
+	assert.Eq(t, c.m.usage.out, 0)
 }

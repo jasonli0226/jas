@@ -111,6 +111,11 @@ func (m *Model) onEvent(msg eventMsg) tea.Cmd {
 		m.usage.prompt = intField(msg.data, "prompt_tokens")
 		m.usage.in += m.usage.prompt
 		m.usage.out += intField(msg.data, "completion_tokens")
+	case core.EvTaskFinished:
+		// A background researcher's own model calls: count them live. Replay
+		// prints through the transcript only, so a resume never adds them.
+		m.usage.in += intField(msg.data, "in_tokens")
+		m.usage.out += intField(msg.data, "out_tokens")
 	case core.EvUserMessage:
 		if steer, _ := msg.data["steer"].(bool); steer {
 			m.queued = nil // the loop delivered every queued text at once

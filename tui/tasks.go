@@ -17,6 +17,9 @@ const (
 	tasksOffHint  = "background tasks are unavailable in this session"
 	ownerTaskBy   = "owner"
 	noTasksNotice = "no background tasks"
+
+	// defaultTaskKind is the kind of events logged before kinds were named.
+	defaultTaskKind = "shell"
 )
 
 // taskStartedMsg reports a /bg start: the error is ErrLimit or a start failure.
@@ -171,6 +174,14 @@ func (m *Model) cmdQuit(string) tea.Cmd {
 	return m.confirmStopTasks("quit", m.quit)
 }
 
+// taskKind is the event's task kind; old logs carry none and were shell jobs.
+func taskKind(data map[string]any) string {
+	if k, _ := data["kind"].(string); k != "" {
+		return core.Sanitize(k)
+	}
+	return defaultTaskKind
+}
+
 // taskLine is the transcript line for a task event, "" for one that prints
 // nothing. Labels come from the event: sanitized here.
 func taskLine(typ string, data map[string]any) string {
@@ -178,7 +189,7 @@ func taskLine(typ string, data map[string]any) string {
 	switch typ {
 	case core.EvTaskStarted:
 		label, _ := data["label"].(string)
-		line := fmt.Sprintf("▸ shell#%d started: %s", id, core.Sanitize(label))
+		line := fmt.Sprintf("▸ %s#%d started: %s", taskKind(data), id, core.Sanitize(label))
 		if by, _ := data["by"].(string); by == ownerTaskBy {
 			line += " (you)"
 		}
@@ -193,20 +204,24 @@ func taskLine(typ string, data map[string]any) string {
 
 func taskFinishedLine(id int, data map[string]any) string {
 	state, _ := data["state"].(string)
+	name := fmt.Sprintf("%s#%d", taskKind(data), id)
 	dur := (time.Duration(intField(data, "duration_ms")) * time.Millisecond).Round(time.Second)
 	view := fmt.Sprintf(" — /tasks %d to view", id)
 	switch state {
 	case string(tasks.StateDone):
-		return fmt.Sprintf("✓ shell#%d done (%s)%s", id, dur, view)
+		return fmt.Sprintf("✓ %s done (%s)%s", name, dur, view)
 	case string(tasks.StateFailed):
-		if data["exit_code"] == nil { // it could not start: no exit status
-			return fmt.Sprintf("✗ shell#%d failed (%s)%s", id, dur, view)
+		if reason, _ := data["reason"].(string); reason != "" {
+			return fmt.Sprintf("✗ %s failed: %s (%s)%s", name, core.Sanitize(reason), dur, view)
 		}
-		return fmt.Sprintf("✗ shell#%d exit %d (%s)%s", id, intField(data, "exit_code"), dur, view)
+		if data["exit_code"] == nil { // it could not start: no exit status
+			return fmt.Sprintf("✗ %s failed (%s)%s", name, dur, view)
+		}
+		return fmt.Sprintf("✗ %s exit %d (%s)%s", name, intField(data, "exit_code"), dur, view)
 	case string(tasks.StateStopped):
-		return fmt.Sprintf("■ shell#%d stopped (%s)", id, dur)
+		return fmt.Sprintf("■ %s stopped (%s)", name, dur)
 	case string(tasks.StateTimedOut):
-		return fmt.Sprintf("✗ shell#%d timed out (%s)%s", id, dur, view)
+		return fmt.Sprintf("✗ %s timed out (%s)%s", name, dur, view)
 	}
-	return fmt.Sprintf("✗ shell#%d %s (%s)%s", id, core.Sanitize(state), dur, view)
+	return fmt.Sprintf("✗ %s %s (%s)%s", name, core.Sanitize(state), dur, view)
 }
