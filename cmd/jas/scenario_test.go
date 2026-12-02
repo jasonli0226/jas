@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -391,6 +392,9 @@ func TestScenario_UnreadableIsError(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads a chmod 000 file")
 	}
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod 000 sets the read-only attribute, which blocks writes, not reads")
+	}
 	root := t.TempDir()
 	writeScenario(t, root, "check: npm test\nprotect: [dist/**]\n")
 	path := filepath.Join(root, scenario.File)
@@ -420,6 +424,9 @@ func TestScenario_UnreadableIsError(t *testing.T) {
 func TestRun_UnreadableScenarioExit2(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads a chmod 000 file")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod 000 sets the read-only attribute, which blocks writes, not reads")
 	}
 	proj := t.TempDir()
 	writeScenario(t, proj, "check: true\n")

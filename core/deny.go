@@ -129,7 +129,13 @@ func (p ExecPolicy) DeniedToken(tok string) bool {
 		return false
 	}
 	if !filepath.IsAbs(tok) {
-		tok = filepath.Join(p.Root, tok)
+		// Join through the resolved root: EvalSymlinks inside Denied
+		// cannot undo a spelled-but-unresolved root (/var vs /private/var).
+		root, err := filepath.EvalSymlinks(p.Root)
+		if err != nil {
+			root = p.Root
+		}
+		tok = filepath.Join(root, tok)
 	}
 	return p.Denied(tok)
 }
