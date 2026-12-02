@@ -66,6 +66,10 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		var next tea.Cmd
+		if m.deliver != nil {
+			m.dismissDelivery()
+			next = m.openPrompts()
+		}
 		if m.approval != nil {
 			if m.approval.task != 0 {
 				m.approval.reply <- "" // Esc denies a researcher's call; its task runs on
@@ -113,6 +117,9 @@ func (m *Model) onEnter() tea.Cmd {
 	}
 	if m.ask != nil {
 		return m.answerAsk()
+	}
+	if m.deliver != nil {
+		return m.answerDelivery()
 	}
 	raw, text := strings.TrimSpace(m.input.Value()), m.submitText()
 	if text == "" || m.live == nil || m.opening != nil {

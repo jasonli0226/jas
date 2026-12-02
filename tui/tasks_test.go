@@ -308,6 +308,7 @@ func TestStatus_ResearchTokensAdded(t *testing.T) {
 func TestResume_ResearchTokensNotDoubled(t *testing.T) {
 	b := newTestBackend(t, fake.Turn{Text: "hi"}, fake.Turn{Text: "ok"})
 	b.tasks = true
+	b.delivery = deliveryNever // no delivery prompt: this tests the token math
 	first := newTestChat(t, b)
 	first.submit("hello")
 	first.pump()

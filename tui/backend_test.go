@@ -77,8 +77,9 @@ type testBackend struct {
 	ctxAsk       []string               // answers ReloadContext's ask got, in order
 	ctxReloads   atomic.Int32           // ReloadContext calls
 	check        *CheckOutcome          // what RunCheck reports; nil: no check configured
+	checkMode    string                // what CheckMode reports; "" is off
+	delivery     string                // what TaskDelivery reports; "" is ask
 	checkCalls   atomic.Int32           // RunCheck calls
-	checkMode    string                 // CheckMode; "" is off
 	wrote        atomic.Bool            // what TakeTouched reports (and resets, unless keepTouched)
 	keepTouched  bool                   // TakeTouched never resets: every turn changed files
 	takes        atomic.Int32           // TakeTouched calls
@@ -437,6 +438,13 @@ func (b *testBackend) CheckMode() string {
 		return "off"
 	}
 	return b.checkMode
+}
+
+func (b *testBackend) TaskDelivery() string {
+	if b.delivery == "" {
+		return "ask"
+	}
+	return b.delivery
 }
 
 func (b *testBackend) TakeTouched() bool {

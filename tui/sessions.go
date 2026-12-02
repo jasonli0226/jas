@@ -243,7 +243,10 @@ func (m *Model) onSession(msg sessionMsg) tea.Cmd {
 	} else if !msg.resumed {
 		hintCmd = m.tipResume(msg.live.Path)
 	}
-	return tea.Batch(closeCmd, m.printSession(msg, blocks), hintCmd)
+	// A resumed session's undelivered results offer delivery again per
+	// auto_continue_tasks (an open or armed offer was resolved on quit).
+	deliverCmd := m.armDeliveryHeld()
+	return tea.Batch(closeCmd, m.printSession(msg, blocks), hintCmd, deliverCmd)
 }
 
 // printSession prints an opened session's blocks. A resumed transcript is

@@ -17,7 +17,7 @@ import (
 	"github.com/jasonli0226/jas-agent/tasks"
 )
 
-const heldTaskText = "[background task #1 finished: shell `make` · done · exit 0 · 1s]\n(no output)"
+const heldTaskText = "[background task #1 finished: shell `make` · done · exit 0 · 1s]\n" + tasks.UntrustedNote + "\n(no output)"
 
 // lastUserText is the text of a request's last message.
 func lastUserText(req providers.Request) string {
@@ -63,6 +63,7 @@ func runTask(t *testing.T, m *tasks.Manager, command string) {
 func TestRun_HeldResultPrependedToNextMessage(t *testing.T) {
 	b := newTestBackend(t, fake.Turn{Text: "a"}, fake.Turn{Text: "b"})
 	b.tasks = true
+	b.delivery = deliveryNever // the prepend path; the prompt is deliver_test's
 	b.pending = []core.PendingTask{{ID: 1, Text: heldTaskText}}
 	c := newTestChat(t, b)
 	c.submit("hello")
@@ -92,6 +93,7 @@ func TestRun_FinishedDuringLastRequestGoesToNextMessage(t *testing.T) {
 		fake.Turn{Text: "c"},
 	)
 	b.tasks = true
+	b.delivery = deliveryNever // delivery prompts never fire mid-run; this is the inject path
 	c := newTestChat(t, b)
 	mgr.Store(c.m.live.Tasks)
 	c.submit("one")
@@ -172,6 +174,7 @@ func TestShutdown_TaskEventAfterExitDoesNotHang(t *testing.T) {
 func TestResume_PendingTaskCarriedByFirstMessage(t *testing.T) {
 	b := newTestBackend(t, fake.Turn{Text: "a"}, fake.Turn{Text: "b"})
 	b.tasks = true
+	b.delivery = deliveryNever // the prepend path; the prompt is deliver_test's
 	c := newTestChat(t, b)
 	c.submit("first")
 	c.pump()
