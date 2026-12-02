@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -173,6 +174,12 @@ func parseChat(args []string) (chatArgs, error) {
 // redaction, trust decision and skills.
 type chatBackend struct {
 	e *env
+	// envMu guards the env fields a researcher's factory reads (cfg, policy,
+	// pc) between the chat's writers (/reload, /new's reload, /profile,
+	// settings writes), which run on command goroutines, and the factory,
+	// which runs on whatever starts a researcher. Writers hold it across
+	// the whole change, so the factory never sees half of one.
+	envMu sync.Mutex
 	// memGuard is the chat's memory write guard, republished with the
 	// memory each new session, /reload and profile switch loads; nil: off.
 	memGuard atomic.Pointer[memory.Guard]
@@ -202,6 +209,8 @@ func (b *chatBackend) loadSessionMemory() []string {
 		b.memFresh = false
 		return nil
 	}
+	b.envMu.Lock()
+	defer b.envMu.Unlock()
 	return b.e.refreshMemory()
 }
 
@@ -537,7 +546,9 @@ func (b *chatBackend) SetDefaultModel(model string) error {
 	}
 	// Keep the reference the user picked (e.g. "openrouter/gpt-5.2"), not the
 	// bare id Build resolves for the wire.
+	b.envMu.Lock()
 	b.e.cfg.Model = model
+	b.envMu.Unlock()
 	return nil
 }
 
@@ -679,13 +690,15 @@ func (b *chatBackend) changeSetting(scope settings.Scope, change func(settings.F
 	if err != nil {
 		return err
 	}
+	b.envMu.Lock()
+	defer b.envMu.Unlock()
 	e.setFile(scope, next)
 	return b.reconfigure()
 }
 
 // reconfigure rebuilds e.cfg, and the exec policy's settings-driven fields,
 // from flags + env + layers after a settings write. Sessions copy both at
-// start, so the change reaches the next /new.
+// start, so the change reaches the next /new. The caller holds envMu.
 func (b *chatBackend) reconfigure() error {
 	cfg, err := settings.Resolve(b.e.flags, os.Getenv, b.e.layers).Build()
 	if err != nil {
@@ -762,7 +775,9 @@ func (b *chatBackend) ReloadContext(ask func(string) string) ([]string, error) {
 // reloadContext is env's reloadContext, then publishes the memory guard it
 // starts on.
 func (b *chatBackend) reloadContext(ask func(string) string) (notices, roots []string, err error) {
+	b.envMu.Lock()
 	notices, roots, err = b.e.reloadContext(ask)
+	b.envMu.Unlock()
 	if err != nil {
 		return nil, nil, err
 	}

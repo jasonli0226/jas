@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/jasonli0226/jas-agent/internal/testutil"
 	"github.com/jasonli0226/jas-agent/providers"
 	"github.com/jasonli0226/jas-agent/providers/fake"
+	"github.com/jasonli0226/jas-agent/settings"
 	"github.com/jasonli0226/jas-agent/tasks"
 	"github.com/jasonli0226/jas-agent/tui"
 )
@@ -251,4 +253,33 @@ func TestResearchPool_WeighsCachedTokens(t *testing.T) {
 	assert.NoErr(t, err)
 	r.SettleUsage(providers.Usage{PromptTokens: 1000, CachedTokens: 1000, CompletionTokens: 10})
 	assert.Eq(t, p.Used(), 110)
+}
+
+// The factory runs on a researcher's starter (a tool call or /bg) while
+// /reload, /profile or /settings rewrites env on the chat's command
+// goroutine: -race fails if they share fields unguarded.
+func TestResearchFactory_NoRaceWithReload(t *testing.T) {
+	e := testEnv(t)
+	e.flags = map[string]string{"model": "m", "base_url": "http://x/v1"} // settings writes rebuild cfg from flags and layers
+	b := &chatBackend{e: e}
+	f := b.researchFactory(e.provider, func() string { return "m" }, testGate())
+	dir := t.TempDir()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := range 50 {
+			r, err := f(tasks.ResearchSpec{ID: i, EventsPath: filepath.Join(dir, strconv.Itoa(i)+".events.jsonl")})
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_ = r.Close("ok", 0)
+		}
+	}()
+	for range 10 {
+		_, _, err := b.reloadContext(nil)
+		assert.NoErr(t, err)
+		assert.NoErr(t, b.changeSetting(settings.ScopeGlobal, func(f settings.File) (settings.File, error) { return f, nil }))
+	}
+	<-done
 }

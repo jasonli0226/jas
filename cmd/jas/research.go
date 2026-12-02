@@ -32,27 +32,30 @@ func (b *chatBackend) researchFactory(prov providers.Provider, model func() stri
 		return nil
 	}
 	return func(spec tasks.ResearchSpec) (tasks.Researcher, error) {
-		e := b.e
-		log, err := core.OpenEventLog(spec.EventsPath, nil, e.red.Redact)
+		red := b.e.red // set once by prepare, never replaced
+		b.envMu.Lock() // /reload and settings writes replace these
+		cfg, policy, system := b.e.cfg, b.e.policy, b.e.pc.system
+		b.envMu.Unlock()
+		log, err := core.OpenEventLog(spec.EventsPath, nil, red.Redact)
 		if err != nil {
 			return tasks.Researcher{}, err
 		}
 		toolset := tools.ReadOnly()
 		toolset = append(toolset, tools.Shell{})
-		if e.cfg.WebTools {
-			toolset = append(toolset, tools.Web(e.cfg.SearchBaseURL)...)
+		if cfg.WebTools {
+			toolset = append(toolset, tools.Web(cfg.SearchBaseURL)...)
 		}
 		exec := &core.Executor{
 			Reg:    core.NewRegistry(toolset...),
-			Policy: e.policy, Gate: tg.ForTask(spec.ID, spec.Waiting), Log: log,
-			Filter: e.red.Filter, Redact: e.red.Redact,
+			Policy: policy, Gate: tg.ForTask(spec.ID, spec.Waiting), Log: log,
+			Filter: red.Filter, Redact: red.Redact,
 		}
 		s, err := core.NewSession(core.SessionConfig{
-			Provider: prov, Model: model(), System: core.BuildSystem(e.pc.system, researchBrief),
-			Exec: exec, Log: log, UI: core.NewQuietUI(), MaxTurns: e.cfg.MaxTurns,
+			Provider: prov, Model: model(), System: core.BuildSystem(system, researchBrief),
+			Exec: exec, Log: log, UI: core.NewQuietUI(), MaxTurns: cfg.MaxTurns,
 			Meta:      map[string]any{"task_id": spec.ID, "kind": "research"},
-			MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort,
-			Tokens: researchPool(e.cfg.CachedTokenWeight),
+			MaxOutput: cfg.MaxOutputTokens, ReasoningEffort: cfg.ReasoningEffort,
+			Tokens: researchPool(cfg.CachedTokenWeight),
 			WrapUp: true,
 		})
 		if err != nil {
