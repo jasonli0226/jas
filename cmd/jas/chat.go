@@ -175,10 +175,14 @@ func parseChat(args []string) (chatArgs, error) {
 type chatBackend struct {
 	e *env
 	// envMu guards the env fields a researcher's factory reads (cfg, policy,
-	// pc) between the chat's writers (/reload, /new's reload, /profile,
-	// settings writes), which run on command goroutines, and the factory,
-	// which runs on whatever starts a researcher. Writers hold it across
-	// the whole change, so the factory never sees half of one.
+	// pc, red) between the chat's writers (/reload, /new's reload,
+	// /profile, settings writes) and the factory, which runs on whatever
+	// starts a researcher. Writers hold it across the whole change, so the
+	// factory never sees half of one. Some writers (SetSetting,
+	// UnsetSetting, SetDefaultModel) run on Update and are safe only
+	// because /settings, /model etc. are refused while m.reloading or the
+	// model is busy; a new Update-side writer must keep that guarantee or
+	// take envMu itself.
 	envMu sync.Mutex
 	// memGuard is the chat's memory write guard, republished with the
 	// memory each new session, /reload and profile switch loads; nil: off.

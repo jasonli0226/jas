@@ -65,8 +65,9 @@ const helpText = `commands
   /profile [name]        switch profile (skills, AGENTS.md, settings)
   /memory                show memory dirs and index size
   /check                 run the scenario check (.jas/scenario.yaml check:)
+  /bg <question>         start a background researcher (read-only; reports back)
   /bg ! <command>        run a shell command as a background task (also /tasks)
-  /tasks [n | stop n]    list background tasks, show one's output tail, or stop one
+  /tasks [n | stop n]    list background tasks, show one's output or report, or stop one
   /settings              open settings picker (enums get a value picker)
   /settings <key> [val]  show or set a setting (default write: local; global in an untrusted project;
                          --global, --in-profile (the active profile), --project or --local picks the file)
@@ -181,6 +182,8 @@ var commandDesc = map[string]string{
 	"settings": "open settings picker",
 	"memory":   "show memory dirs and index size",
 	"check":    "run the project check",
+	"bg":       "start a background researcher or shell job",
+	"tasks":    "list, show or stop background tasks",
 }
 
 // slashMenu is the / menu for the input: open while the input is a / name

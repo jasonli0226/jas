@@ -32,9 +32,10 @@ func (b *chatBackend) researchFactory(prov providers.Provider, model func() stri
 		return nil
 	}
 	return func(spec tasks.ResearchSpec) (tasks.Researcher, error) {
-		red := b.e.red // set once by prepare, never replaced
-		b.envMu.Lock() // /reload and settings writes replace these
-		cfg, policy, system := b.e.cfg, b.e.policy, b.e.pc.system
+		// red is read under envMu too: SwitchProfile restores *b.e on a
+		// failed switch, which rewrites every field of env.
+		b.envMu.Lock()
+		red, cfg, policy, system := b.e.red, b.e.cfg, b.e.policy, b.e.pc.system
 		b.envMu.Unlock()
 		log, err := core.OpenEventLog(spec.EventsPath, nil, red.Redact)
 		if err != nil {
