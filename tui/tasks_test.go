@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"fmt"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -395,6 +397,35 @@ func TestTasks_ResearchOutputShowsReport(t *testing.T) {
 	c.waitTask(1, "done")
 	c.submit("/tasks 1")
 	assert.Contains(t, c.printedText(), "the answer is 42")
+}
+
+func TestTasks_ResearchReportLaidOutLikeAssistantText(t *testing.T) {
+	c := newTasksChat(t)
+	withResearcher(t, c, fake.Turn{Text: "intro\n\n| a | b |\n|---|---|\n| 1 | 2 |"})
+	c.submit("/bg table")
+	c.waitTask(1, "done")
+	c.submit("/tasks 1")
+	got := c.printedText()
+	assert.Contains(t, got, "intro")
+	// A laid-out table drops the separator row and the shell block's dim style.
+	assert.NotContains(t, got, "|---|---|")
+	assert.NotContains(t, got, dimStyle.Render("intro"))
+}
+
+func TestTasks_ResearchReportCapped(t *testing.T) {
+	c := newTasksChat(t)
+	var long strings.Builder
+	for i := range 50 {
+		fmt.Fprintf(&long, "line %d\n\n", i)
+	}
+	withResearcher(t, c, fake.Turn{Text: long.String()})
+	c.submit("/bg long")
+	c.waitTask(1, "done")
+	c.submit("/tasks 1")
+	got := c.printedText()
+	assert.Contains(t, got, "line 0")
+	assert.NotContains(t, got, "line 49")
+	assert.Contains(t, got, "more lines — task_output 1")
 }
 
 func TestStatus_TasksWaiting(t *testing.T) {

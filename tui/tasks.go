@@ -135,9 +135,13 @@ func (m *Model) taskOutput(id string) tea.Cmd {
 		return m.print(errStyle.Render(m.clean(err.Error())))
 	}
 	blocks := m.tr.Notice(dimStyle.Render(m.clean(tasks.StatusLine(t))))
-	lines := strings.Split(strings.TrimRight(m.o.Redact(out), "\n"), "\n")
-	// A report reads from the top; a shell log from the tail.
-	if skipped := len(lines) - transcriptPreviewLines; skipped > 0 && t.Kind != kindResearch {
+	text := m.o.Redact(out)
+	if t.Kind == kindResearch {
+		blocks = append(blocks, reportLines(text, m.tr.Width, n)...)
+		return m.print(blocks...)
+	}
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	if skipped := len(lines) - transcriptPreviewLines; skipped > 0 {
 		blocks = append(blocks, dimStyle.Render(fmt.Sprintf("… %d earlier lines", skipped)))
 		lines = lines[skipped:]
 	}
@@ -241,4 +245,26 @@ func taskFinishedLine(id int, data map[string]any) string {
 		return fmt.Sprintf("✗ %s timed out (%s)%s", name, dur, view)
 	}
 	return fmt.Sprintf("✗ %s %s (%s)%s", name, core.Sanitize(state), dur, view)
+}
+
+// reportLines lays a researcher's (already redacted) report out like assistant
+// text, with markdown and tables, capped at transcriptPreviewLines lines.
+func reportLines(report string, width, id int) []string {
+	var st mdStream
+	raws := st.Feed(cleanText(report) + "\n")
+	if last, ok := st.Flush(); ok {
+		raws = append(raws, last)
+	}
+	var lines []string
+	for i, raw := range raws {
+		if i > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, strings.Split(renderBlock(raw, max(width, 0)), "\n")...)
+	}
+	if more := len(lines) - transcriptPreviewLines; more > 0 {
+		lines = append(lines[:transcriptPreviewLines],
+			dimStyle.Render(fmt.Sprintf("… %d more lines — task_output %d reads the whole report", more, id)))
+	}
+	return []string{strings.Join(lines, "\n")}
 }
