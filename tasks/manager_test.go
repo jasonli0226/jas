@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -231,6 +232,74 @@ func TestManager_DeliverConcurrent(t *testing.T) {
 	wg.Wait()
 	assert.Eq(t, got, 1)
 	assert.Eq(t, len(log.of(core.EvTaskDelivered)), 1)
+}
+
+func TestManager_DeliverIDs_OnlyNamed(t *testing.T) {
+	m, _ := newManager(t, func(c *Config) {
+		c.Pending = []core.PendingTask{{ID: 1, Text: "r1"}, {ID: 2, Text: "r2"}}
+	})
+	text, ids := m.DeliverIDs([]int{1}, "message")
+	assert.Eq(t, text, "r1")
+	if !slices.Equal(ids, []int{1}) {
+		t.Fatalf("ids %v, want [1]", ids)
+	}
+	if !slices.Equal(m.Held(), []core.PendingTask{{ID: 2, Text: "r2"}}) {
+		t.Fatalf("held %v, want task 2", m.Held())
+	}
+
+	// A second take of 1 finds nothing: it is out; 2 is still held.
+	text, ids = m.DeliverIDs([]int{1}, "message")
+	assert.Eq(t, text, "")
+	assert.Eq(t, len(ids), 0)
+	text, ids = m.Deliver("message")
+	assert.Eq(t, text, "r2")
+	if !slices.Equal(ids, []int{2}) {
+		t.Fatalf("ids %v, want [2]", ids)
+	}
+}
+
+func TestManager_DeliverIDs_UnknownIgnored(t *testing.T) {
+	m, log := newManager(t, func(c *Config) { c.Pending = []core.PendingTask{{ID: 1, Text: "r1"}} })
+	text, ids := m.DeliverIDs([]int{99}, "message")
+	assert.Eq(t, text, "")
+	assert.Eq(t, len(ids), 0)
+	assert.Eq(t, len(log.of(core.EvTaskDelivered)), 0)
+	assert.Eq(t, len(m.Held()), 1)
+}
+
+func TestManager_DeliverIDs_Concurrent(t *testing.T) {
+	m, log := newManager(t, func(c *Config) { c.Pending = []core.PendingTask{{ID: 1, Text: "once"}} })
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	got := 0
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if text, _ := m.DeliverIDs([]int{1}, "inject"); text != "" {
+				mu.Lock()
+				got++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	assert.Eq(t, got, 1)
+	assert.Eq(t, len(log.of(core.EvTaskDelivered)), 1)
+}
+
+func TestManager_HeldSnapshot(t *testing.T) {
+	m, _ := newManager(t, func(c *Config) { c.Pending = []core.PendingTask{{ID: 1, Text: "r1"}} })
+	held := m.Held()
+	if !slices.Equal(held, []core.PendingTask{{ID: 1, Text: "r1"}}) {
+		t.Fatalf("held %v, want task 1", held)
+	}
+	_, _ = m.Deliver("message")
+	// A copy, not the live slice: the snapshot is unchanged.
+	if !slices.Equal(held, []core.PendingTask{{ID: 1, Text: "r1"}}) {
+		t.Fatal("Held returned the live slice")
+	}
+	assert.Eq(t, len(m.Held()), 0)
 }
 
 func TestManager_ResumeSeeds(t *testing.T) {
