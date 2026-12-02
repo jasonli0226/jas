@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/internal/testutil"
 	"github.com/jasonli0226/jas-agent/providers/fake"
@@ -189,4 +190,11 @@ func TestGitStatusSnapshot(t *testing.T) {
 	after, ok := gitStatusSnapshot(proj)
 	assert.Eq(t, ok, true)
 	assert.Eq(t, before != after, true)
+}
+
+func TestCheckFailedNotice_Status(t *testing.T) {
+	same := func(s string) string { return s }
+	assert.Contains(t, checkFailedNotice("make test", core.CheckResult{ExitCode: 2}, same), "(exit 2)")
+	assert.Contains(t, checkFailedNotice("make test", core.CheckResult{ExitCode: -1, TimedOut: true}, same), "(timed out)")
+	assert.Contains(t, checkFailedNotice("make test", core.CheckResult{ExitCode: -1}, same), "(could not run)")
 }

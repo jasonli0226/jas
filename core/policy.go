@@ -164,6 +164,10 @@ func (p ExecPolicy) SkillFolder(resolved string) string {
 // InheritedSkills lift) holds the resolved path, so a write there can say
 // that every profile extending it shares the change; "" when no inherited
 // lift holds it (the own skills, or anywhere else).
+//
+// The name is read from the lift's path, which must be the canonical
+// <home>/profiles/<name>/skills (cmd/jas builds InheritedSkills in one place);
+// carry the name alongside the dir if InheritedSkills ever gets another writer.
 func (p ExecPolicy) SharedSkillsOwner(resolved string) string {
 	ls, _ := p.inheritedLifts()
 	for _, l := range ls {

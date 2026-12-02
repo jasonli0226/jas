@@ -343,3 +343,25 @@ func TestManager_Output(t *testing.T) {
 	_, err = m.Output(7, 0, 3)
 	assert.Eq(t, errors.Is(err, ErrUnknown), true)
 }
+
+func TestManager_LabelRedacted(t *testing.T) {
+	root := t.TempDir()
+	m, log := newManager(t, func(c *Config) {
+		c.Policy.Root = root
+		c.Redact = (&core.Redactor{Exact: []string{"hunter2-label"}}).Redact
+	})
+	task, err := m.StartShell("printf hunter2-label > out.txt", 0, "owner")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+
+	want := "printf [REDACTED:exact] > out.txt"
+	assert.Eq(t, task.Label, want)
+	assert.Eq(t, log.all()[0].data.(core.TaskStarted).Label, want)
+	got, _ := m.Get(1)
+	assert.Eq(t, got.Label, want)
+	assert.Eq(t, m.List()[0].Label, want)
+	// The command itself runs unredacted.
+	out, err := os.ReadFile(filepath.Join(root, "out.txt"))
+	assert.NoErr(t, err)
+	assert.Eq(t, string(out), "hunter2-label")
+}

@@ -290,7 +290,7 @@ with `via: "inject"`. The removed farm wrote it for board deliveries, with
 `truncated`, `local` (`!!`: never sent to the model). Chat only.
 
 **`task_started`** — a background task began. `task_id`, `kind` (`shell`),
-`label` (the command), `by` (`agent` or `owner`), `log` (log file path). Chat
+`label` (the command, redacted), `by` (`agent` or `owner`), `log` (log file path). Chat
 only, never in `jas run`. The field is `task_id`, not `id`, which is the
 event header's.
 
