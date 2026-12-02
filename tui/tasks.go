@@ -130,14 +130,18 @@ func (m *Model) taskOutput(id string) tea.Cmd {
 	if !ok {
 		return m.notice(fmt.Sprintf("unknown task #%d", n))
 	}
-	out, err := m.live.Tasks.Output(n, -1, core.DefaultMaxOutput)
+	offset := -1 // a shell log's tail
+	if t.Kind == kindResearch {
+		offset = 0 // a report reads from its start
+	}
+	out, err := m.live.Tasks.Output(n, offset, core.DefaultMaxOutput)
 	if err != nil {
 		return m.print(errStyle.Render(m.clean(err.Error())))
 	}
 	blocks := m.tr.Notice(dimStyle.Render(m.clean(tasks.StatusLine(t))))
 	text := m.o.Redact(out)
 	if t.Kind == kindResearch {
-		blocks = append(blocks, reportLines(text, m.tr.Width, n)...)
+		blocks = append(blocks, reportLines(text, m.tr.Width, m.clean(t.LogPath))...)
 		return m.print(blocks...)
 	}
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
@@ -247,9 +251,14 @@ func taskFinishedLine(id int, data map[string]any) string {
 	return fmt.Sprintf("✗ %s %s (%s)%s", name, core.Sanitize(state), dur, view)
 }
 
+// reportPreviewLines caps the rendered lines /tasks <n> shows of a
+// researcher's report; the rest is in its report file.
+const reportPreviewLines = 40
+
 // reportLines lays a researcher's (already redacted) report out like assistant
-// text, with markdown and tables, capped at transcriptPreviewLines lines.
-func reportLines(report string, width, id int) []string {
+// text, with markdown and tables, capped at reportPreviewLines lines; the
+// more-note names path (already cleaned), the report file.
+func reportLines(report string, width int, path string) []string {
 	var st mdStream
 	raws := st.Feed(cleanText(report) + "\n")
 	if last, ok := st.Flush(); ok {
@@ -262,9 +271,9 @@ func reportLines(report string, width, id int) []string {
 		}
 		lines = append(lines, strings.Split(renderBlock(raw, max(width, 0)), "\n")...)
 	}
-	if more := len(lines) - transcriptPreviewLines; more > 0 {
-		lines = append(lines[:transcriptPreviewLines],
-			dimStyle.Render(fmt.Sprintf("… %d more lines — task_output %d reads the whole report", more, id)))
+	if more := len(lines) - reportPreviewLines; more > 0 {
+		lines = append(lines[:reportPreviewLines],
+			dimStyle.Render(fmt.Sprintf("… %d more lines — the whole report is in %s", more, path)))
 	}
 	return []string{strings.Join(lines, "\n")}
 }

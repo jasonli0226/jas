@@ -424,8 +424,25 @@ func TestTasks_ResearchReportCapped(t *testing.T) {
 	c.submit("/tasks 1")
 	got := c.printedText()
 	assert.Contains(t, got, "line 0")
-	assert.NotContains(t, got, "line 49")
-	assert.Contains(t, got, "more lines — task_output 1")
+	assert.Contains(t, got, "line 19") // 40 rendered lines: 20 paragraphs and their gaps
+	assert.NotContains(t, got, "line 20")
+	assert.NotContains(t, got, "task_output") // an agent-only tool
+	assert.Contains(t, got, filepath.Join("tasks", "1.md"))
+}
+
+func TestTasks_ResearchReportShowsStartOfLongReport(t *testing.T) {
+	c := newTasksChat(t)
+	var long strings.Builder
+	for i := 0; long.Len() <= core.DefaultMaxOutput; i++ {
+		fmt.Fprintf(&long, "line %d %s\n\n", i, strings.Repeat("x", 100))
+	}
+	withResearcher(t, c, fake.Turn{Text: "first finding\n\n" + long.String()})
+	c.submit("/bg long")
+	c.waitTask(1, "done")
+	c.submit("/tasks 1")
+	got := c.printedText()
+	assert.Contains(t, got, "first finding")
+	assert.Contains(t, got, "more lines")
 }
 
 func TestStatus_TasksWaiting(t *testing.T) {
