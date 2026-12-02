@@ -73,8 +73,11 @@ type Model struct {
 	hinted    map[string]bool // hints already shown this chat
 	denials   int             // tool calls denied in a row, for the reason hint
 	approval  *approvalMsg    // the open approval prompt
-	picker    *picker         // the open picker, shown in place of the input
-	onPick    func(value string) tea.Cmd
+	// approvalPending holds approval prompts waiting to open: researcher
+	// prompts oldest first, behind any main-session prompt at the front.
+	approvalPending []approvalMsg
+	picker          *picker // the open picker, shown in place of the input
+	onPick          func(value string) tea.Cmd
 	// onPickCancel runs when the open picker is cancelled (Esc); nil: nothing.
 	onPickCancel func() tea.Cmd
 
@@ -226,6 +229,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onTick()
 	case approvalMsg:
 		return m, m.onApproval(msg)
+	case approvalGoneMsg:
+		return m, m.onApprovalGone(msg)
 	case askMsg:
 		return m, m.onAsk(msg)
 	case taskStartedMsg:

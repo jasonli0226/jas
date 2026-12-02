@@ -65,7 +65,10 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		if m.approval != nil {
-			m.approval = nil // the cancelled ctx unblocks the gate
+			if m.approval.task != 0 {
+				m.approval.reply <- "" // Esc denies a researcher's call; its task runs on
+			}
+			m.approval = nil // a main prompt: the cancelled ctx unblocks the gate
 			m.restoreInput()
 		}
 		if m.run != nil {
