@@ -35,7 +35,7 @@ func TestRun_ElidesAndLogsEvent(t *testing.T) {
 	turns = append(turns, fake.Turn{Text: "done"})
 	r := newRig(t, turns)
 	assert.NoErr(t, os.WriteFile(filepath.Join(r.root, "big.txt"), []byte(strings.Repeat("0123456789\n", 100)), 0o644))
-	r.cfg.Budget = &core.Budget{Window: 500, ElideAt: 0.48, Keep: 1} // trigger 240 tokens
+	r.cfg.Budget = &core.Budget{Window: 700, ElideAt: 0.35, Keep: 1} // trigger 245 tokens
 	_, err := core.Run(context.Background(), r.cfg)
 	assert.NoErr(t, err)
 	var ev map[string]any

@@ -46,7 +46,14 @@ func TestRead_OffsetLimit(t *testing.T) {
 	write(t, p, "f.txt", sb.String())
 	r := call(t, Read{}, p, `{"path":"f.txt","offset":3,"limit":2}`)
 	assert.Eq(t, r.IsError, false)
-	assert.Eq(t, strings.TrimRight(r.Output, "\n"), "line3\nline4")
+	assert.Eq(t, strings.TrimRight(r.Output, "\n"), "     3\tline3\n     4\tline4")
+}
+
+func TestRead_NumbersLines(t *testing.T) {
+	p := policy(t)
+	write(t, p, "f.txt", "a\n\tb\nc")
+	r := call(t, Read{}, p, `{"path":"f.txt"}`)
+	assert.Eq(t, r.Output, "     1\ta\n     2\t\tb\n     3\tc")
 }
 
 func TestRead_Errors(t *testing.T) {

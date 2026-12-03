@@ -223,6 +223,7 @@ func TestBuildSystem(t *testing.T) {
 	assert.Contains(t, core.BuildSystem("base", "ctx"), "ctx")
 	assert.Contains(t, core.BasePrompt, "interrupted")
 	assert.Contains(t, core.BasePrompt, "read the jas skill")
+	assert.Contains(t, core.BasePrompt, "in the same turn")
 }
 
 // assertWellFormed checks every tool_use has a tool_result with the same ID.

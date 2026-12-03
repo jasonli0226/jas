@@ -36,7 +36,7 @@ func TestRead_ReadRoot(t *testing.T) {
 	p, skill := skillPolicy(t)
 	r := call(t, Read{}, p, jsonArgs(t, map[string]string{"path": filepath.Join(skill, "SKILL.md")}))
 	assert.Eq(t, r.IsError, false)
-	assert.Eq(t, r.Output, "see references/guide.md\n")
+	assert.Eq(t, r.Output, "     1\tsee references/guide.md\n")
 	r = call(t, Read{}, p, jsonArgs(t, map[string]string{"path": filepath.Join(skill, ".env")}))
 	assert.Eq(t, r.IsError, true)
 }
