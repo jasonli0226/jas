@@ -473,6 +473,10 @@ func TestResume_ReprintsTaskLines(t *testing.T) {
 	assert.Contains(t, got, "✓ shell#1 done (")
 	assert.NotContains(t, got, "· thought for") // no side effects on the reprint
 
+	// The finished task's undelivered result offers delivery again
+	// (auto_continue_tasks): answer n to keep it held.
+	c.submit("n")
+
 	// The manager knows the pre-resume task: /tasks lists it and /tasks 1
 	// reads its log, which still exists.
 	c.submit("/tasks")
