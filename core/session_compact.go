@@ -52,7 +52,9 @@ func (s *Session) Compact(ctx context.Context, focus string) (CompactResult, err
 	if model == "" {
 		model = s.model
 	}
-	text, usage, err := s.summarize(ctx, summaryRequest(model, span, prev, focus))
+	req := summaryRequest(model, span, prev, focus)
+	req.ReasoningEffort = s.c.ReasoningEffort
+	text, usage, err := s.summarize(ctx, req)
 	s.charge(usage)
 	if err != nil {
 		return CompactResult{}, err

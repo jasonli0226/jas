@@ -97,6 +97,25 @@ func TestSession_CompactReplacesHistory(t *testing.T) {
 	assert.Eq(t, end["prompt_tokens"].(float64), 11.0)
 }
 
+func TestSession_CompactCarriesReasoningEffort(t *testing.T) {
+	r := newRig(t, []fake.Turn{
+		{Text: "A1" + tokens(100)},
+		{Text: summaryReply},
+	})
+	sc := r.sessionConfig()
+	sc.ReasoningEffort = "low"
+	sc.Budget = &core.Budget{Window: compactWindow, ElideAt: 1, Keep: core.DefaultKeepToolResults}
+	sc.Compact = &core.CompactConfig{Reserve: 0, Keep: 0}
+	s, err := core.NewSession(sc)
+	assert.NoErr(t, err)
+	ctx := context.Background()
+	assert.Eq(t, send(t, s, ctx, "u1"+tokens(100)).Status, "ok")
+
+	_, err = s.Compact(ctx, "")
+	assert.NoErr(t, err)
+	assert.Eq(t, r.prov.Requests[1].ReasoningEffort, "low")
+}
+
 func TestSession_CompactNothingToCompact(t *testing.T) {
 	r := newRig(t, []fake.Turn{{Text: "A"}})
 	s := newCompactSession(t, r, &core.CompactConfig{Keep: 150})
