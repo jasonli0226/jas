@@ -38,7 +38,7 @@ func TestSession_ReadDedupSecondRead(t *testing.T) {
 	writeFile(t, r.root, "a.go", aGo)
 	s := newSession(t, r)
 	assert.Eq(t, send(t, s, context.Background(), "go").Status, "ok")
-	assert.Eq(t, lastResultText(r.prov.Requests[1]), aGo)
+	assert.Eq(t, lastResultText(r.prov.Requests[1]), aGoOut)
 	assert.Eq(t, lastResultText(r.prov.Requests[2]), "unchanged since your read of a.go 1 turn ago (same range)")
 }
 
@@ -57,7 +57,7 @@ func TestSession_ReadDedupAfterCompact(t *testing.T) {
 	_, err := s.Compact(ctx, "")
 	assert.NoErr(t, err)
 	assert.Eq(t, send(t, s, ctx, "u4").Status, "ok")
-	assert.Eq(t, lastResultText(r.prov.Requests[len(r.prov.Requests)-1]), aGo)
+	assert.Eq(t, lastResultText(r.prov.Requests[len(r.prov.Requests)-1]), aGoOut)
 }
 
 func TestSession_ReadDedupNoteThenElided(t *testing.T) {
@@ -66,11 +66,11 @@ func TestSession_ReadDedupNoteThenElided(t *testing.T) {
 	r := newRig(t, []fake.Turn{readA, readA, readB, readA, {Text: "done"}})
 	writeFile(t, r.root, "a.go", big)
 	writeFile(t, r.root, "b.go", big+"b")
-	r.cfg.Budget = &core.Budget{Window: 1000, ElideAt: 0.3, Keep: 1} // trigger 300 tokens: after b.go
+	r.cfg.Budget = &core.Budget{Window: 2000, ElideAt: 0.3, Keep: 1} // trigger 600 tokens: after b.go
 	s := newSession(t, r)
 	assert.Eq(t, send(t, s, context.Background(), "go").Status, "ok")
 	assert.Contains(t, lastResultText(r.prov.Requests[2]), "unchanged since your read of a.go")
-	assert.Eq(t, lastResultText(r.prov.Requests[4]), big)
+	assert.Eq(t, lastResultText(r.prov.Requests[4]), readOut(big))
 	if count(r.events(t), "elided") == 0 {
 		t.Fatal("no elision: the test does not cover a note followed by elision")
 	}

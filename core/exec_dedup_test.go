@@ -2,8 +2,10 @@ package core_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jasonli0226/jas-agent/core"
@@ -14,6 +16,20 @@ import (
 )
 
 const aGo = "package a\n\nfunc A() {}\n"
+
+// aGoOut is a.go as the read tool returns it: lines numbered cat -n style.
+const aGoOut = "     1\tpackage a\n     2\t\n     3\tfunc A() {}\n"
+
+// readOut is s as the read tool returns it.
+func readOut(s string) string {
+	var b strings.Builder
+	for i, line := range strings.SplitAfter(s, "\n") {
+		if line != "" {
+			fmt.Fprintf(&b, "%6d\t%s", i+1, line)
+		}
+	}
+	return b.String()
+}
 
 // dedupRig is an Executor over a temp root holding a.go, logging to a file.
 type dedupRig struct {
@@ -64,7 +80,7 @@ func (r *dedupRig) lastResult(t *testing.T) map[string]any {
 
 func TestExec_ReadDedupSameRead(t *testing.T) {
 	r := newDedupRig(t)
-	out := r.run(t, readTurn("c1", `{"path":"a.go"}`, aGo, false), readUse("c2", `{"path":"a.go"}`))
+	out := r.run(t, readTurn("c1", `{"path":"a.go"}`, aGoOut, false), readUse("c2", `{"path":"a.go"}`))
 	note := "unchanged since your read of a.go 1 turn ago (same range)"
 	assert.Eq(t, out[0].Text, note)
 	ev := r.lastResult(t)
@@ -74,7 +90,7 @@ func TestExec_ReadDedupSameRead(t *testing.T) {
 
 func TestExec_ReadDedupTurnsAgo(t *testing.T) {
 	r := newDedupRig(t)
-	h := readTurn("c1", `{"path":"a.go"}`, aGo, false)
+	h := readTurn("c1", `{"path":"a.go"}`, aGoOut, false)
 	h = append(h, readTurn("c2", `{"path":"b.go"}`, "missing", true)...)
 	out := r.run(t, h, readUse("c3", `{"path":"a.go"}`))
 	assert.Eq(t, out[0].Text, "unchanged since your read of a.go 2 turns ago (same range)")
@@ -83,47 +99,47 @@ func TestExec_ReadDedupTurnsAgo(t *testing.T) {
 func TestExec_ReadDedupChangedFile(t *testing.T) {
 	r := newDedupRig(t)
 	out := r.run(t, readTurn("c1", `{"path":"a.go"}`, "package old\n", false), readUse("c2", `{"path":"a.go"}`))
-	assert.Eq(t, out[0].Text, aGo)
+	assert.Eq(t, out[0].Text, aGoOut)
 	_, has := r.lastResult(t)["unchanged"]
 	assert.Eq(t, has, false)
 }
 
 func TestExec_ReadDedupDifferentRange(t *testing.T) {
 	r := newDedupRig(t)
-	out := r.run(t, readTurn("c1", `{"path":"a.go"}`, aGo, false), readUse("c2", `{"path":"a.go","offset":2}`))
-	assert.Eq(t, out[0].Text, "\nfunc A() {}\n")
+	out := r.run(t, readTurn("c1", `{"path":"a.go"}`, aGoOut, false), readUse("c2", `{"path":"a.go","offset":2}`))
+	assert.Eq(t, out[0].Text, "     2\t\n     3\tfunc A() {}\n")
 }
 
 func TestExec_ReadDedupResolvedPath(t *testing.T) {
 	r := newDedupRig(t)
-	out := r.run(t, readTurn("c1", `{"path":"./a.go"}`, aGo, false), readUse("c2", `{"path":"a.go"}`))
+	out := r.run(t, readTurn("c1", `{"path":"./a.go"}`, aGoOut, false), readUse("c2", `{"path":"a.go"}`))
 	assert.Eq(t, out[0].Text, "unchanged since your read of a.go 1 turn ago (same range)")
 }
 
 func TestExec_ReadDedupOffsetSpellings(t *testing.T) {
 	r := newDedupRig(t)
-	out := r.run(t, readTurn("c1", `{"path":"a.go","offset":1,"limit":0}`, aGo, false), readUse("c2", `{"path":"a.go"}`))
+	out := r.run(t, readTurn("c1", `{"path":"a.go","offset":1,"limit":0}`, aGoOut, false), readUse("c2", `{"path":"a.go"}`))
 	assert.Contains(t, out[0].Text, "unchanged since your read of a.go")
 }
 
 func TestExec_ReadDedupElidedEarlier(t *testing.T) {
 	r := newDedupRig(t)
 	out := r.run(t, readTurn("c1", `{"path":"a.go"}`, "[elided: read a.go 3 lines]", false), readUse("c2", `{"path":"a.go"}`))
-	assert.Eq(t, out[0].Text, aGo)
+	assert.Eq(t, out[0].Text, aGoOut)
 }
 
 func TestExec_ReadDedupAfterNote(t *testing.T) {
 	r := newDedupRig(t)
-	h := readTurn("c1", `{"path":"a.go"}`, aGo, false)
+	h := readTurn("c1", `{"path":"a.go"}`, aGoOut, false)
 	h = append(h, readTurn("c2", `{"path":"a.go"}`, "unchanged since your read of a.go 1 turn ago (same range)", false)...)
 	out := r.run(t, h, readUse("c3", `{"path":"a.go"}`))
-	assert.Eq(t, out[0].Text, aGo)
+	assert.Eq(t, out[0].Text, aGoOut)
 }
 
 func TestExec_ReadDedupErrorNotDeduped(t *testing.T) {
 	r := newDedupRig(t)
 	out := r.run(t, readTurn("c1", `{"path":"a.go"}`, "read a.go: no such file", true), readUse("c2", `{"path":"a.go"}`))
-	assert.Eq(t, out[0].Text, aGo)
+	assert.Eq(t, out[0].Text, aGoOut)
 	// A current error is never a note, even when it repeats an earlier one.
 	h := readTurn("c3", `{"path":"gone.go"}`, "", true)
 	first := r.run(t, nil, readUse("c3", `{"path":"gone.go"}`))
@@ -135,20 +151,20 @@ func TestExec_ReadDedupErrorNotDeduped(t *testing.T) {
 
 func TestExec_ReadDedupIgnoresBadEarlierArgs(t *testing.T) {
 	r := newDedupRig(t)
-	out := r.run(t, readTurn("c1", `{"path":`, aGo, false), readUse("c2", `{"path":"a.go"}`))
-	assert.Eq(t, out[0].Text, aGo)
+	out := r.run(t, readTurn("c1", `{"path":`, aGoOut, false), readUse("c2", `{"path":"a.go"}`))
+	assert.Eq(t, out[0].Text, aGoOut)
 }
 
 func TestExec_ReadDedupParallelBatch(t *testing.T) {
 	r := newDedupRig(t)
 	out := r.run(t, nil, readUse("c1", `{"path":"a.go"}`), readUse("c2", `{"path":"a.go"}`))
-	assert.Eq(t, out[0].Text, aGo)
-	assert.Eq(t, out[1].Text, aGo)
+	assert.Eq(t, out[0].Text, aGoOut)
+	assert.Eq(t, out[1].Text, aGoOut)
 }
 
 func TestExec_RunHasNoDedup(t *testing.T) {
 	r := newDedupRig(t)
 	out, err := r.ex.Run(context.Background(), []providers.ContentBlock{readUse("c2", `{"path":"a.go"}`)})
 	assert.NoErr(t, err)
-	assert.Eq(t, out[0].Text, aGo)
+	assert.Eq(t, out[0].Text, aGoOut)
 }

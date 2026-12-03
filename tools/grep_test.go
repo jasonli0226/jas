@@ -47,6 +47,35 @@ func TestGrep_MatchFormatAndCap(t *testing.T) {
 	assert.Eq(t, lines[200], "[200 of 250 matches]")
 }
 
+func TestGrep_Context(t *testing.T) {
+	p := policy(t)
+	write(t, p, "c.txt", "a\nhit1\nb\nc\nd\ne\nhit2\nhit3\nf\n")
+	r := call(t, Grep{}, p, `{"pattern":"hit","context":1}`)
+	assert.Eq(t, r.Output, strings.Join([]string{
+		"c.txt-1-a",
+		"c.txt:2:hit1",
+		"c.txt-3-b",
+		"--",
+		"c.txt-6-e",
+		"c.txt:7:hit2",
+		"c.txt:8:hit3",
+		"c.txt-9-f",
+	}, "\n"))
+}
+
+func TestGrep_ContextCapped(t *testing.T) {
+	p := policy(t)
+	var sb strings.Builder
+	for i := 1; i <= 100; i++ {
+		fmt.Fprintf(&sb, "l%d\n", i)
+	}
+	sb.WriteString("hit\n")
+	write(t, p, "c.txt", sb.String())
+	r := call(t, Grep{}, p, `{"pattern":"hit","context":99}`)
+	lines := strings.Split(r.Output, "\n")
+	assert.Eq(t, len(lines), grepMaxContext+1)
+}
+
 func TestGrep_Errors(t *testing.T) {
 	p := policy(t)
 	r := call(t, Grep{}, p, `{"pattern":"("}`)

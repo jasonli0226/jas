@@ -520,9 +520,9 @@ Docker recipes.
 
 | tool | does | gated at |
 |---|---|---|
-| `read` | read a file (also skill directories, hidden skills included). A repeat of a read of the same file and range whose output is unchanged, while that earlier result is still in the history (not compacted or elided), returns a one-line note (`unchanged since your read of <path> N turns ago (same range)`) instead; the next identical read returns the content | — |
+| `read` | read a file (also skill directories, hidden skills included), each line prefixed with its number and a tab (`cat -n` style); `offset` and `limit` pick a line range. A repeat of a read of the same file and range whose output is unchanged, while that earlier result is still in the history (not compacted or elided), returns a one-line note (`unchanged since your read of <path> N turns ago (same range)`) instead; the next identical read returns the content | — |
 | `ls` | list a directory | — |
-| `grep` | search file contents | — |
+| `grep` | search file contents (`path:line:text`, at most 200 matches); `context` N (at most 10) adds N lines around each match as `path-line-text`, with `--` between separate groups | — |
 | `write` | create or overwrite a file (atomic) | `mutating` |
 | `edit` | replace text in a file (atomic) | `mutating` |
 | `shell` | run a command (`sh -c`; `cmd` on Windows), allowlisted env | `shell` |

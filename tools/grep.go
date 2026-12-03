@@ -18,6 +18,7 @@ import (
 
 const (
 	grepMaxMatches  = 200
+	grepMaxContext  = 10
 	grepMaxFileSize = 1 << 20
 	grepBinarySniff = 8 << 10
 )
@@ -27,14 +28,15 @@ type Grep struct{}
 
 func (Grep) Name() string { return "grep" }
 func (Grep) Description() string {
-	return "Search project files for a regular expression and return matching lines as path:line:text."
+	return "Search project files for a regular expression and return matching lines as path:line:text. With context, also return that many lines around each match as path-line-text, with -- between separate groups."
 }
 func (Grep) Kind() core.Kind { return core.ReadOnly }
 func (Grep) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{` +
 		`"pattern":{"type":"string","description":"Regular expression (Go RE2 syntax)."},` +
 		`"path":{"type":"string","description":"File or directory to search, relative to the project root (or absolute inside a skill's directory); defaults to the root."},` +
-		`"glob":{"type":"string","description":"Only search files whose name matches this glob, e.g. *.go."}},` +
+		`"glob":{"type":"string","description":"Only search files whose name matches this glob, e.g. *.go."},` +
+		`"context":{"type":"integer","description":"Lines to show before and after each match (at most 10)."}},` +
 		`"required":["pattern"]}`)
 }
 
@@ -43,6 +45,7 @@ func (Grep) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage) (
 		Pattern string `json:"pattern"`
 		Path    string `json:"path"`
 		Glob    string `json:"glob"`
+		Context int    `json:"context"`
 	}
 	if err := json.Unmarshal(args, &a); err != nil {
 		return errResult("invalid arguments: %v", err)
@@ -78,6 +81,7 @@ func (Grep) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage) (
 		root = scope.Root
 	}
 	denied := scope.DenyMatcher()
+	context := min(max(a.Context, 0), grepMaxContext)
 	var lines []string
 	total := 0
 	walkErr := filepath.WalkDir(start, func(path string, d fs.DirEntry, err error) error {
@@ -105,14 +109,25 @@ func (Grep) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage) (
 		if a.Glob != "" && !globMatches(a.Glob, root, path) {
 			return nil
 		}
-		grepFile(path, re, func(n int, text string) {
-			total++
-			if len(lines) < grepMaxMatches {
-				rel, rerr := filepath.Rel(project, path)
-				if rerr != nil || root != project {
-					rel = path
+		rel, rerr := filepath.Rel(project, path)
+		if rerr != nil || root != project {
+			rel = path
+		}
+		rel = filepath.ToSlash(rel)
+		grepFile(path, re, context, func(n int, text string, match bool) {
+			if n == 0 { // gap between groups
+				if total < grepMaxMatches && len(lines) > 0 {
+					lines = append(lines, "--")
 				}
-				lines = append(lines, fmt.Sprintf("%s:%d:%s", filepath.ToSlash(rel), n, text))
+				return
+			}
+			sep := "-"
+			if match {
+				total++
+				sep = ":"
+			}
+			if total <= grepMaxMatches && (match || total < grepMaxMatches) {
+				lines = append(lines, fmt.Sprintf("%s%s%d%s%s", rel, sep, n, sep, text))
 			}
 		})
 		return nil
@@ -143,8 +158,10 @@ func globMatches(glob, root, path string) bool {
 	return ok
 }
 
-// grepFile calls emit for every matching line; binary and oversized files are skipped.
-func grepFile(path string, re *regexp.Regexp, emit func(line int, text string)) {
+// grepFile calls emit for every matching line and the context lines around
+// it (match false), and with line 0 before each group of lines after the
+// first; binary and oversized files are skipped.
+func grepFile(path string, re *regexp.Regexp, context int, emit func(line int, text string, match bool)) {
 	f, err := os.Open(path)
 	if err != nil {
 		return
@@ -166,9 +183,28 @@ func grepFile(path string, re *regexp.Regexp, emit func(line int, text string)) 
 	// of their own, so per-line redaction could never recognise them.
 	sc := bufio.NewScanner(strings.NewReader(core.RedactPrivateKeys(string(data))))
 	sc.Buffer(make([]byte, 0, 64<<10), grepMaxFileSize)
-	for n := 1; sc.Scan(); n++ {
-		if re.Match(sc.Bytes()) {
-			emit(n, sc.Text())
+	var text []string
+	var match []bool
+	for sc.Scan() {
+		text = append(text, sc.Text())
+		match = append(match, re.Match(sc.Bytes()))
+	}
+	shown := -1 // index of the last line emitted
+	for i, m := range match {
+		if !m {
+			continue
+		}
+		from := max(i-context, shown+1)
+		if shown >= 0 && from > shown+1 {
+			emit(0, "", false)
+		}
+		to := i + context
+		for j := from; j <= to && j < len(text); j++ {
+			if j > i && match[j] { // the next match prints its own context
+				break
+			}
+			emit(j+1, text[j], match[j])
+			shown = j
 		}
 	}
 }

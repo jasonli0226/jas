@@ -314,7 +314,7 @@ func TestResumeSession_ReElidesLongHistory(t *testing.T) {
 
 	st, err := core.Replay(r.logPath)
 	assert.NoErr(t, err)
-	newBudget := func() *core.Budget { return &core.Budget{Window: 1100, ElideAt: 0.6, Keep: 1} }
+	newBudget := func() *core.Budget { return &core.Budget{Window: 1200, ElideAt: 0.6, Keep: 1} }
 	assert.Eq(t, newBudget().WouldExceed(st.Messages), true) // unelided history does not fit
 
 	log, err = core.OpenEventLog(r.logPath, nil, nil)

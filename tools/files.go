@@ -50,7 +50,7 @@ type Read struct{}
 
 func (Read) Name() string { return "read" }
 func (Read) Description() string {
-	return "Read a text file from the project, optionally from a 1-based line offset for a limited number of lines."
+	return "Read a text file from the project, optionally from a 1-based line offset for a limited number of lines. Each output line starts with its line number and a tab (cat -n style); that prefix is not part of the file. Prefer reading a whole file once over many small slices of it."
 }
 func (Read) Kind() core.Kind { return core.ReadOnly }
 func (Read) Schema() json.RawMessage {
@@ -90,10 +90,27 @@ func (Read) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage) (
 	}
 	// Redact key blocks over the whole file: a slice may start after BEGIN.
 	data = []byte(core.RedactPrivateKeys(string(data)))
+	first := max(a.Offset, 1)
 	if a.Offset > 1 || a.Limit > 0 {
 		data = sliceLines(data, a.Offset, a.Limit)
 	}
-	return core.Result{Output: Truncate(data, p.OutputLimit())}, nil
+	return core.Result{Output: Truncate(numberLines(data, first), p.OutputLimit())}, nil
+}
+
+// numberLines prefixes each line with its 1-based number (starting at first)
+// and a tab, as cat -n does, so the model can cite and re-read exact lines.
+func numberLines(data []byte, first int) []byte {
+	if len(data) == 0 {
+		return data
+	}
+	var b bytes.Buffer
+	for i, line := range strings.SplitAfter(string(data), "\n") {
+		if line == "" { // after a final newline
+			break
+		}
+		fmt.Fprintf(&b, "%6d\t%s", first+i, line)
+	}
+	return b.Bytes()
 }
 
 // sliceLines keeps lines [offset, offset+limit) (1-based); limit <= 0 means to the end.
