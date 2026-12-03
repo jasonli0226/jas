@@ -68,6 +68,33 @@ func TestCmdProfile_DeferredNotice(t *testing.T) {
 	assert.Contains(t, c.printedText(), "max_steps, tools take effect on /new")
 }
 
+func TestCmdProfile_NewCreatesAndPrints(t *testing.T) {
+	b := newTestBackend(t)
+	c := newTestChat(t, b)
+	c.submit("/profile new reviewer")
+	assert.Contains(t, c.printedText(), "created profile reviewer")
+	assert.Eq(t, b.Profile(), "default") // no switch
+}
+
+func TestCmdProfile_NewErrors(t *testing.T) {
+	b := newTestBackend(t)
+	b.newProfileErr = errors.New("profile \"ds\" exists")
+	c := newTestChat(t, b)
+	c.submit("/profile new") // no name
+	assert.Contains(t, c.printedText(), "usage: /profile new <name>")
+	c.m.input.Reset()
+	c.submit("/profile new ds")
+	assert.Contains(t, c.printedText(), "profile \"ds\" exists")
+}
+
+func TestCmdProfile_NewRefusedWhileRunning(t *testing.T) {
+	b := newTestBackend(t, fake.Turn{Block: true})
+	c := newTestChat(t, b)
+	c.submit("go")
+	c.submit("/profile new reviewer")
+	assert.Contains(t, c.printedText(), "wait for the reply or press Esc first")
+}
+
 func TestCmdProfile_RefusedWhileRunning(t *testing.T) {
 	b := newTestBackend(t, fake.Turn{Block: true})
 	c := newTestChat(t, b)

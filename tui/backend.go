@@ -81,6 +81,9 @@ type Backend interface {
 	// SetDefaultProfile stores name as profile in the global config, so a new
 	// jas starts on it. The chat calls it from the /profile picker's Ctrl+S.
 	SetDefaultProfile(name string) error
+	// NewProfile creates the named profile directory under the jas home and
+	// returns its path; it does not switch. /profile new calls it.
+	NewProfile(name string) (string, error)
 	// SwitchProfile makes name the chat's active profile and reloads s like
 	// Reload does (profile skills and AGENTS.md, project context, read
 	// roots), keeping the conversation. ask is Reload's trust prompt.

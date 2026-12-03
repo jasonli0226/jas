@@ -202,30 +202,41 @@ func profileUse(home, name string) error {
 // profileNew creates the profile directory; with a parent it also writes a
 // profile.yaml naming it. The parent must exist (default always does).
 func profileNew(home, name, parent string) error {
+	dir, err := createProfile(home, name, parent)
+	if err != nil {
+		return err
+	}
+	fmt.Println(dir)
+	return nil
+}
+
+// createProfile is profileNew without the print: the chat's /profile new
+// and the CLI share it. It returns the created directory.
+func createProfile(home, name, parent string) (string, error) {
 	if err := settings.ValidProfileName(name); err != nil {
-		return usageErr("%v", err)
+		return "", usageErr("%v", err)
 	}
 	if profileExists(home, name) {
-		return usageErr("profile %q exists", name)
+		return "", usageErr("profile %q exists", name)
 	}
 	if parent != "" && parent != settings.DefaultProfile && !profileExists(home, parent) {
 		have, err := settings.ListProfiles(home)
 		if err != nil {
-			return err
+			return "", err
 		}
-		return usageErr("unknown parent profile %q: have %s", parent, strings.Join(have, ", "))
+		return "", usageErr("unknown parent profile %q: have %s", parent, strings.Join(have, ", "))
 	}
-	if err := os.MkdirAll(settings.ProfileDir(home, name), profileDirMode); err != nil {
-		return err
+	dir := settings.ProfileDir(home, name)
+	if err := os.MkdirAll(dir, profileDirMode); err != nil {
+		return "", err
 	}
 	if parent != "" {
-		meta := filepath.Join(settings.ProfileDir(home, name), settings.ProfileMetaFile)
+		meta := filepath.Join(dir, settings.ProfileMetaFile)
 		if err := os.WriteFile(meta, []byte("extends: "+parent+"\n"), profileFileMode); err != nil {
-			return err
+			return "", err
 		}
 	}
-	fmt.Println(settings.ProfileDir(home, name))
-	return nil
+	return dir, nil
 }
 
 func profileShow(home string, args []string, resolved bool) error {
