@@ -67,9 +67,11 @@ type Guard struct {
 }
 
 // Holds reports whether resolved (absolute, symlinks resolved) lies in the
-// profile memory dir.
+// profile memory dir. The dir is checked both raw and symlink-resolved so a
+// path from a caller that did not resolve symlinks (a temp dir under macOS
+// /var or a Windows 8.3 short name) still matches its own eval'd form.
 func (g Guard) Holds(resolved string) bool {
-	return Within(EvalDir(g.Dirs.Profile), resolved)
+	return Within(g.Dirs.Profile, resolved) || Within(EvalDir(g.Dirs.Profile), resolved)
 }
 
 // Precheck applies the write rules that need no content: a headless run or
