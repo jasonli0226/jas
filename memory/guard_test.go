@@ -95,6 +95,22 @@ func TestGuard_OffAllows(t *testing.T) {
 	}
 }
 
+// TestGuard_OffRefusedRawPath covers Holds against the raw (unresolved)
+// memory dir: a caller on macOS (/var -> /private/var) or Windows (8.3
+// short name) can pass exactly the dir DirsFor returned, while the guard
+// compares against its eval'd form.
+func TestGuard_OffRefusedRawPath(t *testing.T) {
+	raw := t.TempDir()
+	d, err := DirsFor(raw, workRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := Guard{Dirs: d, Mode: ModeOffRefused}
+	if err := g.Precheck("write", filepath.Join(d.Profile, "note.md")); err == nil {
+		t.Fatal("off-refused guard let a raw-dir note write through")
+	}
+}
+
 func TestGuard_OtherProjectRefused(t *testing.T) {
 	g := newGuard(t)
 	other := filepath.Join(g.Dirs.Profile, "projects", "-other")
