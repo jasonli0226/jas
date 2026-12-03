@@ -221,7 +221,14 @@ func (b *chatBackend) loadSessionMemory() []string {
 // publishMemoryGuard makes env's memory the one the chat's sessions check
 // writes against.
 func (b *chatBackend) publishMemoryGuard() {
-	b.memGuard.Store(newMemoryGuard(b.e.mem, !b.e.interactive, b.e.red.Redact))
+	m := b.e.mem
+	if !m.on() && m.dirs.Profile != "" {
+		// memory off but the dirs are known: refuse writes into the
+		// profile memory outright, so the home lift's must-ask prompt
+		// cannot be approved into populating unread notes.
+		m.mode = memory.ModeOffRefused
+	}
+	b.memGuard.Store(newMemoryGuard(m, !b.e.interactive, b.e.red.Redact))
 }
 
 // checkMemoryWrite is the chat's Executor.WriteGuard: the current guard, so

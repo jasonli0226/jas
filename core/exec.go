@@ -462,17 +462,25 @@ func (r *run) refuseMemoryWrite(ctx context.Context, s *slot) bool {
 		return false
 	}
 	full, ok := r.writeTarget(s)
-	if !ok || !(r.e.GuardAllWrites || r.e.Policy.InProfileMemory(full)) {
+	if !ok {
+		return false
+	}
+	// The precheck runs before the memory-lift check: with memory off the
+	// lift is gone but the chat still publishes a guard that refuses
+	// writes into the profile memory outright, and the precheck itself
+	// ignores paths outside it.
+	if precheck != nil {
+		if err := precheck(s.call.Name, full); err != nil {
+			s.settle(Result{Output: err.Error(), IsError: true}, statusError)
+			return true
+		}
+	}
+	if !(r.e.GuardAllWrites || r.e.Policy.InProfileMemory(full)) {
 		return false
 	}
 	refuse := func(msg string) bool {
 		s.settle(Result{Output: msg, IsError: true}, statusError)
 		return true
-	}
-	if precheck != nil {
-		if err := precheck(s.call.Name, full); err != nil {
-			return refuse(err.Error())
-		}
 	}
 	if guard == nil {
 		return false

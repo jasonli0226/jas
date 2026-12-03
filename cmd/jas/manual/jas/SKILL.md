@@ -173,7 +173,8 @@ runnable as `/skill:<name>`). To write or fix a skill, use the built-in
 Memory is a per-profile store of notes kept between sessions, under
 `~/.jas/profiles/<name>/memory/`: `MEMORY.md` indexes the profile's notes,
 and `projects/<key>/` holds notes for one project (`jas memory --path`
-prints that dir). `jas memory` and `/memory` report the mode, dirs, index
+prints that dir; with `memory: off` the chat refuses writes there outright).
+`jas memory` and `/memory` report the mode, dirs, index
 size and note counts. `jas dream` proposes a cleaned-up store from recent
 sessions; review with `jas dream diff`, then `apply` or `discard`. See the
 Memory and Dreams sections of `references/manual.md` for note format,

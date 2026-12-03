@@ -334,7 +334,15 @@ func TestMemory_NewSessionReloadsMemory(t *testing.T) {
 	assert.NotContains(t, third.Session.System(), "## Memory")
 	assert.Eq(t, e.policy.ProfileMemory, "")
 	assert.Eq(t, slices.Contains(e.policy.ReadRoots, e.mem.dirs.Profile), false)
-	assert.Eq(t, b.memGuard.Load() == nil, true)
+	// memory off: the guard is not nil but refuses: a note write must not
+	// fall through to the home lift's must-ask prompt
+	g := b.memGuard.Load()
+	if g == nil {
+		t.Fatal("memory off left no guard; a note write would hit the home prompt")
+	}
+	if err := g.Precheck("write", filepath.Join(e.mem.dirs.Profile, "note.md")); err == nil {
+		t.Fatal("the off guard let a note write through")
+	}
 	ev = testutil.ReadEvents(t, third.Path)[0]
 	if _, ok := ev["memory"]; ok {
 		t.Fatal("session_started has memory after memory off + /new")
