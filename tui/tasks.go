@@ -244,6 +244,11 @@ func taskFinishedLine(id int, data map[string]any) string {
 		}
 		return fmt.Sprintf("✗ %s exit %d (%s)%s", name, intField(data, "exit_code"), dur, view)
 	case string(tasks.StateStopped):
+		// A synthesized stop (replay) has no start time in the payload:
+		// no (0s) parenthetical, only a live stop shows its run time.
+		if dur == 0 {
+			return fmt.Sprintf("■ %s stopped", name)
+		}
 		return fmt.Sprintf("■ %s stopped (%s)", name, dur)
 	case string(tasks.StateTimedOut):
 		return fmt.Sprintf("✗ %s timed out (%s)%s", name, dur, view)

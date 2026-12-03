@@ -45,6 +45,13 @@ func TestTaskStatus_None(t *testing.T) {
 	assert.Eq(t, callTool(t, m, "task_status", `{}`).Output, "no background tasks")
 }
 
+func TestStatusLine_UnknownDurationOmitted(t *testing.T) {
+	// A pre-resume task has no start time; the line must not print an
+	// absurd duration (end.Sub(zero) is ~56 years).
+	assert.Eq(t, StatusLine(Task{ID: 1, Kind: "shell", State: StateDone, Label: "make"}),
+		"#1 shell done  make")
+}
+
 func TestTaskShell_BlockedNeverStarts(t *testing.T) {
 	m, log := newManager(t, func(c *Config) { c.Policy.Deny = []string{"/tmp/x"} })
 	r := callTool(t, m, "task_shell", `{"command":"rm -rf /tmp/x"}`)

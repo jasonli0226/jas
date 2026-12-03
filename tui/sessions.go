@@ -210,6 +210,10 @@ func (m *Model) onSession(msg sessionMsg) tea.Cmd {
 	if msg.err != nil {
 		return m.onOpenFailed(msg.err)
 	}
+	// The old session's delivery state must not outlive it: a held offer or
+	// auto arm could fire against the new session's manager. Resumed
+	// sessions re-arm below from their own held results.
+	m.resolveDelivery()
 	var blocks []string
 	if msg.closeErr != nil {
 		blocks = append(blocks, errStyle.Render("event log error: "+m.clean(msg.closeErr.Error())))

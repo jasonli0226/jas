@@ -351,7 +351,12 @@ func (m *Manager) Output(id int, offset, limit int) (string, error) {
 	}
 	f, err := os.Open(t.LogPath)
 	if errors.Is(err, os.ErrNotExist) && t.Kind == kindResearch {
-		return fmt.Sprintf("task #%d is still researching", id), nil
+		// A live researcher writes its report only at the end; a finished
+		// pre-resume task whose report file is gone says so instead.
+		if t.State == StateRunning || t.State == StateWaiting {
+			return fmt.Sprintf("task #%d is still researching", id), nil
+		}
+		return fmt.Sprintf("task #%d finished but its report file is gone", id), nil
 	}
 	if err != nil {
 		return "", err

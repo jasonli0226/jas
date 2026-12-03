@@ -56,6 +56,9 @@ func TestTranscript_TaskLines(t *testing.T) {
 	assert.Eq(t, line("task_finished", fin("done", 0, 12000)), "✓ shell#1 done (12s) — /tasks 1 to view")
 	assert.Eq(t, line("task_finished", fin("failed", 1, 12000)), "✗ shell#1 exit 1 (12s) — /tasks 1 to view")
 	assert.Eq(t, line("task_finished", fin("stopped", nil, 3000)), "■ shell#1 stopped (3s)")
+	// A synthesized stop (replay's stopRunningTasks) has no duration: the
+	// event payload carries no start time, so no (0s) parenthetical.
+	assert.Eq(t, line("task_finished", fin("stopped", nil, 0)), "■ shell#1 stopped")
 	assert.Eq(t, line("task_finished", fin("timed_out", nil, 1800000)), "✗ shell#1 timed out (30m0s) — /tasks 1 to view")
 	assert.Eq(t, line("task_delivered", map[string]any{"task_id": 1, "via": "message"}), "(task #1 result sent to the agent)")
 }
@@ -497,5 +500,5 @@ func TestResume_RunningTaskShowsStopped(t *testing.T) {
 	c := newTestChatOpts(t, b, Options{Continue: true})
 	got := c.printedText()
 	assert.Contains(t, got, "▸ shell#1 started: sleep 30 (you)")
-	assert.Contains(t, got, "■ shell#1 stopped (")
+	assert.Contains(t, got, "■ shell#1 stopped") // synthesized: no duration known
 }

@@ -380,6 +380,10 @@ func exitOf(code *int) int {
 // stopRunningTasks appends a stopped task_finished for every task_started
 // with no task_finished: the chat's close killed it, so it cannot still be
 // running (design §153). kind defaults to shell, as taskKind does.
+//
+// The synthesized events append at the end of TaskEvents rather than in
+// chronological position, so with multiple crashes an older task's stop can
+// land after newer tasks' events; harmless, since each line names its id.
 func (r *replayer) stopRunningTasks() {
 	finished := map[int]bool{}
 	for _, ev := range r.st.TaskEvents {

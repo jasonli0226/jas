@@ -143,9 +143,11 @@ func (m *Model) answerDelivery() tea.Cmd {
 	if isYes(text) {
 		return tea.Batch(m.deliverRun(offer.ids), m.openPrompts())
 	}
-	// n or no: dismiss; the results stay held for the owner's next message.
+	// n or no: dismiss but re-arm, so a result that finishes while the offer
+	// is open is still re-offered on the next idle moment, and in ask mode
+	// the still-held results can prompt again after a decline.
 	if a := strings.ToLower(strings.TrimSpace(text)); a == "n" || a == "no" {
-		return m.openPrompts()
+		return tea.Batch(m.armDeliveryHeld(), m.openPrompts())
 	}
 	// Other free text is a plain message (the offer's results ride it in
 	// front, held as before); empty (bare Enter) just dismisses.

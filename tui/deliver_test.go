@@ -1,9 +1,10 @@
 package tui
 
 import (
-	"time"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -12,11 +13,6 @@ import (
 	"github.com/jasonli0226/jas-agent/providers/fake"
 	"github.com/jasonli0226/jas-agent/tasks"
 )
-
-// deliverPromptText is the ask the delivery prompt shows for one id.
-func deliverPromptText(ids []int) string {
-	return "task #1 finished — send results to the agent? [y/N]"
-}
 
 // requestUser is the text of a request's last user message.
 func requestUser(t *testing.T, b *testBackend, i int) string {
@@ -34,12 +30,18 @@ func requestUser(t *testing.T, b *testBackend, i int) string {
 
 // finishWhileIdle starts a task that ends while the chat is idle: the
 // manager holds its result and the finish event has been processed,
-// arming delivery. It pumps the finish event through the bridge.
-func finishWhileIdle(c *testChat) {
-	runTask(c.t, c.m.live.Tasks, "echo hi")
+// arming delivery. It returns the task's id. It pumps the finish event
+// through the bridge.
+func finishWhileIdle(c *testChat) int {
+	task, err := c.m.live.Tasks.StartShell("echo hi", 0, "owner")
+	if err != nil {
+		c.t.Fatalf("start task: %v", err)
+	}
+	id := task.ID
 	c.pumpUntil(func(tea.Msg) bool {
-		return strings.Contains(c.printedText(), "shell#2 done") || strings.Contains(c.printedText(), "shell#1 done")
+		return strings.Contains(c.printedText(), fmt.Sprintf("shell#%d done", id))
 	})
+	return id
 }
 
 // deliverChat is a chat with one held result (task #1, text r1) and mode.
@@ -92,6 +94,27 @@ func TestDelivery_AskNKeepsHeld(t *testing.T) {
 	c.pump()
 	assert.Contains(t, requestUser(t, b, 0), "[background task #1 finished")
 	assert.Contains(t, requestUser(t, b, 0), "hello")
+}
+
+func TestDelivery_AskNOfferReArmsWhileIdle(t *testing.T) {
+	// Answering n dismisses the offer but re-arms delivery for the still
+	// held results: the next idle moment offers them again rather than
+	// leaving them unsent until the next finish or run.
+	c, b := deliverChat(t, "ask")
+	armedDelivery(c)
+	c.idle()
+	c.submit("n")
+	assert.Eq(t, len(b.prov.Requests), 0)
+	assert.Eq(t, len(c.m.live.Tasks.Held()), 1)
+	if c.m.deliver != nil {
+		t.Fatal("the offer itself must close on n")
+	}
+	assert.Eq(t, len(c.m.deliveryPending), 1) // parked behind the typing wait
+	c.now = c.now.Add(time.Minute)
+	c.update(parkedTickMsg{})
+	if c.m.deliver == nil {
+		t.Fatal("declined results are not re-offered once the owner is idle")
+	}
 }
 
 func TestDelivery_AskNeverStealsDraft(t *testing.T) {
@@ -231,4 +254,29 @@ func TestDelivery_UntrustedFraming(t *testing.T) {
 	c.submit("y")
 	c.pump()
 	assert.Contains(t, requestUser(t, b, 0), tasks.UntrustedNote)
+}
+
+func TestDelivery_SessionSwitchResolvesOffer(t *testing.T) {
+	// A parked delivery offer (or an armed auto run) belongs to its
+	// session: switching with /new must resolve it, not fire it against
+	// the new session's manager.
+	b := newTestBackend(t, fake.Turn{Text: "ok"}, fake.Turn{Text: "ok"})
+	b.tasks = true
+	b.delivery = "ask"
+	b.pending = []core.PendingTask{{ID: 1, Text: heldTaskText}}
+	c := newTestChat(t, b)
+	armedDelivery(c)
+	c.idle()
+	if c.m.deliver == nil {
+		t.Fatal("no delivery offer")
+	}
+	// Decline while typing recently, so the re-arm stays parked behind the
+	// idle wait rather than re-opening: the offer is closed but armed.
+	c.submit("n")
+	assert.Eq(t, len(c.m.deliveryPending), 1)
+	b.pending = nil // the fresh session starts with nothing held
+	c.newSession()
+	assert.Eq(t, c.m.deliver == nil, true)
+	assert.Eq(t, len(c.m.deliveryPending), 0)
+	assert.Eq(t, len(b.prov.Requests), 0)
 }
