@@ -85,9 +85,17 @@ func (p ExecPolicy) denyMatch() denyMatcher {
 	if !p.liftHome {
 		return m
 	}
-	if ls := p.lifts(); len(ls) > 0 {
-		m.lifts, m.lifted, m.project = ls, withoutHomeDeny(m.pats, p.HomeDeny), p.projectRoot
+	ls := p.lifts()
+	if len(ls) == 0 && len(p.homeLift) == 0 {
+		return m
 	}
+	// The lifted patterns apply inside the profile lifts (read scopes and
+	// liftedWrite on a skills or memory lift) and inside p.homeLift
+	// (liftedWrite on a home lift): both hold the checked path there, and
+	// nothing else. Never set elsewhere: reads, walks and the shell filter
+	// keep the full floor.
+	m.lifts = append(append([]lift{}, ls...), p.homeLift...)
+	m.lifted, m.project = withoutHomeDeny(m.pats, p.HomeDeny), p.projectRoot
 	return m
 }
 

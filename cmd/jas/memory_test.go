@@ -126,7 +126,10 @@ func TestMemory_OffRemovesEverything(t *testing.T) {
 	writeIndex(t, d.Profile, profileNote)
 	writeJSON(t, filepath.Join(jasHome, "config.json"), `{"memory":"off"}`)
 	out, sys, code := memRun(t, userHome, root, []fake.Turn{noteWrite(t, d.Profile), {Text: "done"}})
-	assert.Eq(t, code, 0)
+	// memory off: the memory lift is gone, but the note sits in a profile
+	// directory, so the home write lift gates it and headless approval
+	// refuses the call (exit 5): the write never happens either way.
+	assert.Eq(t, code, 5)
 	assert.NotContains(t, sys, "## Memory")
 	assert.NotContains(t, sys, "PROFILE-MEM-8841")
 	ev := sessionStarted(t, out)
@@ -134,9 +137,8 @@ func TestMemory_OffRemovesEverything(t *testing.T) {
 		t.Fatalf("session_started has a memory field with memory off: %v", ev["memory"])
 	}
 	assert.NotContains(t, strings.Join(contextPaths(t, ev["context_files"]), "\n"), "MEMORY.md")
-	result := lastToolResult(out) // no lift: the path is outside every root jas may write
-	assert.Contains(t, result, "outside project root")
-	assert.Contains(t, result, `"status":"error"`)
+	result := lastToolResult(out) // memory off: the note is refused, never written
+	assert.Contains(t, result, `"status":"cancelled"`)
 	if _, err := os.Stat(filepath.Join(d.Profile, "owner.md")); err == nil {
 		t.Fatal("the note was written with memory off")
 	}
