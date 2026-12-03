@@ -36,3 +36,27 @@ type PendingTask struct {
 	ID   int
 	Text string
 }
+
+// TaskEvent is one replayed task event, exactly as it appears in the log
+// (ReplayState.TaskEvents); a task still running when the chat ended gets a
+// synthesized task_finished with TaskStopped appended.
+type TaskEvent struct {
+	Type string // task_started | task_finished | task_delivered
+	ID   int    // task_id
+	// task_started payload
+	Kind, Label, By, Log string
+	// task_finished payload
+	State     string // done | failed | stopped | timed_out
+	ExitCode  *int
+	Duration  int64 // milliseconds
+	Reason    string
+	InTokens  int
+	OutTokens int
+	// task_delivered payload
+	Via string
+}
+
+// TaskStopped is the state a replayed task gets when it was still running
+// when its session's chat ended: its process was killed then, so it cannot
+// be running now (design §153).
+const TaskStopped = "stopped"

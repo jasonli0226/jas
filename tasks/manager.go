@@ -74,6 +74,10 @@ type Config struct {
 	Now     func() time.Time
 	NextID  int                // 1 + ReplayState.MaxTaskID
 	Pending []core.PendingTask // ReplayState.PendingTasks
+	// Known lists a resumed session's replayed task events, so /tasks and
+	// /tasks <n> know its pre-resume tasks (state + log path). Their log
+	// files live on from before the resume; their times are unknown.
+	Known []core.TaskEvent
 	// Redact scrubs secrets from a result's output and label before it is
 	// held, logged or delivered (the session's Redactor.Redact); nil keeps
 	// the text as is.
@@ -109,7 +113,8 @@ type Manager struct {
 	held   []core.PendingTask
 }
 
-// New returns a Manager; c.Pending start out held for Deliver.
+// New returns a Manager; c.Pending start out held for Deliver and c.Known
+// becomes the read-only tasks of a resumed session.
 func New(c Config) *Manager {
 	m := &Manager{
 		dir:      c.Dir,
@@ -122,6 +127,7 @@ func New(c Config) *Manager {
 		jobs:     map[int]*job{},
 		held:     append([]core.PendingTask(nil), c.Pending...),
 	}
+	m.replayKnown(c.Known)
 	if m.now == nil {
 		m.now = time.Now
 	}
@@ -129,6 +135,48 @@ func New(c Config) *Manager {
 		m.redact = func(s string) string { return s }
 	}
 	return m
+}
+
+// replayKnown turns a resumed session's task events into finished jobs with
+// no goroutine behind them: each task's last task_started fixes its label
+// and log path, its last task_finished its state, and a task that was still
+// running when the chat ended is stopped (the close killed it then).
+func (m *Manager) replayKnown(evs []core.TaskEvent) {
+	for _, ev := range evs {
+		j := m.jobs[ev.ID]
+		if j == nil {
+			if ev.Type != core.EvTaskStarted {
+				continue // a finish without a start: nothing to show
+			}
+			j = &job{}
+			m.jobs[ev.ID] = j
+		}
+		switch ev.Type {
+		case core.EvTaskStarted:
+			j.Task = Task{
+				ID: ev.ID, Kind: kindOf(ev), Label: ev.Label, By: ev.By,
+				State: StateRunning, LogPath: ev.Log,
+			}
+		case core.EvTaskFinished:
+			j.State, j.ExitCode = State(ev.State), ev.ExitCode
+		}
+	}
+	for id, j := range m.jobs {
+		if j.State == StateRunning {
+			j.State = StateStopped // the chat's close killed it
+		}
+		if j.ID == 0 {
+			j.ID = id
+		}
+	}
+}
+
+// kindOf is a task event's kind; old logs carry none, and those were shell.
+func kindOf(ev core.TaskEvent) string {
+	if ev.Kind != "" {
+		return ev.Kind
+	}
+	return kindShell
 }
 
 // StartShell starts command in the platform shell in the policy root and

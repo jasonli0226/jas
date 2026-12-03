@@ -346,7 +346,10 @@ grants shared with it), except that free text denies the call and steers
 
 Lifecycle: with tasks running, `/quit`, `/new`, `/resume`
 and `/profile` ask before stopping them; Ctrl-C twice stops them and quits.
-Closing the session stops them.
+Closing the session stops them. A resume knows the session's earlier tasks:
+`/resume` reprints their `▸ started` and end lines (a task that was running
+when the chat closed shows as `■ stopped`), and `/tasks <n>` still reads
+their logs, which live on in the session's `tasks/` folder.
 
 ### Hints
 

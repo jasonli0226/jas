@@ -794,3 +794,84 @@ func TestReplay_StartedNeverFinishedIsNotPending(t *testing.T) {
 	assert.Eq(t, len(st.PendingTasks), 0)
 	assert.Eq(t, st.MaxTaskID, 3)
 }
+
+// runTask builds a log with one started and one run-and-finished shell task,
+// the kind a session that ran background jobs leaves behind.
+func runTask(t *testing.T, fin bool) core.ReplayState {
+	t.Helper()
+	r := newRig(t, nil)
+	log := r.cfg.Log
+	assert.NoErr(t, log.Append(core.EvSessionStarted, map[string]any{"model": "m", "root": r.root}))
+	assert.NoErr(t, log.Append(core.EvTaskStarted, core.TaskStarted{ID: 1, Kind: "shell", Label: "npm test", By: "agent", Log: "/work/demo/.jas/tasks/1.log"}))
+	assert.NoErr(t, log.Append(core.EvTaskStarted, core.TaskStarted{ID: 2, Kind: "research", Label: "how does X work", By: "owner", Log: "/work/demo/.jas/tasks/2.md"}))
+	if fin {
+		assert.NoErr(t, log.Append(core.EvTaskFinished, core.TaskFinished{ID: 1, Kind: "shell", State: "done", ExitCode: intPtr(0), DurationMS: 30000}))
+		assert.NoErr(t, log.Append(core.EvTaskFinished, core.TaskFinished{ID: 2, Kind: "research", State: "failed", Reason: "tokens", DurationMS: 180000}))
+	}
+	assert.NoErr(t, log.Close())
+	st, err := core.Replay(r.logPath)
+	assert.NoErr(t, err)
+	return st
+}
+
+func intPtr(i int) *int { return &i }
+
+func TestReplay_TaskEvents(t *testing.T) {
+	st := runTask(t, true)
+	want := []core.TaskEvent{
+		{
+			Type: core.EvTaskStarted, ID: 1, Kind: "shell", Label: "npm test", By: "agent",
+			Log: "/work/demo/.jas/tasks/1.log",
+		},
+		{
+			Type: core.EvTaskStarted, ID: 2, Kind: "research", Label: "how does X work", By: "owner",
+			Log: "/work/demo/.jas/tasks/2.md",
+		},
+		{
+			Type: core.EvTaskFinished, ID: 1, Kind: "shell", State: "done", ExitCode: intPtr(0), Duration: 30000,
+		},
+		{
+			Type: core.EvTaskFinished, ID: 2, Kind: "research", State: "failed", Reason: "tokens", Duration: 180000,
+		},
+	}
+	if !reflect.DeepEqual(st.TaskEvents, want) {
+		t.Fatalf("TaskEvents =\n%+v\nwant\n%+v", st.TaskEvents, want)
+	}
+}
+
+// A task still running when the chat ended has no task_finished: replay
+// appends a stopped one, so a resume shows it as stopped (design §153).
+func TestReplay_RunningTaskEndsStopped(t *testing.T) {
+	r := newRig(t, nil)
+	log := r.cfg.Log
+	assert.NoErr(t, log.Append(core.EvSessionStarted, map[string]any{"model": "m", "root": r.root}))
+	assert.NoErr(t, log.Append(core.EvTaskStarted, core.TaskStarted{ID: 1, Kind: "shell", Label: "a", By: "agent", Log: "/work/1.log"}))
+	assert.NoErr(t, log.Append(core.EvTaskFinished, core.TaskFinished{ID: 1, Kind: "shell", State: "done", DurationMS: 30000}))
+	assert.NoErr(t, log.Append(core.EvTaskStarted, core.TaskStarted{ID: 2, Kind: "research", Label: "b", By: "owner", Log: "/work/2.md"}))
+	assert.NoErr(t, log.Close())
+	st, err := core.Replay(r.logPath)
+	assert.NoErr(t, err)
+	assert.Eq(t, len(st.TaskEvents), 4)
+	last := st.TaskEvents[3]
+	assert.Eq(t, last.Type, core.EvTaskFinished)
+	assert.Eq(t, last.ID, 2)
+	assert.Eq(t, last.Kind, "research")
+	assert.Eq(t, last.State, string(core.TaskStopped))
+	assert.Eq(t, last.Duration, int64(0))
+	assert.Eq(t, last.Log, "/work/2.md") // stopped reprints keep the start's log path
+}
+
+func TestReplay_TaskDeliveredEvent(t *testing.T) {
+	r := newRig(t, nil)
+	log := r.cfg.Log
+	assert.NoErr(t, log.Append(core.EvSessionStarted, map[string]any{"model": "m", "root": r.root}))
+	assert.NoErr(t, log.Append(core.EvTaskStarted, core.TaskStarted{ID: 1, Kind: "shell"}))
+	assert.NoErr(t, log.Append(core.EvTaskFinished, core.TaskFinished{ID: 1, Kind: "shell", State: "done", DurationMS: 30000, Result: "r1"}))
+	assert.NoErr(t, log.Append(core.EvTaskDelivered, core.TaskDelivered{ID: 1, Via: "inject"}))
+	assert.NoErr(t, log.Close())
+	st, err := core.Replay(r.logPath)
+	assert.NoErr(t, err)
+	assert.Eq(t, len(st.TaskEvents), 3)
+	assert.Eq(t, st.TaskEvents[2].Type, core.EvTaskDelivered)
+	assert.Eq(t, st.TaskEvents[2].ID, 1)
+}

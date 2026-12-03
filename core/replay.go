@@ -54,6 +54,10 @@ type ReplayState struct {
 	// id any task event named, so a resumed session does not reuse one.
 	PendingTasks []PendingTask
 	MaxTaskID    int
+	// TaskEvents lists every task event in file order, ending with a
+	// synthesized stopped task_finished per task that was still running
+	// when the chat ended, so a resume can reprint the transcript lines.
+	TaskEvents []TaskEvent
 }
 
 // InterruptedCall is a tool call that never logged a result. Status is
@@ -82,16 +86,27 @@ type replayLine struct {
 	// compaction payload
 	Summary     string `json:"summary"`
 	FirstKeptID string `json:"first_kept_id"`
-	// shell_ran payload (Output above is shared)
+	// shell_ran payload (Output above is shared; its int exit_code is
+	// TaskExit, dereferenced, since json fills only one same-tagged field)
 	Command   string `json:"command"`
-	ExitCode  int    `json:"exit_code"`
 	Error     string `json:"error"`
 	Cancelled bool   `json:"cancelled"`
 	Truncated bool   `json:"truncated"`
 	Local     bool   `json:"local"`
 	// task_started / task_finished / task_delivered payload
-	TaskID int    `json:"task_id"`
-	Result string `json:"result"`
+	TaskID     int    `json:"task_id"`
+	Result     string `json:"result"`
+	Kind       string `json:"kind"`
+	Label      string `json:"label"`
+	By         string `json:"by"`
+	Log        string `json:"log"`
+	State      string `json:"state"`
+	TaskExit   *int   `json:"exit_code"` // shell_ran's int, and task_finished's pointer (its omitempty)
+	DurationMS int64  `json:"duration_ms"`
+	Reason     string `json:"reason"`
+	InTokens   int    `json:"in_tokens"`
+	OutTokens  int    `json:"out_tokens"`
+	Via        string `json:"via"`
 }
 
 // logScanner reads newline-delimited lines with a bufio.Reader so a line
@@ -216,6 +231,7 @@ func Replay(path string) (ReplayState, error) {
 	if err := sc.Err(); err != nil {
 		rp.notef("stopped reading after line %d: %v", n, err)
 	}
+	rp.stopRunningTasks()
 	rp.flushResults(true)
 	if !rp.started {
 		return ReplayState{}, fmt.Errorf("session %s has no session_started event", path)
@@ -314,17 +330,28 @@ func (r *replayer) apply(line int, ev replayLine) {
 	case EvShellRan:
 		if !ev.Local {
 			r.st.PendingShell = append(r.st.PendingShell, ShellRun{
-				Command: ev.Command, Output: ev.Output, ExitCode: ev.ExitCode,
+				Command: ev.Command, Output: ev.Output, ExitCode: exitOf(ev.TaskExit),
 				Error: ev.Error, Cancelled: ev.Cancelled, Truncated: ev.Truncated,
 			})
 		}
 	case EvTaskStarted:
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
+		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{
+			Type: EvTaskStarted, ID: ev.TaskID, Kind: ev.Kind, Label: ev.Label,
+			By: ev.By, Log: ev.Log,
+		})
 	case EvTaskFinished:
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
+		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{
+			Type: EvTaskFinished, ID: ev.TaskID, Kind: ev.Kind, State: ev.State,
+			ExitCode: ev.TaskExit, Duration: ev.DurationMS, Reason: ev.Reason,
+			InTokens: ev.InTokens, OutTokens: ev.OutTokens,
+		})
 		r.st.PendingTasks = append(r.st.PendingTasks, PendingTask{ID: ev.TaskID, Text: ev.Result})
 	case EvTaskDelivered:
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
+		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{Type: EvTaskDelivered, ID: ev.TaskID, Via: ev.Via})
+
 		r.st.PendingTasks = slices.DeleteFunc(r.st.PendingTasks, func(p PendingTask) bool { return p.ID == ev.TaskID })
 	}
 }
@@ -340,6 +367,39 @@ func (r *replayer) compact(line int, ev replayLine) {
 	}
 	r.st.Messages = append([]providers.Message{summaryMessage(ev.Summary)}, r.st.Messages[idx:]...)
 	r.st.MessageIDs = append([]string{ev.ID}, r.st.MessageIDs[idx:]...)
+}
+
+// exitOf is a shell_ran's exit code, 0 when its omitempty left it out.
+func exitOf(code *int) int {
+	if code == nil {
+		return 0
+	}
+	return *code
+}
+
+// stopRunningTasks appends a stopped task_finished for every task_started
+// with no task_finished: the chat's close killed it, so it cannot still be
+// running (design §153). kind defaults to shell, as taskKind does.
+func (r *replayer) stopRunningTasks() {
+	finished := map[int]bool{}
+	for _, ev := range r.st.TaskEvents {
+		if ev.Type == EvTaskFinished {
+			finished[ev.ID] = true
+		}
+	}
+	for _, ev := range r.st.TaskEvents {
+		if ev.Type != EvTaskStarted || finished[ev.ID] {
+			continue
+		}
+		kind := ev.Kind
+		if kind == "" {
+			kind = "shell"
+		}
+		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{
+			Type: EvTaskFinished, ID: ev.ID, Kind: kind, State: TaskStopped,
+			Label: ev.Label, By: ev.By, Log: ev.Log,
+		})
+	}
 }
 
 func (r *replayer) setModel(m string) {

@@ -324,8 +324,8 @@ func TestResume_ResearchTokensNotDoubled(t *testing.T) {
 
 	c := newTestChatOpts(t, b, Options{Continue: true})
 	assert.Eq(t, c.m.live.Path, path)
-	// The resume reprint is built from messages, not task events, so it
-	// prints no task line and adds no tokens: the status starts at zero.
+	// Replayed task lines print, but their token counts do not add: the
+	// status starts at zero (only the session's own replayed totals count).
 	assert.Eq(t, c.m.usage.in, 0)
 	assert.Eq(t, c.m.usage.out, 0)
 	// Replay did read the seeded event: its result is still pending.
@@ -451,4 +451,47 @@ func TestStatus_TasksWaiting(t *testing.T) {
 	assert.Contains(t, ansi.Strip(s.Render(0)), "· 2 tasks (1 waiting)")
 	s.Waiting = 0
 	assert.NotContains(t, ansi.Strip(s.Render(0)), "waiting")
+}
+
+// A resume reprints the session's task events as their transcript lines
+// (design §153): a task that ran while the session was closed shows its
+// start and finish, and one that was still running shows as stopped.
+func TestResume_ReprintsTaskLines(t *testing.T) {
+	b := newTestBackend(t, fake.Turn{Text: "hi"})
+	b.tasks = true
+	first := newTestChat(t, b)
+	first.submit("hello")
+	first.pump()
+	first.submit("/bg ! echo hi")
+	first.waitTask(1, "done")
+	assert.NoErr(t, first.shutdown())
+
+	c := newTestChatOpts(t, b, Options{Continue: true})
+	assert.Eq(t, c.m.live.Path, first.m.live.Path)
+	got := c.printedText()
+	assert.Contains(t, got, "▸ shell#1 started: echo hi (you)")
+	assert.Contains(t, got, "✓ shell#1 done (")
+	assert.NotContains(t, got, "· thought for") // no side effects on the reprint
+
+	// The manager knows the pre-resume task: /tasks lists it and /tasks 1
+	// reads its log, which still exists.
+	c.submit("/tasks")
+	assert.Contains(t, c.printedText(), "#1 shell done")
+	c.submit("/tasks 1")
+	assert.Contains(t, c.printedText(), "hi")
+}
+
+func TestResume_RunningTaskShowsStopped(t *testing.T) {
+	b := newTestBackend(t, fake.Turn{Text: "hi"})
+	b.tasks = true
+	first := newTestChat(t, b)
+	first.submit("hello")
+	first.pump()
+	first.submit("/bg ! sleep 30")
+	assert.NoErr(t, first.shutdown()) // stops the task: task_finished stopped
+
+	c := newTestChatOpts(t, b, Options{Continue: true})
+	got := c.printedText()
+	assert.Contains(t, got, "▸ shell#1 started: sleep 30 (you)")
+	assert.Contains(t, got, "■ shell#1 stopped (")
 }

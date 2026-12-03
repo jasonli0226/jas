@@ -424,6 +424,10 @@ conversation must follow them.
    pending: the next message carries them to the model.
    Likewise a `task_finished` with no `task_delivered` for its `task_id` is
    pending, and the highest `task_id` seen is kept so ids are not reused.
+   Task events never change the history; replay lists them (file order, each
+   payload whole) for the resume reprint, and appends a `task_finished`
+   `stopped` for a `task_started` with no `task_finished`, since the chat's
+   close killed that job.
 7. Two user messages in a row with no model answer between them merge into
    one.
 

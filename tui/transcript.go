@@ -154,6 +154,42 @@ func (t *Transcript) Event(typ string, data map[string]any, now time.Time) []str
 	return nil
 }
 
+// TaskEvents renders a resumed session's replayed task events as the same
+// lines a live run printed (design §153), one dim line each.
+func (t *Transcript) TaskEvents(evs []core.TaskEvent) []string {
+	if len(evs) == 0 {
+		return nil // no task events: the reprint layout stays as it was
+	}
+	out := t.enter(roleNotice)
+	for _, ev := range evs {
+		if line := taskLine(ev.Type, taskEventData(ev)); line != "" {
+			out = append(out, dimStyle.Render(line))
+		}
+	}
+	return out
+}
+
+// taskEventData maps a replayed TaskEvent to the payload shape its live
+// event carried.
+func taskEventData(ev core.TaskEvent) map[string]any {
+	data := map[string]any{"task_id": ev.ID, "kind": ev.Kind}
+	switch ev.Type {
+	case core.EvTaskStarted:
+		data["label"], data["by"], data["log"] = ev.Label, ev.By, ev.Log
+	case core.EvTaskFinished:
+		data["state"], data["duration_ms"] = ev.State, ev.Duration
+		if ev.ExitCode != nil {
+			data["exit_code"] = *ev.ExitCode
+		}
+		if ev.Reason != "" {
+			data["reason"] = ev.Reason
+		}
+	case core.EvTaskDelivered:
+		data["via"] = ev.Via
+	}
+	return data
+}
+
 // History renders saved messages with the live chrome, for a resume. Tool
 // results pair with their tool_use by id for the row's subject.
 func (t *Transcript) History(msgs []providers.Message, redact func(string) string, now time.Time) []string {
