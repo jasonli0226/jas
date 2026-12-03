@@ -131,20 +131,21 @@ func (b *testBackend) config(path, model string, log core.EventLog, ui core.UI, 
 
 // newTasks is a session's task manager when b.tasks is set, logging to the
 // session's UI log as cmd/jas wires it; nil otherwise.
-func (b *testBackend) newTasks(path string, uiLog core.EventLog, next int, pending []core.PendingTask) *tasks.Manager {
+func (b *testBackend) newTasks(path string, uiLog core.EventLog, next int, pending []core.PendingTask, known []core.TaskEvent) *tasks.Manager {
 	if !b.tasks {
 		return nil
 	}
 	return tasks.New(tasks.Config{
 		Dir: filepath.Join(filepath.Dir(path), "tasks"), Policy: core.ExecPolicy{Root: b.root},
-		Log: uiLog, NextID: next, Pending: pending,
+		Log: uiLog, NextID: next, Pending: pending, Known: known,
 	})
 }
 
-func (b *testBackend) live(path, model string, log core.EventLog, s *core.Session, bud *core.Budget, tk *tasks.Manager) *Live {
+func (b *testBackend) live(path, model string, log core.EventLog, s *core.Session, bud *core.Budget, tk *tasks.Manager, taskEvents []core.TaskEvent) *Live {
 	b.opens.Add(1)
 	return &Live{
 		Session: s, ID: filepath.Base(filepath.Dir(path)), Path: path, Model: model, Budget: bud, Tasks: tk,
+		TaskEvents: taskEvents,
 		Close: func(status string, code int) error {
 			b.closes.Add(1)
 			if tk != nil {
@@ -168,7 +169,7 @@ func (b *testBackend) NewSession(model string, ui core.UI, gate core.Gate) (*Liv
 		_ = log.Close()
 		return nil, err
 	}
-	return b.live(path, model, log, s, bud, b.newTasks(path, cfg.Log, 1, b.pending)), nil
+	return b.live(path, model, log, s, bud, b.newTasks(path, cfg.Log, 1, b.pending, nil), nil), nil
 }
 
 func (b *testBackend) Resume(path string, ui core.UI, gate core.Gate) (*Live, []string, error) {
@@ -191,7 +192,7 @@ func (b *testBackend) Resume(path string, ui core.UI, gate core.Gate) (*Live, []
 	if notice != "" {
 		notices = append(slices.Clone(notices), notice)
 	}
-	return b.live(path, model, log, s, bud, b.newTasks(path, cfg.Log, st.MaxTaskID+1, st.PendingTasks)), notices, nil
+	return b.live(path, model, log, s, bud, b.newTasks(path, cfg.Log, st.MaxTaskID+1, st.PendingTasks, st.TaskEvents), st.TaskEvents), notices, nil
 }
 
 func (b *testBackend) Sessions(exclude string) ([]core.SessionInfo, error) {

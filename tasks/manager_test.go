@@ -327,6 +327,66 @@ func TestManager_ResumeSeeds(t *testing.T) {
 	assert.Eq(t, task.ID, 3)
 }
 
+// A resumed session knows its pre-resume tasks: /tasks lists them and
+// /tasks <n> reads their logs, which live on from before the resume.
+func TestManager_KnownTasks(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "tasks")
+	assert.NoErr(t, os.MkdirAll(dir, 0o700))
+	log1 := filepath.Join(dir, "1.log")
+	assert.NoErr(t, os.WriteFile(log1, []byte("hello\n"), 0o600))
+	zero := time.Time{}
+	one := 1
+	m, _ := newManager(t, func(c *Config) {
+		c.Dir = dir
+		c.NextID = 3
+		c.Known = []core.TaskEvent{
+			{
+				Type: core.EvTaskStarted, ID: 1, Kind: "shell", Label: "npm test", By: "agent",
+				Log: log1,
+			},
+			{
+				Type: core.EvTaskFinished, ID: 1, Kind: "shell", State: string(StateDone),
+				ExitCode: &one, Duration: 30000,
+			},
+		}
+	})
+	list := m.List()
+	if len(list) != 1 {
+		t.Fatalf("List = %+v", list)
+	}
+	got := list[0]
+	assert.Eq(t, got.ID, 1)
+	assert.Eq(t, got.Kind, "shell")
+	assert.Eq(t, got.Label, "npm test")
+	assert.Eq(t, got.State, StateDone)
+	assert.Eq(t, got.LogPath, log1)
+	if got.ExitCode == nil || *got.ExitCode != 1 {
+		t.Fatalf("ExitCode = %v", got.ExitCode)
+	}
+	assert.Eq(t, got.Started, zero)
+	assert.Eq(t, got.Ended, zero) // a replayed finish carries no wall-clock time
+
+	t1, ok := m.Get(1)
+	assert.Eq(t, ok, true)
+	assert.Eq(t, t1.LogPath, log1)
+	_, ok = m.Get(2)
+	assert.Eq(t, ok, false)
+
+	out, err := m.Output(1, -1, 100)
+	assert.NoErr(t, err)
+	assert.Contains(t, out, "hello")
+
+	// Finished known tasks are not running, and Stop refuses them.
+	assert.Eq(t, m.Running(), 0)
+	assert.Eq(t, m.Stop(1) != nil, true)
+	m.StopAll() // must not block on known tasks
+
+	// New work ids continue after them.
+	task, err := m.StartShell("true", 0, "agent")
+	assert.NoErr(t, err)
+	assert.Eq(t, task.ID, 3)
+}
+
 func TestManager_ResultTailCapped(t *testing.T) {
 	m, log := newManager(t, func(c *Config) { c.Policy.MaxOutput = 1000 })
 	_, err := m.StartShell("yes | head -c 200000; echo LAST-LINE", 0, "agent")

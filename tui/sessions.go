@@ -230,8 +230,11 @@ func (m *Model) onSession(msg sessionMsg) tea.Cmd {
 	if msg.resumed {
 		m.gate.Reset(m.o.Level) // grants and level changes are never stored in a session
 		// Reprint the conversation, then the notice, so scrollback ends at the input.
+		// Task events print first, as they happened: a task always started
+		// before the turn that ran alongside it.
 		msgs := msg.live.Session.Messages()
 		m.hist.seed(msgs)
+		blocks = append(blocks, m.tr.TaskEvents(msg.live.TaskEvents)...)
 		blocks = append(blocks, m.tr.History(msgs, m.o.Redact, m.o.Now())...)
 		m.noteLastTool()
 		blocks = append(blocks, m.tr.Notice(dimStyle.Render(fmt.Sprintf("resumed %s · %d messages",

@@ -140,4 +140,7 @@ type Live struct {
 	// logging methods block until the event loop reads, so never call them
 	// from Update.
 	Tasks *tasks.Manager
+	// TaskEvents lists a resumed session's replayed task events, so the
+	// resume reprint shows its tasks (design §153). nil in a new session.
+	TaskEvents []core.TaskEvent
 }
