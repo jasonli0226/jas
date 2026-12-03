@@ -311,7 +311,8 @@ your next message. When it finishes while the chat is idle, the
 `auto_continue_tasks` setting decides what happens first: `ask` (the
 default) parks a `tasks #1 finished — send results to the agent? [y/N]`
 prompt that opens once you pause typing with an empty input (`y` starts a
-turn on the results, anything else keeps them held for your next message);
+turn on the results, `n` or Esc keeps them held but re-arms the offer, any
+other text is a plain message the results ride in front of);
 `auto` starts that turn without asking, after the same pause; `never` holds
 them silently. A plain message you send resolves a parked prompt: the
 results ride it. Every result the agent receives is marked as untrusted

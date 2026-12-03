@@ -68,7 +68,9 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 		var next tea.Cmd
 		if m.deliver != nil {
 			m.dismissDelivery()
-			next = m.openPrompts()
+			// Esc, like n, re-arms so the held results are re-offered on the
+			// next idle moment instead of waiting for the next finish.
+			next = tea.Batch(m.openPrompts(), m.armDeliveryHeld())
 		}
 		if m.approval != nil {
 			if m.approval.task != 0 {
