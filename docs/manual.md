@@ -540,10 +540,11 @@ File tools are confined to the project and a deny floor (secrets, `~/.jas`,
 session files); the openings in `~/.jas` are the active profile's `skills/`
 and `memory/` folders, which `read`, `ls` and `grep` may open and `write` and
 `edit` may change (always with a prompt, see [Approvals](#approvals); memory
-has extra rules, see [Memory](#memory)). `write` and `edit` may also change
-`AGENTS.md`, `profile.yaml`, `config.json`, `skills/**` and `memory/**` of
-*any* profile under `~/.jas/profiles/<name>/` — active or not, so the agent
-can create and fill a profile — again always behind a prompt; the floor
+has extra rules, see [Memory](#memory)). `write` and `edit` may also write
+anywhere under `~/.jas/profiles/<name>/` of *any* profile — not just its
+`AGENTS.md`, `profile.yaml`, `config.json`, `skills/**` and `memory/**` —
+active or not, so the agent can create and fill a profile — again always
+behind a prompt; the floor
 still applies inside (`.env`, `secrets/`, keys stay refused), `auth.json`,
 `trust.json` and the session files are never open, and reads of another
 profile's files stay denied. To create the profile directory use
