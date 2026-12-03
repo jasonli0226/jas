@@ -123,10 +123,11 @@ see `jas profile show --resolved`).
   `always` on a skill write covers that one skill folder until jas quits; a
   memory write is asked every time and refused where no one can be asked. A
   `skills/` or `memory/` linked into the jas home is ignored with a warning.
-  `write`/`edit` may also change `AGENTS.md`, `profile.yaml`, `config.json`,
-  `skills/**` or `memory/**` under any `~/.jas/profiles/<name>/` (active or
-  not), each change behind the same prompt, so the agent can create and fill
-  a profile; the floor still applies inside the profile directory and
+  `write`/`edit` may also write anywhere under any `~/.jas/profiles/<name>/`
+  (active or not) — not just `AGENTS.md`, `profile.yaml`, `config.json`,
+  `skills/**` or `memory/**` — each change behind the same prompt, so the
+  agent can create and fill a profile; the floor still applies inside the
+  profile directory and
   `auth.json`, `trust.json` and the sessions stay refused, as do reads of
   another profile's files and shell commands mentioning `~/.jas` paths.
   Create the directory with `jas profile new <name>` or `/profile new <name>`
@@ -172,7 +173,8 @@ runnable as `/skill:<name>`). To write or fix a skill, use the built-in
 Memory is a per-profile store of notes kept between sessions, under
 `~/.jas/profiles/<name>/memory/`: `MEMORY.md` indexes the profile's notes,
 and `projects/<key>/` holds notes for one project (`jas memory --path`
-prints that dir). `jas memory` and `/memory` report the mode, dirs, index
+prints that dir; with `memory: off` the chat refuses writes there outright).
+`jas memory` and `/memory` report the mode, dirs, index
 size and note counts. `jas dream` proposes a cleaned-up store from recent
 sessions; review with `jas dream diff`, then `apply` or `discard`. See the
 Memory and Dreams sections of `references/manual.md` for note format,

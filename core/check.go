@@ -71,8 +71,11 @@ func LogCheckRound(log EventLog, s CheckSpec, r CheckResult, redact func(string)
 // tail: jas run's fix round and the chat's send of a failed check.
 func CheckFixMessage(cmd string, r CheckResult, redact func(string) string) string {
 	status := fmt.Sprintf("exit %d", r.ExitCode)
-	if r.TimedOut {
+	switch {
+	case r.TimedOut:
 		status = "timed out"
+	case r.ExitCode < 0:
+		status = "could not run" // never report "exit -1" to the model
 	}
 	out := r.Output
 	if redact != nil {

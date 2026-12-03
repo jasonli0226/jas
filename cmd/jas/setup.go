@@ -96,7 +96,15 @@ func loadMemory(p core.ExecPolicy, home, profile, root string, layers settings.L
 	off := memoryState{mode: memory.ModeOff}
 	mode, hide := memory.ResolveMode(memorySetting(layers, os.Getenv))
 	if mode == memory.ModeOff {
-		return p, off
+		// keep the dirs (empty only when they cannot be computed): the
+		// interactive chat refuses writes into the profile memory even
+		// with memory off, so the home lift's must-ask prompt cannot be
+		// approved into populating unread notes
+		dirs, err := memoryDirs(home, profile, root)
+		if err != nil {
+			return p, off
+		}
+		return p, memoryState{dirs: dirs, mode: memory.ModeOff}
 	}
 	dirs, err := memoryDirs(home, profile, root)
 	if err != nil {

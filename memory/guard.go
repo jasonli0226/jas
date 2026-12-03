@@ -15,6 +15,11 @@ const (
 	ModeOn Mode = iota
 	ModeRead
 	ModeOff
+	// ModeOffRefused is ModeOff for a session that still knows its memory
+	// dirs (the interactive chat, whose home lift could otherwise be
+	// approved into): writes there are refused outright instead of falling
+	// through to the generic must-ask home prompt.
+	ModeOffRefused
 )
 
 // ParseMode parses a memory setting value: on, read or off.
@@ -29,6 +34,10 @@ func ParseMode(s string) (Mode, error) {
 	}
 	return ModeOn, fmt.Errorf("memory: %q is not one of on, read, off", s)
 }
+
+// Refused reports a mode under which memory writes are refused outright:
+// off-refused (see ModeOffRefused) only.
+func (m Mode) Refused() bool { return m == ModeOffRefused }
 
 // ResolveMode merges the base (global+profile) and project (project+local)
 // settings; project "" means unset. A project value can only narrow a base
@@ -70,6 +79,9 @@ func (g Guard) Holds(resolved string) bool {
 func (g Guard) Precheck(tool, resolved string) error {
 	if g.Mode == ModeOff || !g.Holds(resolved) {
 		return nil
+	}
+	if g.Mode.Refused() {
+		return errors.New("memory is off in this session; turn memory on before writing notes")
 	}
 	if g.Headless {
 		return errors.New("memory is read-only in this run: no one can approve the write")

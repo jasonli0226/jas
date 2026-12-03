@@ -282,6 +282,16 @@ type writePlan struct {
 	change  *core.Change
 }
 
+// dirMode is the mode MkdirAll uses for the plan's directory: 0700 for a
+// home-lifted path (a profile directory, like jas profile new; the manual
+// advertises 0700), the usual 0755 inside the project.
+func (pl writePlan) dirMode(p core.ExecPolicy) fs.FileMode {
+	if p.InProfileHome(pl.full) {
+		return 0o700
+	}
+	return newDirMode
+}
+
 // plan reads and validates a write call without changing anything. A non-nil
 // result is the error to return to the model; a non-nil error is a cancellation.
 func (Write) plan(ctx context.Context, p core.ExecPolicy, args json.RawMessage) (writePlan, *core.Result, error) {
@@ -345,7 +355,7 @@ func (w Write) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage
 	if res != nil {
 		return *res, nil
 	}
-	if err := os.MkdirAll(filepath.Dir(pl.full), newDirMode); err != nil {
+	if err := os.MkdirAll(filepath.Dir(pl.full), pl.dirMode(p)); err != nil {
 		return errResult("write %s: %v", pl.path, err)
 	}
 	if err := atomicWrite(ctx, pl.full, []byte(pl.content), pl.mode); err != nil {

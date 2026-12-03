@@ -741,12 +741,13 @@ func (p ExecPolicy) homeLifts() []lift {
 		return nil
 	}
 	profiles := filepath.Join(jasHome, "profiles")
-	if _, err := os.Stat(profiles); err != nil {
-		if os.IsNotExist(err) {
-			// no profiles/ yet: any <name>/ under it is creatable, and a
-			// write there mkdirs its way; no listing to do
-			return []lift{{lexical: profiles, resolved: profiles}}
-		}
+	if r, err := filepath.EvalSymlinks(profiles); err == nil {
+		profiles = r // profiles/ itself may be a symlink: lift follows it
+	} else if os.IsNotExist(err) {
+		// no profiles/ yet: any <name>/ under it is creatable, and a
+		// write there mkdirs its way; no listing to do
+		return []lift{{lexical: profiles, resolved: profiles}}
+	} else {
 		return nil
 	}
 	// profiles/ exists: the fallback lift covers a missing <name>/; a linked
