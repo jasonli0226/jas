@@ -25,16 +25,16 @@ func TestResolve_ProfileHomeFiles(t *testing.T) {
 	f := homeProfileFixture(t)
 	p := homePolicy(t, f)
 	for path, want := range map[string]string{
-		"~/.jas/profiles/ds/AGENTS.md":                 filepath.Join(f.jas, "profiles", "ds", "AGENTS.md"),
-		"~/.jas/profiles/ds/config.json":             filepath.Join(f.jas, "profiles", "ds", "config.json"),
-		"~/.jas/profiles/ds/profile.yaml":            filepath.Join(f.jas, "profiles", "ds", "profile.yaml"),
-		"~/.jas/profiles/ds/skills/demo/SKILL.md":     filepath.Join(f.demo, "SKILL.md"),
-		"~/.jas/profiles/fresh/AGENTS.md":            filepath.Join(f.jas, "profiles", "fresh", "AGENTS.md"), // missing profile
-		"~/.jas/profiles/fresh/skills/a/SKILL.md":    filepath.Join(f.jas, "profiles", "fresh", "skills", "a", "SKILL.md"),
-		"~/.jas/profiles/other/AGENTS.md":            filepath.Join(f.jas, "profiles", "other", "AGENTS.md"), // inactive
-		"~/.jas/profiles/other/config.json":          filepath.Join(f.jas, "profiles", "other", "config.json"),
-		"~/.jas/profiles/other/skills/x/SKILL.md":     filepath.Join(f.otherSkill, "SKILL.md"),
-		"~/.jas/profiles/other/memory/note.md":       filepath.Join(f.jas, "profiles", "other", "memory", "note.md"),
+		"~/.jas/profiles/ds/AGENTS.md":                      filepath.Join(f.jas, "profiles", "ds", "AGENTS.md"),
+		"~/.jas/profiles/ds/config.json":                    filepath.Join(f.jas, "profiles", "ds", "config.json"),
+		"~/.jas/profiles/ds/profile.yaml":                   filepath.Join(f.jas, "profiles", "ds", "profile.yaml"),
+		"~/.jas/profiles/ds/skills/demo/SKILL.md":           filepath.Join(f.demo, "SKILL.md"),
+		"~/.jas/profiles/fresh/AGENTS.md":                   filepath.Join(f.jas, "profiles", "fresh", "AGENTS.md"), // missing profile
+		"~/.jas/profiles/fresh/skills/a/SKILL.md":           filepath.Join(f.jas, "profiles", "fresh", "skills", "a", "SKILL.md"),
+		"~/.jas/profiles/other/AGENTS.md":                   filepath.Join(f.jas, "profiles", "other", "AGENTS.md"), // inactive
+		"~/.jas/profiles/other/config.json":                 filepath.Join(f.jas, "profiles", "other", "config.json"),
+		"~/.jas/profiles/other/skills/x/SKILL.md":           filepath.Join(f.otherSkill, "SKILL.md"),
+		"~/.jas/profiles/other/memory/note.md":              filepath.Join(f.jas, "profiles", "other", "memory", "note.md"),
 		filepath.Join(f.jas, "profiles", "ds", "AGENTS.md"): filepath.Join(f.jas, "profiles", "ds", "AGENTS.md"), // absolute spelling
 	} {
 		got, err := p.Resolve(path)
