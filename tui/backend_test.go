@@ -38,53 +38,55 @@ func TestBridge_TagsGeneration(t *testing.T) {
 // testBackend is a Backend over a fake provider and temp dirs. It registers
 // the read-only and mutating tools with the policy root set to root.
 type testBackend struct {
-	t            *testing.T
-	root         string
-	memoryReport string
-	inheritedKey string // the key SettingNote says a parent profile sets; "" is none
-	sessionsDir  string
-	prov         *fake.Provider
-	redact       func(string) string    // the redacting UI's mask, as cmd/jas shares it with Options.Redact; nil is identity
-	window       int                    // context window; 0 is testWindow
-	windowGuess  bool                   // Window reports the window as unknown
-	maxTurns     int                    // per-message turn cap; 0 = default
-	provider     string                 // what ProviderOf reports; "" is unknown, so /model never refuses
-	keep         int                    // compaction keep tokens; 0 is core.DefaultCompactKeep
-	ctxFiles     []ContextFile          // the start banner's [Context] rows; nil hides the section
-	closes       atomic.Int32           // calls to Live.Close, across all sessions; Close runs from tea commands
-	opens        atomic.Int32           // sessions handed out as a Live
-	defaults     []string               // models stored as the config default, in order
-	reloadSystem string                 // SetSystem text for Reload; empty uses a default
-	reloadAsk    []string               // prompts Reload passed to ask, in order
-	reloadRoots  []string               // SetReadRoots after Reload; nil leaves roots alone
-	settings     map[string]SettingLine // effective settings for /settings tests
-	setCalls     []string               // "scope key=value" or "unset scope key"
-	profile      string                 // active profile; "" is default
-	profiles     []string               // Profiles; nil is just default
-	profDefaults []string               // profiles stored as the config default, in order
-	profSwitch   ProfileSwitch          // what SwitchProfile reports
-	profErr      error                  // SwitchProfile's error
-	profDefErr   error                  // SetDefaultProfile's error
-	profGate     chan struct{}          // when set, SwitchProfile blocks until it is closed
-	switching    atomic.Bool            // a SwitchProfile is in flight
-	touched      atomic.Int32           // Profile/Profiles calls made while switching
-	skillFiles   map[string]string      // SkillFiles; nil is the review skill
-	skillPrompts int                    // SkillPrompt calls
-	skillNames   []string               // SkillNames; nil is just review
-	ctxSkills    []string               // what ReloadContext sets skillNames to; nil leaves them
-	ctxErr       error                  // ReloadContext's error
-	ctxTrust     bool                   // ReloadContext asks a trust question
-	ctxAsk       []string               // answers ReloadContext's ask got, in order
-	ctxReloads   atomic.Int32           // ReloadContext calls
-	check        *CheckOutcome          // what RunCheck reports; nil: no check configured
-	checkMode    string                // what CheckMode reports; "" is off
-	delivery     string                // what TaskDelivery reports; "" is ask
-	checkCalls   atomic.Int32           // RunCheck calls
-	wrote        atomic.Bool            // what TakeTouched reports (and resets, unless keepTouched)
-	keepTouched  bool                   // TakeTouched never resets: every turn changed files
-	takes        atomic.Int32           // TakeTouched calls
-	tasks        bool                   // give each session a task manager
-	pending      []core.PendingTask     // held results a new session's manager starts with
+	t             *testing.T
+	root          string
+	memoryReport  string
+	inheritedKey  string // the key SettingNote says a parent profile sets; "" is none
+	sessionsDir   string
+	prov          *fake.Provider
+	redact        func(string) string    // the redacting UI's mask, as cmd/jas shares it with Options.Redact; nil is identity
+	window        int                    // context window; 0 is testWindow
+	windowGuess   bool                   // Window reports the window as unknown
+	maxTurns      int                    // per-message turn cap; 0 = default
+	provider      string                 // what ProviderOf reports; "" is unknown, so /model never refuses
+	keep          int                    // compaction keep tokens; 0 is core.DefaultCompactKeep
+	ctxFiles      []ContextFile          // the start banner's [Context] rows; nil hides the section
+	closes        atomic.Int32           // calls to Live.Close, across all sessions; Close runs from tea commands
+	opens         atomic.Int32           // sessions handed out as a Live
+	defaults      []string               // models stored as the config default, in order
+	reloadSystem  string                 // SetSystem text for Reload; empty uses a default
+	reloadAsk     []string               // prompts Reload passed to ask, in order
+	reloadRoots   []string               // SetReadRoots after Reload; nil leaves roots alone
+	settings      map[string]SettingLine // effective settings for /settings tests
+	setCalls      []string               // "scope key=value" or "unset scope key"
+	profile       string                 // active profile; "" is default
+	profiles      []string               // Profiles; nil is just default
+	profDefaults  []string               // profiles stored as the config default, in order
+	profSwitch    ProfileSwitch          // what SwitchProfile reports
+	profErr       error                  // SwitchProfile's error
+	profDefErr    error                  // SetDefaultProfile's error
+	newProfileErr error                  // NewProfile's error
+	newProfiles   []string               // profiles NewProfile created, in order
+	profGate      chan struct{}          // when set, SwitchProfile blocks until it is closed
+	switching     atomic.Bool            // a SwitchProfile is in flight
+	touched       atomic.Int32           // Profile/Profiles calls made while switching
+	skillFiles    map[string]string      // SkillFiles; nil is the review skill
+	skillPrompts  int                    // SkillPrompt calls
+	skillNames    []string               // SkillNames; nil is just review
+	ctxSkills     []string               // what ReloadContext sets skillNames to; nil leaves them
+	ctxErr        error                  // ReloadContext's error
+	ctxTrust      bool                   // ReloadContext asks a trust question
+	ctxAsk        []string               // answers ReloadContext's ask got, in order
+	ctxReloads    atomic.Int32           // ReloadContext calls
+	check         *CheckOutcome          // what RunCheck reports; nil: no check configured
+	checkMode     string                 // what CheckMode reports; "" is off
+	delivery      string                 // what TaskDelivery reports; "" is ask
+	checkCalls    atomic.Int32           // RunCheck calls
+	wrote         atomic.Bool            // what TakeTouched reports (and resets, unless keepTouched)
+	keepTouched   bool                   // TakeTouched never resets: every turn changed files
+	takes         atomic.Int32           // TakeTouched calls
+	tasks         bool                   // give each session a task manager
+	pending       []core.PendingTask     // held results a new session's manager starts with
 }
 
 const testWindow = 100000
@@ -348,6 +350,15 @@ func (b *testBackend) SetDefaultProfile(name string) error {
 	}
 	b.profDefaults = append(b.profDefaults, name)
 	return nil
+}
+
+// NewProfile records the created profile; the real one mkdirs under the jas home.
+func (b *testBackend) NewProfile(name string) (string, error) {
+	if b.newProfileErr != nil {
+		return "", b.newProfileErr
+	}
+	b.newProfiles = append(b.newProfiles, name)
+	return "profiles/" + name, nil
 }
 
 // SwitchProfile sets the active profile and reports profSwitch, or profErr.

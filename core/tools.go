@@ -85,10 +85,29 @@ type ExecPolicy struct {
 	// HomeDeny is the absolute deny pattern for a moved jas home (also in
 	// Deny); the profile read exception lifts it with JasHomeFloor.
 	HomeDeny string
+	// JasHome is the jas home directory (settingsHome), resolved through
+	// symlinks; "" disables the home write lift. Set by cmd/jas's
+	// profilePolicy. It lifts writes (Resolve, never reads or the shell
+	// filter) into every profile directory <home>/profiles/<name>/ —
+	// AGENTS.md, profile.yaml, config.json, skills/ and memory/ of a missing,
+	// existing or inactive profile — so an agent can create and fill a
+	// profile; every lifted write is put to the user (InProfileHome). A
+	// profile directory that resolves to, inside or above the jas home, or
+	// anywhere outside <home>/profiles, lifts nothing (liftDir allows a
+	// skills/ link outside; the home lift is stricter). The floor still
+	// applies inside a lifted profile directory (.env, secrets/**, id_rsa*).
+	// Home lifts are consulted only by profileWrite, liftedWrite and
+	// InProfileHome: never by lifts (denyMatch, readRoot, ProfileScope), so
+	// reads, walks and the shell filter keep the full jas home floor.
+	JasHome string
 	// liftHome is set only by readRoot/ProfileScope on a read scope rooted
 	// inside a profile lift (ProfileSkills, InheritedSkills or
 	// ProfileMemory); it lifts all of them.
 	liftHome bool
+	// homeLift is set only by liftedWrite on a write scope rooted at a home
+	// lift (see JasHome): denyMatch drops the jas home patterns inside that
+	// lift, and nothing else.
+	homeLift []lift
 	// projectRoot is the resolved project root on a lifted read scope whose
 	// read root lies inside the project; its relative patterns still apply.
 	projectRoot string

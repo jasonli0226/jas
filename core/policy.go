@@ -43,11 +43,18 @@ func FindRoot(cwd string) string {
 // yet, the nearest existing ancestor is resolved and the rest re-appended.
 //
 // Resolve serves write and edit, so it applies the full deny floor, with
-// one exception: a path that resolves inside the active profile's skills
-// (own or inherited) or memory directory is allowed outside Root and
-// through the jas home floor (see profileWrite). A leading ~/ is expanded
-// first, as ResolveRead does.
+// these exceptions outside Root: a path that resolves inside the active
+// profile's skills (own or inherited) or memory directory, or inside any
+// profile directory under the jas home (JasHome; see profileWrite), is
+// allowed through the floor. A leading ~/ is expanded first, as
+// ResolveRead does. ResolveRead never uses the home lift: reads under the
+// jas home outside the skills and memory lifts stay denied.
 func (p ExecPolicy) Resolve(path string) (string, error) {
+	return p.resolve(path, true)
+}
+
+// resolve is Resolve; lifts the home write lifts only when forWrite.
+func (p ExecPolicy) resolve(path string, forWrite bool) (string, error) {
 	p.liftHome = false
 	path = expandHome(path)
 	resolved, err := p.resolveInRoot(path)
@@ -60,19 +67,35 @@ func (p ExecPolicy) Resolve(path string) (string, error) {
 	if !errors.Is(err, errOutsideRoot) && !errors.Is(err, errDenied) {
 		return "", err
 	}
-	if abs, ok, werr := p.profileWrite(path); ok {
-		return abs, werr
+	if forWrite {
+		if abs, ok, werr := p.profileWrite(path, true); ok {
+			return abs, werr
+		}
+	} else {
+		// Read path: only the skills and memory lifts may serve it; the
+		// home lifts never do, so reads of a profile's AGENTS.md,
+		// config.json or of an inactive profile stay denied.
+		if abs, ok, werr := p.profileWrite(path, false); ok {
+			return abs, werr
+		}
 	}
 	return "", err
 }
 
 // profileWrite resolves path for a write in the active profile's skills (own
-// or inherited) or memory directory. ok reports that path resolves inside
-// one; the deny floor then applies there without JasHomeFloor and HomeDeny,
-// rooted at that directory (and at the project too when the project holds
-// it), so a skill's or note's .env or a link out to auth.json stays refused.
-func (p ExecPolicy) profileWrite(path string) (_ string, ok bool, _ error) {
+// or inherited) or memory directory, or in any profile directory under the
+// jas home (see JasHome). ok reports that path resolves inside one; the deny
+// floor then applies there without JasHomeFloor and HomeDeny, rooted at that
+// directory (and at the project too when the project holds it), so a skill's
+// or note's .env or a link out to auth.json stays refused. With home=false
+// the home lifts are left out: the read path resolves only a skills or
+// memory lift, so reads of a profile's AGENTS.md, config.json or of an
+// inactive profile stay denied.
+func (p ExecPolicy) profileWrite(path string, home bool) (_ string, ok bool, _ error) {
 	ls := p.lifts()
+	if home {
+		ls = append(ls, p.homeLifts()...)
+	}
 	if len(ls) == 0 {
 		return "", false, nil
 	}
@@ -100,6 +123,7 @@ func (p ExecPolicy) profileWrite(path string) (_ string, ok bool, _ error) {
 func (p ExecPolicy) liftedWrite(l lift, path, resolved string) (_ string, ok bool, _ error) {
 	scope := p
 	scope.Root, scope.ReadRoots, scope.liftHome, scope.projectRoot = l.resolved, nil, true, ""
+	scope.homeLift = []lift{l} // denyMatch lifts l (and only l) inside this scope
 	if project, err := filepath.EvalSymlinks(p.Root); err == nil && within(project, l.resolved) {
 		scope.projectRoot = project
 	}
@@ -185,6 +209,14 @@ func (p ExecPolicy) InProfileMemory(resolved string) bool {
 	return l.resolved != "" && within(l.resolved, resolved)
 }
 
+// InProfileHome reports whether the resolved path lies inside any profile
+// directory under the jas home (JasHome), where writes are always put to the
+// user; the skills and memory lifts of the active profile are checked first.
+func (p ExecPolicy) InProfileHome(resolved string) bool {
+	return p.InProfileSkills(resolved) || p.InProfileMemory(resolved) ||
+		(p.JasHome != "" && holdsAny(p.homeLifts(), resolved))
+}
+
 // resolveInRoot is Resolve without the deny check.
 func (p ExecPolicy) resolveInRoot(path string) (string, error) {
 	if p.Root == "" {
@@ -215,10 +247,12 @@ var errOutsideRoot = errors.New("path outside project root")
 // standing in for the project root, so a skill's .env stays denied. A path
 // in the project that the full floor denies may still be read through a
 // lifted scope (the active profile's skills or memory when the project
-// holds the jas home, or p itself when it came from ProfileScope).
+// holds the jas home, or p itself when it came from ProfileScope). It never
+// uses the home write lift: reads of a profile's AGENTS.md, config.json or
+// of an inactive profile stay denied.
 func (p ExecPolicy) ResolveRead(path string) (string, error) {
 	path = expandHome(path)
-	resolved, err := p.Resolve(path)
+	resolved, err := p.resolve(path, false)
 	var abs string
 	var scope ExecPolicy
 	switch {
@@ -687,4 +721,55 @@ func liftDir(dir, leaf string) (_ lift, why string) {
 		}
 	}
 	return lift{lexical: clean, resolved: r}, ""
+}
+
+// homeLifts returns the home write lifts: one per profile directory that
+// exists under JasHome/profiles (or is missing with no link on its way, so a
+// write can create it). Unlike liftDir — which lets a skills/ link resolve
+// outside the jas home — a home lift exists only when the directory resolves
+// strictly under the resolved JasHome/profiles: a profile directory linked
+// at, inside or above the jas home, or anywhere else, lifts nothing, so no
+// lift can widen onto auth.json or beyond profiles. Home lifts are never
+// part of lifts(): only profileWrite, liftedWrite and InProfileHome consult
+// them, so reads, walks and the shell filter keep the full floor.
+func (p ExecPolicy) homeLifts() []lift {
+	if p.JasHome == "" {
+		return nil
+	}
+	jasHome, err := filepath.EvalSymlinks(p.JasHome)
+	if err != nil {
+		return nil
+	}
+	profiles := filepath.Join(jasHome, "profiles")
+	if _, err := os.Stat(profiles); err != nil {
+		if os.IsNotExist(err) {
+			// no profiles/ yet: any <name>/ under it is creatable, and a
+			// write there mkdirs its way; no listing to do
+			return []lift{{lexical: profiles, resolved: profiles}}
+		}
+		return nil
+	}
+	// profiles/ exists: the fallback lift covers a missing <name>/; a linked
+	// dir lifts only when it resolves strictly under profiles/, so a link
+	// at/into the jas home or outside lifts nothing.
+	out := []lift{{lexical: profiles, resolved: profiles}}
+	entries, err := os.ReadDir(profiles)
+	if err != nil {
+		return out[:0]
+	}
+	for _, e := range entries {
+		dir := filepath.Join(profiles, e.Name())
+		r, err := evalExisting(dir)
+		if err != nil {
+			continue // dangling link on the way: no lift
+		}
+		if !within(profiles, r) || r == jasHome || r == profiles {
+			continue // linked at/into the jas home or profiles itself
+		}
+		if fi, err := os.Stat(r); err == nil && fi.IsDir() {
+			out = append(out, lift{lexical: dir, resolved: r})
+		}
+		// a plain file where a profile dir would go lifts nothing either
+	}
+	return out
 }

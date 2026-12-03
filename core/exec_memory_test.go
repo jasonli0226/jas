@@ -232,6 +232,22 @@ func TestSession_SetProfileMemory(t *testing.T) {
 	assert.Eq(t, r.cfg.Exec.Policy.ProfileMemory, "/p/memory")
 }
 
+// TestExecutor_GuardAllWritesProfileHome covers GuardAllWrites (dream) with
+// the home lift on: a write into a profile directory runs the guard and a
+// refusing guard stops it, exactly as an active-memory write does.
+func TestExecutor_GuardAllWritesProfileHome(t *testing.T) {
+	r := newMemRig(t, core.AllowAll{})
+	r.ex.GuardAllWrites = true
+	r.ex.Policy.JasHome = filepath.Join(r.memory, "..", "..")
+	r.guardErr = errors.New("nope")
+	path := filepath.Join(r.ex.Policy.JasHome, "profiles", "other", "AGENTS.md")
+	out := r.run(t, "write", map[string]string{"path": path, "content": "x"})
+	assert.Eq(t, out[0].IsError, true)
+	assert.Eq(t, len(r.guarded), 1)
+	_, err := os.Stat(path)
+	assert.Eq(t, err == nil, false)
+}
+
 func TestExecutor_GuardAllWrites(t *testing.T) {
 	for _, all := range []bool{false, true} {
 		r := newMemRig(t, nil)

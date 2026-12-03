@@ -211,6 +211,24 @@ func TestChatBackend_ProfilesAndSetDefault(t *testing.T) {
 	}
 }
 
+func TestChatBackend_NewProfile(t *testing.T) {
+	e, _, _ := profileChatEnv(t)
+	b := &chatBackend{e: e}
+	dir, err := b.NewProfile("reviewer")
+	assert.NoErr(t, err)
+	assert.Eq(t, dir, filepath.Join(e.home, "profiles", "reviewer"))
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		t.Fatalf("profile dir not created: %v", err)
+	}
+	assert.Eq(t, b.Profile(), "default") // a create never switches
+	if _, err := b.NewProfile("ds"); err == nil {
+		t.Fatal("want an error for an existing profile")
+	}
+	if _, err := b.NewProfile(""); err == nil {
+		t.Fatal("want an error for no name")
+	}
+}
+
 // quietSession is a session over e's policy and system prompt, as the chat
 // would start it, logging to a temp file.
 func quietSession(t *testing.T, e *env) *core.Session {

@@ -65,6 +65,16 @@ func (b *chatBackend) knownProfile(name string) bool {
 	return name == settings.DefaultProfile || profileExists(b.e.home, name)
 }
 
+// NewProfile creates the named profile directory under the jas home and
+// returns its path; the chat stays on its active profile. /profile new
+// calls it; the CLI's jas profile new shares createProfile.
+func (b *chatBackend) NewProfile(name string) (string, error) {
+	if name == "" {
+		return "", fmt.Errorf("usage: /profile new <name>")
+	}
+	return createProfile(b.e.home, name, "")
+}
+
 // SwitchProfile makes name the chat's active profile for the rest of the
 // chat: the profile's settings layer replaces the old one, then s is
 // reloaded like /reload (system prompt, read roots and the profile read

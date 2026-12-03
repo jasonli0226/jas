@@ -367,11 +367,15 @@ func (e *env) warn(w string) {
 
 // profilePolicy sets the read exceptions for ps's skills: the active
 // profile's skills directory, its parents' (nearest first), and the exact
-// home deny pattern the lifts drop.
+// home deny pattern the lifts drop. JasHome enables the home write lift:
+// must-ask writes into any profile directory under the jas home.
 func profilePolicy(p core.ExecPolicy, home string, ps profileState) core.ExecPolicy {
 	p.ProfileSkills = filepath.Join(settings.ProfileDir(home, ps.name), "skills")
 	p.InheritedSkills = ps.inheritedSkillDirs()
 	p.HomeDeny = homeDenyPattern(home)
+	if resolved, err := filepath.EvalSymlinks(home); err == nil {
+		p.JasHome = resolved
+	}
 	return p
 }
 

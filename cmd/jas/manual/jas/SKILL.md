@@ -62,7 +62,7 @@ show it.
 |---|---|
 | `/help` | list commands and keys |
 | `/model [name]` | switch model (bare form: picker; Ctrl+S also sets the default) |
-| `/profile [name]` | switch profile (bare form: picker; Ctrl+S also sets the default profile) |
+| `/profile [name]` | switch profile (bare form: picker; Ctrl+S also sets the default profile); `/profile new <name>` creates a profile's directory (no switch) |
 | `/new` | fresh conversation and clear the screen; reloads skills and context like `/reload` first (model, thinking, approval level and grants kept; reprints the start banner) |
 | `/name [title]` | name this session, for `/resume` |
 | `/resume` | continue a session here (grants and level reset) |
@@ -117,14 +117,21 @@ see `jas profile show --resolved`).
   TTY exits 5.
 - Deny floor, always on for file tools: `.env*`, `secrets/**`, `*.pem`,
   `id_rsa*`, `*.p12`, `.git-credentials`, `~/.aws/**`, `~/.ssh/**`,
-  `~/.jas/**`. Two openings: the active profile's `skills/` and `memory/`
+  `~/.jas/**`. Openings: the active profile's `skills/` and `memory/`
   folders may be read, through symlinks too, and written with
   `write`/`edit` — always after a prompt, at every level. In the chat,
   `always` on a skill write covers that one skill folder until jas quits; a
   memory write is asked every time and refused where no one can be asked. A
   `skills/` or `memory/` linked into the jas home is ignored with a warning.
-  Install a personal skill there; a project-only skill goes in
-  `.agents/skills/`.
+  `write`/`edit` may also change `AGENTS.md`, `profile.yaml`, `config.json`,
+  `skills/**` or `memory/**` under any `~/.jas/profiles/<name>/` (active or
+  not), each change behind the same prompt, so the agent can create and fill
+  a profile; the floor still applies inside the profile directory and
+  `auth.json`, `trust.json` and the sessions stay refused, as do reads of
+  another profile's files and shell commands mentioning `~/.jas` paths.
+  Create the directory with `jas profile new <name>` or `/profile new <name>`
+  (chat) first, or let the gated `write` mkdir its way. Install a personal
+  skill in `skills/`; a project-only skill goes in `.agents/skills/`.
 - The `shell` tool is not sandboxed: confinement and the deny floor do not
   filter it. Secrets are redacted from tool output and logs. Review untrusted
   work with `--approve=shell`, or run jas under bubblewrap/Docker.

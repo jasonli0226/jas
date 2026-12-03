@@ -9,11 +9,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// cmdProfile switches the active profile: with a name directly, bare it
-// opens a picker (Ctrl+S also stores the choice as the default profile).
-func (m *Model) cmdProfile(name string) tea.Cmd {
-	if name != "" {
-		return m.confirmSwitchProfile(name, false)
+// cmdProfile handles /profile: "new <name>" creates a profile directory
+// (no switch), a bare name or the picker switches (Ctrl+S also stores the
+// choice as the default profile).
+func (m *Model) cmdProfile(arg string) tea.Cmd {
+	if rest, ok := strings.CutPrefix(arg, "new"); ok && (rest == "" || strings.HasPrefix(rest, " ")) {
+		return m.cmdProfileNew(strings.TrimSpace(rest))
+	}
+	if arg != "" && !strings.HasPrefix(arg, "-") {
+		return m.confirmSwitchProfile(arg, false)
+	}
+	if arg != "" {
+		return m.notice("usage: /profile new <name> or /profile [name]")
 	}
 	active := m.profile
 	var items []pickItem
@@ -28,6 +35,18 @@ func (m *Model) cmdProfile(name string) tea.Cmd {
 	m.picker.canDefault = true
 	m.picker.onDefault = m.setDefaultProfile
 	return nil
+}
+
+// cmdProfileNew creates a profile directory without switching to it.
+func (m *Model) cmdProfileNew(name string) tea.Cmd {
+	if name == "" {
+		return m.notice("usage: /profile new <name>")
+	}
+	dir, err := m.b.NewProfile(name)
+	if err != nil {
+		return m.print(errStyle.Render(m.clean(err.Error())))
+	}
+	return m.notice("created profile " + m.clean(name) + " (" + m.clean(dir) + "); /profile " + m.clean(name) + " switches to it")
 }
 
 // setDefaultProfile stores name as the config default profile, then

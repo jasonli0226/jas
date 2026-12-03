@@ -444,10 +444,11 @@ func (r *run) refuseProtected(s *slot) bool {
 }
 
 // profileWrite reports whether s is a write or edit that lands in the active
-// profile's skills or memory directory.
+// profile's skills or memory directory, or in any profile directory under the
+// jas home (JasHome): always put to the user.
 func (r *run) profileWrite(s *slot) bool {
 	full, ok := r.writeTarget(s)
-	return ok && (r.e.Policy.InProfileSkills(full) || r.e.Policy.InProfileMemory(full))
+	return ok && r.e.Policy.InProfileHome(full)
 }
 
 // refuseMemoryWrite runs Executor.WritePrecheck, then Executor.WriteGuard

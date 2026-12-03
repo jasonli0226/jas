@@ -247,6 +247,7 @@ in the transcript is the full text the model gets.
 | `/compact [focus]` | summarize older messages to free context; `focus` steers the summary |
 | `/reload` | reload `AGENTS.md` / `CLAUDE.md`, skills and project context into this session (same trust rules) |
 | `/profile [name]` | switch profile (skills, `AGENTS.md`, settings) in this session; bare `/profile` opens a picker marking the active one. Live settings (`approve`, `model`, `hints`, `scenario_check`) apply now; other changed keys take effect on `/new`. Switching to the active profile just reloads. A switch prints a new `[Profile]` row |
+| `/profile new <name>` | create the named profile's directory under `~/.jas/profiles/<name>/` (0700) and print the path; no switch happens. Fill its `AGENTS.md` / `profile.yaml` / `config.json` / skills with the agent's `write` (each change prompts; see [Tools](#tools)). `jas profile new <name> [--extends <parent>]` is the CLI form |
 | `/settings` | settings picker; closed-set keys get a value picker |
 | `/settings <key> [value]` | show or set a setting (writes **local** unless `--global` / `--in-profile` / `--project` / `--local`; **global** in an untrusted project, where project and local writes are refused). `--in-profile` writes the chat's active profile's `config.json` (refused for `provider`, `base_url`, `search_base_url`, `profile` and `providers.*`). `approve`, `model`, `hints` and `scenario_check` apply to the current session; other keys take effect on `/new` |
 | `/settings unset <key>` | remove a setting from local (or `--global` / `--in-profile` / `--project`; global by default in an untrusted project) |
@@ -539,7 +540,15 @@ File tools are confined to the project and a deny floor (secrets, `~/.jas`,
 session files); the openings in `~/.jas` are the active profile's `skills/`
 and `memory/` folders, which `read`, `ls` and `grep` may open and `write` and
 `edit` may change (always with a prompt, see [Approvals](#approvals); memory
-has extra rules, see [Memory](#memory)). That is how the
+has extra rules, see [Memory](#memory)). `write` and `edit` may also change
+`AGENTS.md`, `profile.yaml`, `config.json`, `skills/**` and `memory/**` of
+*any* profile under `~/.jas/profiles/<name>/` — active or not, so the agent
+can create and fill a profile — again always behind a prompt; the floor
+still applies inside (`.env`, `secrets/`, keys stay refused), `auth.json`,
+`trust.json` and the session files are never open, and reads of another
+profile's files stay denied. To create the profile directory use
+`/profile new <name>` (chat) or `jas profile new <name>` (CLI); shell
+commands mentioning `~/.jas` paths are refused as before. That is how the
 agent installs a personal skill; a project-only skill goes in
 `.agents/skills/` as before. Read-only calls in a row run in parallel; each mutating call
 waits for the ones before it. Output is redacted (keys, tokens) before the
@@ -760,6 +769,16 @@ now and other changed keys wait for `/new`. The switch sticks for the chat
 (not saved); Ctrl+S in the picker also stores it as the default. `/resume`
 reopens a session on the chat's active profile, not the recorded one, and says
 so (`session was on profile "ds"; continuing on "default"`) when they differ.
+`/profile new <name>` creates a profile's directory without switching; fill
+its files with the agent's `write`, which prompts (see [Tools](#tools)).
+
+**Creating a profile.** `jas profile new <name> [--extends <parent>]` (or
+`/profile new <name>` in the chat) creates `~/.jas/profiles/<name>/` (mode
+0700) and, with `--extends`, a `profile.yaml` naming the parent. Then write
+its `AGENTS.md` (instructions), `config.json` (settings) or `profile.yaml`
+by hand — or ask the agent in the chat: `write` and `edit` reach those files
+under any `~/.jas/profiles/<name>/`, each change behind an approval prompt
+(`auth.json`, `trust.json` and the session files stay refused).
 
 ## Memory
 

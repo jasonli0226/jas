@@ -62,7 +62,7 @@ const helpText = `commands
   /resume                continue a recent session in this project (grants and level reset)
   /compact [focus]       summarize older messages to free context; focus steers the summary
   /reload                reload AGENTS.md, skills and project context into this session
-  /profile [name]        switch profile (skills, AGENTS.md, settings)
+  /profile [name]        switch profile (skills, AGENTS.md, settings); /profile new <name> creates one
   /memory                show memory dirs and index size
   /check                 run the scenario check (.jas/scenario.yaml check:)
   /bg <question>         start a background researcher (read-only; reports back)
