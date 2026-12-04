@@ -377,6 +377,20 @@ func (m *Manager) Output(id int, offset, limit int) (string, error) {
 	return string(b), nil
 }
 
+// WaitFinished blocks until task id has logged its finish event and its
+// result is held for Deliver (or the task never started). It also returns
+// for a task stopped by Stop. It blocks, so it must not run on the chat's
+// event loop; tests use it where reading the finish event from the log
+// directly is racy: the state flips before the event is written.
+func (m *Manager) WaitFinished(id int) {
+	m.mu.Lock()
+	j, ok := m.jobs[id]
+	m.mu.Unlock()
+	if ok {
+		<-j.done
+	}
+}
+
 // Stop cancels running task id. It only cancels: it never logs or waits, so
 // the chat's event loop may call it; the task's goroutine logs the finish.
 func (m *Manager) Stop(id int) error {
