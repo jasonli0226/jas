@@ -1,27 +1,21 @@
 package core
 
 import (
-	"bufio"
-	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"os"
-	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/jasonli0226/jas-agent/providers"
 )
 
+// This file holds the state folding of a session file back into a
+// conversation: Replay and the replayer that folds events into messages. The
+// line scanner lives in replay_log.go; the session picker in replay_list.go.
+
 const (
-	eventsFileName = "events.jsonl"
-	// maxLogLine bounds one event line; tool outputs can be large, and a line
-	// over the limit must not be mistaken for a broken one.
-	maxLogLine = 16 << 20
 	// interruptedOutput stands in for a tool call that never logged a result.
 	interruptedOutput = "interrupted: jas stopped while this call was running; it may have partly run. Inspect the current state before retrying."
 	// notRunOutput stands in for a tool call that never logged tool_started.
@@ -107,88 +101,6 @@ type replayLine struct {
 	InTokens   int    `json:"in_tokens"`
 	OutTokens  int    `json:"out_tokens"`
 	Via        string `json:"via"`
-}
-
-// logScanner reads newline-delimited lines with a bufio.Reader so a line
-// over maxLogLine is skipped instead of aborting the whole read: the reader
-// just keeps going, unlike bufio.Scanner, whose token would be too long.
-type logScanner struct {
-	br  *bufio.Reader
-	buf []byte
-	err error
-}
-
-func newLogScanner(r io.Reader) *logScanner {
-	return &logScanner{br: bufio.NewReaderSize(r, 64<<10)}
-}
-
-// next returns the next line (newline stripped). over reports the line
-// exceeded maxLogLine and was consumed to its end so reading can continue
-// past it. ok is false at EOF or on a read error (see Err); a partial line
-// before a read error is dropped.
-func (s *logScanner) next() (line []byte, over, ok bool) {
-	s.buf = s.buf[:0]
-	for {
-		chunk, err := s.br.ReadSlice('\n')
-		if !over && len(s.buf)+len(chunk) > maxLogLine {
-			over = true
-			s.buf = s.buf[:0]
-		}
-		if !over {
-			s.buf = append(s.buf, chunk...)
-		}
-		if err == bufio.ErrBufferFull {
-			continue // mid-line: keep reading
-		}
-		if err != nil && !errors.Is(err, io.EOF) {
-			s.err = err
-			return nil, false, false // stop, as bufio.Scanner does; see Err
-		}
-		if over {
-			return nil, true, true // whole oversized line consumed
-		}
-		if errors.Is(err, io.EOF) {
-			return trimEOL(s.buf), false, len(s.buf) > 0
-		}
-		return trimEOL(s.buf), false, true
-	}
-}
-
-func (s *logScanner) Err() error { return s.err }
-
-// trimEOL strips one trailing \n and \r, as bufio.ScanLines would.
-func trimEOL(b []byte) []byte {
-	if n := len(b); n > 0 && b[n-1] == '\n' {
-		b = b[:n-1]
-		if n = len(b); n > 0 && b[n-1] == '\r' {
-			b = b[:n-1]
-		}
-	}
-	return b
-}
-
-// ScanEvents calls fn for each non-blank line of an event log with its
-// 1-based line number, under the same tolerance as Replay: a line over the
-// 16 MiB limit is consumed and reported with a nil raw so the caller can note
-// it. raw is only valid during the call. It returns a read error, if any.
-func ScanEvents(r io.Reader, fn func(line int, raw []byte)) error {
-	sc := newLogScanner(r)
-	n := 0
-	for {
-		line, over, ok := sc.next()
-		if !ok {
-			return sc.Err()
-		}
-		n++
-		if over {
-			fn(n, nil)
-			continue
-		}
-		if len(strings.TrimSpace(string(line))) == 0 {
-			continue
-		}
-		fn(n, line)
-	}
 }
 
 // Replay rebuilds the conversation from a session file. It fails when the
@@ -488,134 +400,4 @@ func ResumeModel(st ReplayState, baseURL, configured string) (model, notice stri
 
 func sameBaseURL(a, b string) bool {
 	return a != "" && strings.TrimRight(a, "/") == strings.TrimRight(b, "/")
-}
-
-// SessionInfo describes one saved session for a picker.
-type SessionInfo struct {
-	Path         string
-	ID           string    // directory name
-	Started      time.Time // session_started ts
-	FirstMessage string    // first user_message text, one line, ≤80 runes
-	Title        string    // latest title; "" when none is set
-}
-
-// ListSessions returns up to limit sessions under sessionsDir whose root is
-// root, newest first by file mtime (limit <= 0 means all). Sessions with no
-// user message yet are left out. A missing sessionsDir is an empty list.
-func ListSessions(sessionsDir, root string, limit int) ([]SessionInfo, error) {
-	entries, err := os.ReadDir(sessionsDir)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("list sessions: %w", err)
-	}
-	type cand struct {
-		path, id string
-		mtime    time.Time
-	}
-	var cands []cand
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		p := filepath.Join(sessionsDir, e.Name(), eventsFileName)
-		if fi, err := os.Stat(p); err == nil {
-			cands = append(cands, cand{p, e.Name(), fi.ModTime()})
-		}
-	}
-	sort.SliceStable(cands, func(i, j int) bool { return cands[i].mtime.After(cands[j].mtime) })
-
-	var out []SessionInfo
-	for _, c := range cands {
-		if limit > 0 && len(out) >= limit {
-			break
-		}
-		info, sessRoot, ok := readHead(c.path)
-		if !ok || !samePath(sessRoot, root) {
-			continue
-		}
-		info.Path, info.ID = c.path, c.id
-		out = append(out, info)
-	}
-	return out, nil
-}
-
-// titledMarker is how a session_titled line spells its type; readHead
-// decodes only lines holding it once the first user message is found.
-var titledMarker = []byte(`"type":"` + EvSessionTitled + `"`)
-
-// readHead reads a session file's start, first user_message and latest
-// title. A title can be set at any point, so the whole file is scanned, but
-// past the first user message only title lines are decoded. ok is false when
-// the file has no session_started or no user message.
-func readHead(path string) (info SessionInfo, root string, ok bool) {
-	f, err := os.Open(path)
-	if err != nil {
-		return info, "", false
-	}
-	defer f.Close()
-	started := false
-	sc := newLogScanner(f)
-	for {
-		line, over, more := sc.next()
-		if !more {
-			break
-		}
-		if over {
-			continue // oversized line: not a head event
-		}
-		if ok && !bytes.Contains(line, titledMarker) {
-			continue
-		}
-		var ev replayLine
-		if json.Unmarshal(line, &ev) != nil {
-			continue
-		}
-		switch ev.Type {
-		case EvSessionStarted:
-			if !started {
-				root, info.Started, info.Title = ev.Root, ev.TS, ev.Title
-			}
-			started = true
-		case EvSessionTitled:
-			info.Title = ev.Title
-		case EvUserMessage:
-			if !started || ok {
-				continue
-			}
-			info.FirstMessage = blocksLine(ev.Content, firstMsgRunes)
-			ok = true
-		}
-	}
-	return info, root, ok
-}
-
-// blocksLine joins the text blocks, collapses whitespace and cuts to max runes.
-func blocksLine(content []wireBlock, max int) string {
-	var parts []string
-	for _, b := range content {
-		if b.Type == providers.BlockText {
-			parts = append(parts, b.Text)
-		}
-	}
-	rs := []rune(strings.Join(strings.Fields(strings.Join(parts, " ")), " "))
-	if len(rs) > max {
-		rs = append(rs[:max-1], '…')
-	}
-	return string(rs)
-}
-
-// canonPath resolves symlinks so two spellings of one directory compare equal.
-func canonPath(p string) string {
-	if p == "" {
-		return ""
-	}
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		p = r
-	}
-	if abs, err := filepath.Abs(p); err == nil {
-		p = abs
-	}
-	return filepath.Clean(p)
 }
