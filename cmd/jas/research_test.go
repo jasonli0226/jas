@@ -68,13 +68,16 @@ func toolNames(reg *core.Registry) []string {
 	return names
 }
 
-// waitTask waits until task id has ended.
+// waitTask waits until task id has ended and its finish event is logged:
+// the state flips before the event is written, so the poll ends in
+// WaitFinished (the event is what the caller reads from the log next).
 func waitTask(t *testing.T, m *tasks.Manager, id int) tasks.Task {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		got, _ := m.Get(id)
 		if got.State != tasks.StateRunning && got.State != tasks.StateWaiting {
+			m.WaitFinished(id)
 			return got
 		}
 		if time.Now().After(deadline) {
