@@ -1,7 +1,11 @@
 package providers
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -137,4 +141,27 @@ func TestEncode_CacheEdgeCases(t *testing.T) {
 		raw, _ := wireJSON(t, Request{Model: claude}, true, CacheAuto)
 		assert.NotContains(t, raw, "cache_control")
 	})
+}
+
+// A 400 on a request that carried markers names the setting that turns
+// them off; one without markers does not.
+func TestOpenAI_CacheRefusalHint(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":{"message":"Extra inputs are not permitted: cache_control"}}`))
+	}))
+	defer srv.Close()
+	p := &OpenAI{BaseURL: srv.URL}
+	for _, c := range []struct {
+		model string
+		hint  bool
+	}{{"claude-sonnet-5", true}, {"z-ai/glm-5.3", false}} {
+		_, errc := p.Stream(context.Background(), Request{Model: c.model, System: "sys", Messages: []Message{userMsg("a")}})
+		err := <-errc
+		var herr *HTTPError
+		if !errors.As(err, &herr) || herr.Status != http.StatusBadRequest {
+			t.Fatalf("%s: err = %v, want an HTTPError 400", c.model, err)
+		}
+		assert.Eq(t, strings.Contains(err.Error(), "prompt_cache: off"), c.hint)
+	}
 }

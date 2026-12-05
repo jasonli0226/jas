@@ -130,6 +130,11 @@ func (o *OpenAI) post(ctx context.Context, req Request) (*http.Response, error) 
 		o.SkipEffort(req.Model, req.ReasoningEffort)
 		req.ReasoningEffort = ""
 		return o.postOnce(ctx, req)
+	case herr.Status == http.StatusBadRequest &&
+		cacheWanted(req.Model, strings.Contains(o.BaseURL, "openrouter.ai"), o.PromptCache):
+		// An endpoint that refuses the markers fails every request; say
+		// which setting turns them off.
+		return resp, fmt.Errorf("%w (the request carried prompt cache markers; set prompt_cache: off if this endpoint refuses them)", err)
 	}
 	return resp, err
 }
