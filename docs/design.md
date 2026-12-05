@@ -439,7 +439,7 @@ resume (`jas --continue`, `/resume`); `web_fetch` / `web_search` (§12.1;
 Cold start stays a **hygiene** metric (guards accidental dependency bloat —
 essentially free via `go build`). Primary metrics measure whether the harness
 (prompt construction, tool policy, output caps, elision) is efficient — which
-is jas's thesis. See #13. Results: [benchmarks.md](benchmarks.md).
+is jas's thesis. See #13.
 
 | kind | metric | target |
 |---|---|---|

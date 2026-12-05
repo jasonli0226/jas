@@ -4,7 +4,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 MAX_SIZE := 15728640
 
-.PHONY: build install chat test perf bench size manual claude-setup
+.PHONY: build install chat test perf size manual claude-setup
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o bin/jas ./cmd/jas
@@ -38,10 +38,9 @@ claude-setup:
 perf:
 	JAS_PERF_TESTS=1 go test -run Version ./cmd/jas/
 
-# Needs OPENROUTER_API_KEY. BENCH_AGENT=pi compares against pi.
+# Local cold-start check only; no model calls, no API key needed.
 bench: build
 	bench/coldstart.sh bin/jas
-	bench/run.sh $(or $(BENCH_AGENT),jas)
 
 size: build
 	@sz=$$(wc -c < bin/jas); echo "bin/jas: $$sz bytes"; \
