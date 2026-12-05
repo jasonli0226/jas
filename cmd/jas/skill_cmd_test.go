@@ -2,7 +2,7 @@ package main
 
 import (
 	"bufio"
-	"os"
+	"io"
 	"strings"
 	"testing"
 
@@ -26,7 +26,9 @@ func TestSkillCmd_ChooseAgents(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := chooseAgents(bufio.NewReader(strings.NewReader(tc.in)), os.Stderr, true)
+			// The prompts go to a discard writer: stderr here is the test
+			// runner's log, and chooser noise once read as a TTY failure.
+			got, err := chooseAgents(bufio.NewReader(strings.NewReader(tc.in)), io.Discard, true)
 			assert.NoErr(t, err)
 			assert.Eq(t, strings.Join(got, ","), strings.Join(tc.want, ","))
 		})
@@ -35,7 +37,7 @@ func TestSkillCmd_ChooseAgents(t *testing.T) {
 
 // Without a TTY there is no question: both targets, default behavior.
 func TestSkillCmd_ChooseAgentsNoTTY(t *testing.T) {
-	got, err := chooseAgents(bufio.NewReader(strings.NewReader("")), os.Stderr, false)
+	got, err := chooseAgents(bufio.NewReader(strings.NewReader("")), io.Discard, false)
 	assert.NoErr(t, err)
 	assert.Eq(t, strings.Join(got, ","), "agents,claude-code")
 }
