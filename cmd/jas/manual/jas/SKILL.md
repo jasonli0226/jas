@@ -143,7 +143,7 @@ see `jas profile show --resolved`).
 |---|---|
 | 0 | model gave a final answer |
 | 1 | provider failure after retries, corrupt config/auth, internal error |
-| 2 | usage error (bad flags, invalid value, missing model/key, a profile chain that does not resolve) |
+| 2 | usage error (bad flags, invalid value, missing model/key, a profile chain that does not resolve; `jas run`: a model the endpoint refused in the last 7 days or that OpenRouter does not list — see `~/.jas/provider-rejects.json`) |
 | 3 | context full |
 | 4 | turn cap (`max_turns`) hit, or stopped as stuck: the same failing call with the same error 5 times, or 6 denied calls in a row (`reason` starts `stuck:`) |
 | 5 | approval required but no TTY to ask |
