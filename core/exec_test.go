@@ -449,6 +449,18 @@ func TestExec_ToolDeniedResultRecordedDenied(t *testing.T) {
 	assert.Eq(t, statuses(log)[0], "denied")
 }
 
+// RunCalls reports each result's status in call order, for the loop stop.
+func TestExecutor_RunCallsStatuses(t *testing.T) {
+	log := &fakeLog{}
+	e := newExec(log, nil, &deniedTool{fakeTool{name: "write", kind: Mutating}}, &fakeTool{name: "ls", kind: ReadOnly})
+	res, st, err := e.RunCalls(context.Background(), nil, []providers.ContentBlock{call("1", "write"), call("2", "ls")})
+	assert.NoErr(t, err)
+	assert.Eq(t, len(res), 2)
+	assert.Eq(t, len(st), 2)
+	assert.Eq(t, st[0], "denied")
+	assert.Eq(t, st[1], "ok")
+}
+
 func TestExec_AutoGrantedRunsWithoutApprovalEvent(t *testing.T) {
 	for _, c := range []struct {
 		d      Decision

@@ -216,13 +216,7 @@ func elideStub(use providers.ContentBlock, text string) string {
 	}
 	var args map[string]any
 	_ = json.Unmarshal(use.Input, &args)
-	arg := ""
-	for _, key := range []string{"path", "command", "pattern"} {
-		if s, ok := args[key].(string); ok && s != "" {
-			arg = clipRunes(oneLine(s), maxStubArg)
-			break
-		}
-	}
+	arg := callArg(use.Input)
 	lines := strings.Count(text, "\n")
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		lines++
@@ -236,6 +230,19 @@ func elideStub(use providers.ContentBlock, text string) string {
 		return fmt.Sprintf("%s%s %s %d lines; %s]", elidedPrefix, tool, arg, lines, skillRereadHint)
 	}
 	return fmt.Sprintf("%s%s %s %d lines]", elidedPrefix, tool, arg, lines)
+}
+
+// callArg is a call's first path, command or pattern argument on one line,
+// clipped to maxStubArg; "" when it has none.
+func callArg(input json.RawMessage) string {
+	var args map[string]any
+	_ = json.Unmarshal(input, &args)
+	for _, key := range []string{"path", "command", "pattern"} {
+		if s, ok := args[key].(string); ok && s != "" {
+			return clipRunes(oneLine(s), maxStubArg)
+		}
+	}
+	return ""
 }
 
 func clipRunes(s string, n int) string {
