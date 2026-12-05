@@ -87,10 +87,27 @@ func TestOpenAI_MandatoryReasoningRetriesWithout(t *testing.T) {
 func TestOpenAI_SkipEffortBeforeFirstRequest(t *testing.T) {
 	srv, had := effortServer(t, `{"error":{"message":"reasoning.effort: Invalid option"}}`)
 	o := newOpenAI(srv.URL)
-	o.SkipEffort("m")
+	o.SkipEffort("m", "low")
 	assert.NoErr(t, streamEffort(t, o, "low"))
 	if got := *had; len(got) != 1 || got[0] {
 		t.Fatalf("requests carried effort = %v, want [false]", got)
+	}
+	// Another value is still sent: the refusal was of "low" only.
+	assert.NoErr(t, streamEffort(t, o, "high"))
+	if got := *had; len(got) != 3 || !got[1] {
+		t.Fatalf("requests carried effort = %v, want high sent first", got)
+	}
+}
+
+func TestEffortRejected_OnlyWhenTheEffortIsNamed(t *testing.T) {
+	for body, want := range map[string]bool{
+		`reasoning.effort: Invalid option: expected one of "low"`:          true,
+		`Unsupported parameter: reasoning_effort`:                          true,
+		`Reasoning is mandatory for this endpoint and cannot be disabled.`: true,
+		`max_tokens must exceed the reasoning token budget`:                false,
+		`reasoning output exceeded the provider limit`:                     false,
+	} {
+		assert.Eq(t, effortRejected(&HTTPError{Status: http.StatusBadRequest, Body: body}), want)
 	}
 }
 

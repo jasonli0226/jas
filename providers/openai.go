@@ -53,7 +53,7 @@ type OpenAI struct {
 	OnReject func(kind RejectKind, model, effort, reason string)
 
 	mu       sync.Mutex
-	noEffort map[string]bool // models whose requests go without an effort
+	noEffort map[[2]string]bool // model, effort pairs sent without the effort
 }
 
 var _ Provider = (*OpenAI)(nil)
@@ -110,9 +110,9 @@ func (o *OpenAI) run(ctx context.Context, req Request, out chan<- StreamEvent) e
 }
 
 // post sends req. A model that refuses the reasoning effort gets the request
-// once more without it, and no effort for the rest of the process.
+// once more without it, and no such effort for the rest of the process.
 func (o *OpenAI) post(ctx context.Context, req Request) (*http.Response, error) {
-	if req.ReasoningEffort != "" && o.effortSkipped(req.Model) {
+	if req.ReasoningEffort != "" && o.effortSkipped(req.Model, req.ReasoningEffort) {
 		req.ReasoningEffort = ""
 	}
 	resp, err := o.postOnce(ctx, req)
@@ -125,7 +125,7 @@ func (o *OpenAI) post(ctx context.Context, req Request) (*http.Response, error) 
 		o.reject(RejectModel, req, herr)
 	case req.ReasoningEffort != "" && effortRejected(herr):
 		o.reject(RejectEffort, req, herr)
-		o.SkipEffort(req.Model)
+		o.SkipEffort(req.Model, req.ReasoningEffort)
 		req.ReasoningEffort = ""
 		return o.postOnce(ctx, req)
 	}

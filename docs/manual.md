@@ -441,7 +441,7 @@ or `--local` shows the file as written.
 | `compact_keep_tokens` | 20000 | recent tokens kept verbatim when compacting |
 | `compact_model` | session's model | model that writes the summary |
 | `max_output_tokens` | 16000 | sent as `max_tokens` on every request; 0 omits it |
-| `reasoning_effort` | _(unset)_ | caps a reasoning model's thinking: `off`, `low`, `medium`, or `high`; unset sends nothing and the model decides (e.g. glm burns tens of thousands of hidden thinking tokens per request unless capped). OpenRouter endpoints get `reasoning`/`effort`, others the standard `reasoning_effort` field; `off` is sent as `none`. A model may refuse a value with HTTP 400 (glm-5.3 on OpenRouter rejects `off`; use `low`): jas warns, sends that request again without an effort and sends none to that model for the rest of the session and, from `~/.jas/provider-rejects.json`, for the next 7 days ([Provider refusals](#provider-refusals)); per-provider notes in `docs/providers.md` |
+| `reasoning_effort` | _(unset)_ | caps a reasoning model's thinking: `off`, `low`, `medium`, or `high`; unset sends nothing and the model decides (e.g. glm burns tens of thousands of hidden thinking tokens per request unless capped). OpenRouter endpoints get `reasoning`/`effort`, others the standard `reasoning_effort` field; `off` is sent as `none`. A model may refuse a value with HTTP 400 (glm-5.3 on OpenRouter rejects `off`; use `low`): jas warns, sends that request again without an effort and leaves that value off for that model for the rest of the session and, from `~/.jas/provider-rejects.json`, for the next 7 days (other values are still sent) ([Provider refusals](#provider-refusals)); per-provider notes in `docs/providers.md` |
 | `web_tools` | false | offer `web_fetch` + `web_search`; when on and `approve` is still the default, the level rises to `shell` |
 | `search_base_url` | — | SearXNG root for `web_search`; otherwise DuckDuckGo lite |
 | `hints` | true | one-time chat tips ([Hints](#hints)); `false` turns them off |
@@ -1067,8 +1067,9 @@ to retry sooner.
   same model on the same endpoint exits 2 before it opens a session, naming
   the remembered reason.
 - A refused effort does not fail the run: jas warns and sends the request
-  again once without an effort, then sends none to that model for the rest
-  of the process. Later runs drop the effort up front and warn.
+  again once without an effort, then leaves that value off for that model
+  for the rest of the process (other values are still sent). Later runs
+  with the same value drop it up front and warn.
 - On OpenRouter, `jas run` also checks the model id before the session
   opens: an id in the built-in catalog passes; any other is looked up in
   OpenRouter's model list (`GET /models`, cached for 24 hours in

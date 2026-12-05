@@ -36,9 +36,17 @@ func modelRejected(e *HTTPError) bool {
 }
 
 // effortRejected reports whether a 400 to a request carrying a reasoning
-// effort refuses it: an invalid value, or "off" on a model that always thinks.
+// effort refuses it: a message naming the effort field ("reasoning.effort:
+// Invalid option", "reasoning_effort"), or "off" on a model that always
+// thinks ("Reasoning is mandatory … cannot be disabled"). Other 400s that
+// mention reasoning are not the effort's fault.
 func effortRejected(e *HTTPError) bool {
-	return e.Status == http.StatusBadRequest && strings.Contains(strings.ToLower(e.Body), "reasoning")
+	if e.Status != http.StatusBadRequest {
+		return false
+	}
+	b := strings.ToLower(e.Body)
+	return strings.Contains(b, "reasoning.effort") || strings.Contains(b, "reasoning_effort") ||
+		(strings.Contains(b, "reasoning") && (strings.Contains(b, "mandatory") || strings.Contains(b, "cannot be disabled")))
 }
 
 // rejectReason is the provider's own message from an error body: the JSON
@@ -59,21 +67,21 @@ func rejectReason(body string) string {
 	return msg
 }
 
-// SkipEffort sends model's requests without a reasoning effort, as after
-// the endpoint rejected one.
-func (o *OpenAI) SkipEffort(model string) {
+// SkipEffort sends model's requests that ask for effort without one, as
+// after the endpoint refused that value. Other values are still sent.
+func (o *OpenAI) SkipEffort(model, effort string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.noEffort == nil {
-		o.noEffort = map[string]bool{}
+		o.noEffort = map[[2]string]bool{}
 	}
-	o.noEffort[model] = true
+	o.noEffort[[2]string{model, effort}] = true
 }
 
-func (o *OpenAI) effortSkipped(model string) bool {
+func (o *OpenAI) effortSkipped(model, effort string) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return o.noEffort[model]
+	return o.noEffort[[2]string{model, effort}]
 }
 
 func (o *OpenAI) reject(kind RejectKind, req Request, e *HTTPError) {

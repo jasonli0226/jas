@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jasonli0226/jas-agent/providers"
@@ -64,8 +65,14 @@ func loadRejects(home string, now time.Time) rejectStore {
 	return rejectStore{Models: fresh(s.Models), Efforts: fresh(s.Efforts)}
 }
 
+// rejectsMu serializes this process's read-modify-write of the rejects
+// file; its sessions share one home.
+var rejectsMu sync.Mutex
+
 // recordReject adds one refusal to the rejects file.
 func recordReject(home string, kind providers.RejectKind, baseURL, model, effort, reason string, now time.Time) error {
+	rejectsMu.Lock()
+	defer rejectsMu.Unlock()
 	s := loadRejects(home, now)
 	r := reject{Reason: reason, At: now.UTC()}
 	switch kind {
@@ -140,7 +147,7 @@ func (e *env) checkModel(ctx context.Context, p *providers.OpenAI) error {
 	}
 	if effort := e.cfg.ReasoningEffort; effort != "" {
 		if r, ok := s.Efforts[rejectKey(baseURL, model, effort)]; ok {
-			p.SkipEffort(model)
+			p.SkipEffort(model, effort)
 			e.warn(fmt.Sprintf("model %s refused reasoning_effort %q on %s (%s); sending none", model, effort, r.At.Format(time.DateOnly), r.Reason))
 		}
 	}
