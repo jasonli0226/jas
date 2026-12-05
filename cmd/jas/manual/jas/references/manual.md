@@ -430,11 +430,12 @@ or `--local` shows the file as written.
 | `approve` | `never` | `never` \| `shell` \| `mutating` |
 | `max_turns` | 50 | model requests per user message before exit 4 |
 | `max_tool_output` | 32768 | bytes of tool output kept per call. Shell output is normalized first: ANSI escapes are stripped, `\r`-overwritten progress lines collapse to their final state, and runs of identical lines collapse to one line plus `[repeated N more times]`; output with none of these patterns is unchanged |
-| `elide_at` | 0.6 | fraction of the window at which old tool results are elided |
+| `elide_at` | 0.6 | fraction of the effective window (see `context_max_tokens`) at which old tool results are elided |
+| `context_max_tokens` | 256000 | the window elision and compaction measure against when the model's own window is bigger, so a 1M-token model still elides (from about 154k) and compacts (from about 240k); `0` uses the model's window. Windows at or under the cap are unaffected, and the context-full stop (exit 3) always uses the model's window. Each elision pass changes the prompt from the first elided result on, which costs that part of the provider's prompt cache; under the cap a pass waits for 25% of it to accumulate, so this happens at most once per ~64k tokens of growth |
 | `cached_token_weight` | 0.1 | share of a cached prompt token (as the provider reports `cached_tokens`) charged against `--max-tokens` and a background researcher's budget, above 0 and at most 1; 1 charges in full. Requests still reserve the full prompt first, so no cap is crossed |
 | `keep_tool_results` | 6 | most recent tool results never elided |
 | `redact_skip_paths` | — | comma-separated paths whose content is not redacted |
-| `compact_reserve_tokens` | 16384 | compact when the prompt passes window minus this (never below half the window) |
+| `compact_reserve_tokens` | 16384 | compact when the prompt passes the effective window (see `context_max_tokens`) minus this (never below half of it) |
 | `compact_keep_tokens` | 20000 | recent tokens kept verbatim when compacting |
 | `compact_model` | session's model | model that writes the summary |
 | `max_output_tokens` | 16000 | sent as `max_tokens` on every request; 0 omits it |
@@ -561,6 +562,39 @@ agent installs a personal skill; a project-only skill goes in
 `.agents/skills/` as before. Read-only calls in a row run in parallel; each mutating call
 waits for the ones before it. Output is redacted (keys, tokens) before the
 model or the log sees it.
+
+A policy refusal — a path outside the project, a path under the deny floor,
+or a shell or project-tool command that matches a deny pattern — is logged
+with `tool_result` status `denied` and reaches the model as
+`denied by policy: <what>; this is not a syntax problem — do not retry with
+another spelling or tool`. The system prompt says the same once. The shell
+deny patterns are best-effort, not a security boundary: they catch the
+common ways to print secrets, not every one.
+
+### Loop stop
+
+In the chat and `jas run`, each of your messages (each `jas run` prompt) is
+watched for two loops that burn tokens without progress:
+
+- **Repeats:** the same failing tool call with the same error. Errors are
+  compared with digit runs ignored (timings, counts); the same call with a
+  different error is progress, and successful results never count (polling
+  a background task or re-checking status while waiting is fine). The same
+  failure after an edit still repeats. The third repeat of a call gets a
+  note; the fifth ends the message.
+- **Denials:** denied calls in a row — policy refusals (see above) or a
+  "no" at the approval prompt; any other result resets the run. The third
+  gets a note; the sixth ends the message.
+
+The note is appended to that tool-results message (event `loop_note`) and
+asks the agent to change approach or stop and report. A stop always comes
+after a note in an earlier request. With `--wrap-up`, the stop is one last
+request with tools off asking for the final answer and what blocked it
+(`wrap_up` reason `stuck`); either way the message ends with status
+`turn_cap`, exit 4, and a reason starting `stuck:`, e.g.
+`stuck: 6 denied calls in a row`. Counters start fresh with each message,
+and a steering message typed while the agent works clears a pending stop.
+`jas dream` and background researchers do not use it.
 
 ## Scenarios
 
@@ -1005,7 +1039,7 @@ discarded or undone window is not re-dreamed; use `--since` to revisit it.
 | 1 | provider failure after retries, unreadable config/auth/trust file, or internal error |
 | 2 | usage error: bad flags, invalid setting, missing model or key, a profile chain that does not resolve (missing parent, loop, more than 3), an invalid `.jas/scenario.yaml` (`jas run`; the chat shows a notice and runs without it) |
 | 3 | context full (`jas dream` still writes its partial proposal) |
-| 4 | turn cap (`max_turns`) hit (`jas dream` still writes its partial proposal) |
+| 4 | turn cap (`max_turns`) hit (`jas dream` still writes its partial proposal), or stopped as stuck by the [loop stop](#loop-stop) (`reason` starts `stuck:`) |
 | 5 | approval needed but no terminal to ask |
 | 6 | a check run by jas failed: `jas run`'s scenario `check` failed again after the fix round |
 | 7 | budget exceeded: `--max-tokens` / `--timeout` (`reason`: `tokens` or `timeout`; token caps count cached prompt tokens at `cached_token_weight`); `jas dream` still writes its partial proposal |
@@ -1034,6 +1068,7 @@ one bumps `v`.
 | `tool_started` | tool, call_id, args, mutating |
 | `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); only when someone was asked, not for calls the approve level or a standing grant lets through |
 | `tool_result` | call_id, tool, status (`ok` \| `error` \| `denied` \| `cancelled` \| `interrupted` \| `not_run`), output; optional diff, unchanged (a repeated `read` answered with a note) |
+| `loop_note` | kind (`repeat` \| `denied`), count, text: the note added to a tool-results message when the agent makes the same failing call with the same error 3 times, or gets 3 denials in a row; see [Loop stop](#loop-stop) |
 | `elided` | count, tokens_before, tokens_after |
 | `turn_ended` | status, exit_code, reason, turns, prompt_tokens, completion_tokens, prompt_tokens_last |
 | `model_changed` | model, provider, base_url |
@@ -1051,7 +1086,7 @@ one bumps `v`.
 | `task_finished` | a background task ended (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code (always present, `null` when the task ended without one), stop_reason (`stopped-by-user` \| `timeout` \| `session-ended`, only when there is no exit code), outcome (`done` \| `failed` \| `unconfirmed` — whether the task reached a confirmed result), duration_ms, reason (why a researcher failed, e.g. `tokens`), in_tokens and out_tokens (a researcher's token use), result (the text handed to the agent) |
 | `task_delivered` | a finished task's result reached the agent (chat only, never in `jas run`): task_id, via (`inject` \| `message`) |
 | `budget_stop` | reason (`tokens` \| `timeout`); for tokens: pool, limit, used (cached prompt tokens at `cached_token_weight`; raw counts are on `usage`), want |
-| `wrap_up` | reason (`timeout` \| `turn_cap` \| `tokens`), max_tokens: `--wrap-up` asked for the final answer at the turn cap, before the token cap leaves less than one output cap, or once `--timeout` leaves less than its time reserve; a cut-off `tokens` reply ends at the token cap (exit 7) |
+| `wrap_up` | reason (`timeout` \| `turn_cap` \| `tokens` \| `stuck`), max_tokens: `--wrap-up` asked for the final answer at the turn cap, before the token cap leaves less than one output cap, once `--timeout` leaves less than its time reserve, or when the loop stop ends the message (exit 4); a cut-off `tokens` reply ends at the token cap (exit 7) |
 | `check_ran` | cmd, dir, exit_code, duration_ms, timed_out, output tail; round (1, or 2 after the fix round) on `jas run`'s scenario check and 1 on the chat's (`/check`, `scenario_check: turn`) |
 | `protect_denied` | call_id, tool, path, rule (a write or edit refused on a scenario-protected path, before the gate) |
 | `edit_check_ran` | path, cmd, exit_code, duration_ms, rolled_back, output tail (a scenario edit_check after a write or edit; a failure rolls the file back) |

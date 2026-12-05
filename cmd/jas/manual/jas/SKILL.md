@@ -86,7 +86,7 @@ show it.
 Layers, highest first: flag > `JAS_<KEY>` env > local > project > profile >
 global > default. Keys: `profile`, `provider`, `model`, `base_url`, `approve`,
 `max_turns`, `max_tool_output`, `max_output_tokens`, `reasoning_effort`,
-`elide_at`, `keep_tool_results`, `cached_token_weight`, `redact_skip_paths`,
+`elide_at`, `context_max_tokens`, `keep_tool_results`, `cached_token_weight`, `redact_skip_paths`,
 `compact_reserve_tokens`, `compact_keep_tokens`, `compact_model`, `memory`,
 `web_tools`, `search_base_url`, `hints`, `scenario_check`
 (`off` | `turn`: the chat checks after a turn that changed files),
@@ -145,7 +145,7 @@ see `jas profile show --resolved`).
 | 1 | provider failure after retries, corrupt config/auth, internal error |
 | 2 | usage error (bad flags, invalid value, missing model/key, a profile chain that does not resolve) |
 | 3 | context full |
-| 4 | turn cap (`max_turns`) hit |
+| 4 | turn cap (`max_turns`) hit, or stopped as stuck: the same failing call with the same error 5 times, or 6 denied calls in a row (`reason` starts `stuck:`) |
 | 5 | approval required but no TTY to ask |
 | 6 | a check run by jas failed (`jas run`'s scenario `check`, again after the fix round) |
 | 7 | budget exceeded (`--max-tokens`/`--timeout`), after `budget_stop` |

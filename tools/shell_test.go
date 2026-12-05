@@ -93,7 +93,7 @@ func TestShell_EnvOnlyInCommandPosition(t *testing.T) {
 	}
 	for _, cmd := range []string{"env", "printenv", "ls; env", "echo $(printenv)", "true && env", "FOO=1 env", "echo x | /usr/bin/env", "sudo env", "(env)", "echo `env`"} {
 		r := call(t, Shell{}, p, shellArgs(t, cmd, 0))
-		if !r.IsError || !strings.Contains(r.Output, "blocked by deny pattern") {
+		if !r.IsError || !r.Denied || r.Output != BlockedMessage {
 			t.Errorf("%q: want blocked, got %+v", cmd, r)
 		}
 	}
@@ -223,7 +223,7 @@ func TestMutating_IncludesShell(t *testing.T) {
 func TestShell_BlocksPrintenvBestEffort(t *testing.T) {
 	p := policy(t)
 	write(t, p, "marker", "x")
-	const want = "blocked by deny pattern (best-effort, not a security boundary)"
+	const want = BlockedMessage
 	for _, cmd := range []string{
 		"printenv", "env", "env | sort", "echo hi; /usr/bin/env", "cat .env", "cat sub/.env.local",
 		"cat 'secrets/a'", "cat ./key.pem", "head -1 id_rsa", "cat ~/.ssh/id_ed25519",

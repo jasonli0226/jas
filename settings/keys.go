@@ -18,6 +18,7 @@ const (
 	DefaultCompactReserve    = 16384 // matches core.DefaultCompactReserve
 	DefaultCompactKeep       = 20000 // matches core.DefaultCompactKeep
 	DefaultMaxOutputTokens   = 16000
+	DefaultContextMaxTokens  = 256000 // the window elision and compaction see on bigger models (#333)
 
 	homeDirName = ".jas"
 )
@@ -59,6 +60,7 @@ var Keys = []KeySpec{
 	{Name: "max_turns", Default: strconv.Itoa(DefaultMaxTurns), Validate: positiveInt, Flag: true},
 	{Name: "max_tool_output", Default: strconv.Itoa(DefaultMaxToolOutput), Validate: positiveInt},
 	{Name: "elide_at", Default: DefaultElideAt, Validate: fractionOpen},
+	{Name: "context_max_tokens", Default: strconv.Itoa(DefaultContextMaxTokens), Validate: nonNegativeInt}, // 0 = no cap
 	{Name: "cached_token_weight", Default: DefaultCachedTokenWeight, Validate: fractionOpen},
 	{Name: "keep_tool_results", Default: strconv.Itoa(DefaultKeepToolResults), Validate: nonNegativeInt},
 	{Name: "redact_skip_paths", Validate: anyValue},

@@ -237,7 +237,7 @@ func (r *replayer) apply(line int, ev replayLine) {
 		}
 	case EvToolResult:
 		r.recordResult(ev)
-	case EvInjected:
+	case EvInjected, EvLoopNote:
 		if len(r.order) > 0 && ev.Text != "" {
 			r.injected = append(r.injected, ev.Text)
 		}

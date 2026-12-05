@@ -18,6 +18,7 @@ type statusInfo struct {
 	Level   core.Level
 	Prompt  int // prompt tokens of the last request
 	Window  int // the model's context window
+	Relief  int // the window compaction measures against (context_max_tokens); 0 = Window
 	In, Out int // session totals of prompt and completion tokens
 	Root    string
 	Branch  string // git branch of Root, "" outside a repo
@@ -81,7 +82,11 @@ func (s statusInfo) ctxStyle() lipgloss.Style {
 	if s.Window <= 0 {
 		return dimStyle
 	}
-	threshold := max(s.Window-core.DefaultCompactReserve, s.Window/2)
+	win := s.Window
+	if s.Relief > 0 && s.Relief < win {
+		win = s.Relief
+	}
+	threshold := max(win-core.DefaultCompactReserve, win/2)
 	switch {
 	case s.Prompt*10 >= threshold*9:
 		return ctxHotStyle

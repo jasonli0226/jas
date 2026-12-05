@@ -195,7 +195,9 @@ messages are replaced by a summary, keeping about `compact_keep_tokens` (default
 20000) of recent messages verbatim; on small windows that amount is capped at
 half of what the threshold leaves after the system prompt and tool schemas. `compact_model` picks the summary model
 (default: the session's). `/compact [focus]` compacts on demand. `jas run`
-does not compact unless given `--compact`.
+does not compact unless given `--compact`. On models with a window above
+`context_max_tokens` (default 256000), elision and compaction measure against
+that cap instead, so long runs on 1M-token models still get relief.
 
 API keys come from `auth.json` (literal, mode 0600), a `$ENV_NAME` reference
 stored there, or `JAS_API_KEY`. `jas auth list` shows names and sources,

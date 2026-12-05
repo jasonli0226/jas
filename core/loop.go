@@ -51,6 +51,7 @@ type RunConfig struct {
 	Tokens          *TokenPool     // nil = no token cap
 	Compact         *CompactConfig // nil = compaction off (the jas run default)
 	WrapUp          bool           // ask for a final answer at the turn or token cap
+	LoopStop        bool           // note, then stop, a repeated call or denial streak
 	// Timeout is the run's wall-clock cap, the same duration the caller
 	// applies to ctx. With WrapUp, the session holds back a reserve of it
 	// and sends the wrap-up request once the time left drops below that
@@ -79,7 +80,7 @@ type Summary struct {
 func Run(ctx context.Context, c RunConfig) (Summary, error) {
 	sess, err := NewSession(SessionConfig{
 		Provider: c.Provider, Model: c.Model, System: c.System, Exec: c.Exec,
-		Log: c.Log, UI: c.UI, MaxTurns: c.MaxTurns, Budget: c.Budget, Meta: c.SessionMeta, MaxOutput: c.MaxOutput, ReasoningEffort: c.ReasoningEffort, Tokens: c.Tokens, Compact: c.Compact, WrapUp: c.WrapUp, Timeout: c.Timeout,
+		Log: c.Log, UI: c.UI, MaxTurns: c.MaxTurns, Budget: c.Budget, Meta: c.SessionMeta, MaxOutput: c.MaxOutput, ReasoningEffort: c.ReasoningEffort, Tokens: c.Tokens, Compact: c.Compact, WrapUp: c.WrapUp, Timeout: c.Timeout, LoopStop: c.LoopStop,
 	})
 	if err != nil {
 		return Summary{}, err

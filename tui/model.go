@@ -28,6 +28,7 @@ type Model struct {
 	lastGen   int            // the newest generation handed out
 	model     string         // used by /new; follows /model and /resume
 	window    int
+	relief    int    // the window compaction measures against (Budget.EffWindow); 0 = window
 	branch    string // git branch of the root, refreshed per session and run
 	profile   string // active profile, cached: the backend is off limits during a switch
 	usage     usage

@@ -275,7 +275,7 @@ func (m *Model) statusLine() string {
 		return dimStyle.Render(ansi.Truncate(m.hint, m.width, "…"))
 	}
 	return statusInfo{
-		Profile: m.profile, Model: m.model, Level: m.gate.Level(), Prompt: m.usage.prompt, Window: m.window,
+		Profile: m.profile, Model: m.model, Level: m.gate.Level(), Prompt: m.usage.prompt, Window: m.window, Relief: m.relief,
 		In: m.usage.in, Out: m.usage.out, Root: m.o.Root, Branch: m.branch, Title: m.title(),
 		Queued: len(m.queued) + len(m.followUps), Tasks: running, Waiting: waiting, ShowThinking: m.tr.ShowThinking,
 	}.Render(m.width)

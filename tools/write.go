@@ -65,7 +65,8 @@ func (Write) plan(ctx context.Context, p core.ExecPolicy, args json.RawMessage) 
 	}
 	full, err := p.Resolve(a.Path)
 	if err != nil {
-		return fail("%v", err)
+		res := pathErrResult(err)
+		return writePlan{}, &res, nil
 	}
 	if res, refused := protectResult(p, full); refused {
 		return writePlan{}, &res, nil

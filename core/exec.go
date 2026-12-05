@@ -87,6 +87,13 @@ func (e *Executor) Run(ctx context.Context, calls []providers.ContentBlock) ([]p
 // a read whose output is still intact there gets a note instead (dedupRead).
 // history is only read, possibly from several goroutines.
 func (e *Executor) RunWithHistory(ctx context.Context, history []providers.Message, calls []providers.ContentBlock) ([]providers.ContentBlock, error) {
+	out, _, err := e.RunCalls(ctx, history, calls)
+	return out, err
+}
+
+// RunCalls is RunWithHistory that also returns each result's tool_result
+// status (ok, error, denied, cancelled, ...), in call order.
+func (e *Executor) RunCalls(ctx context.Context, history []providers.Message, calls []providers.ContentBlock) ([]providers.ContentBlock, []string, error) {
 	r := &run{e: e, history: history}
 	var batch []*slot
 	flush := func() {
@@ -113,6 +120,7 @@ func (e *Executor) RunWithHistory(ctx context.Context, history []providers.Messa
 	}
 
 	out := make([]providers.ContentBlock, len(r.slots))
+	statuses := make([]string, len(r.slots))
 	for i, s := range r.slots {
 		out[i] = providers.ContentBlock{
 			Type:      providers.BlockToolResult,
@@ -120,14 +128,15 @@ func (e *Executor) RunWithHistory(ctx context.Context, history []providers.Messa
 			Text:      s.res.Output,
 			IsError:   s.res.IsError,
 		}
+		statuses[i] = s.status
 	}
 	switch {
 	case r.stopErr != nil:
-		return out, r.withLogErr(r.stopErr)
+		return out, statuses, r.withLogErr(r.stopErr)
 	case ctx.Err() != nil:
-		return out, r.withLogErr(ctx.Err())
+		return out, statuses, r.withLogErr(ctx.Err())
 	}
-	return out, r.logErr
+	return out, statuses, r.logErr
 }
 
 // withLogErr keeps the primary error unwrapped unless a log failure also occurred.

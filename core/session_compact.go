@@ -35,7 +35,7 @@ func (s *Session) Compact(ctx context.Context, focus string) (CompactResult, err
 	if len(s.messages) > 0 {
 		prev, hasPrev = IsSummary(s.messages[0])
 	}
-	cut := cutIndex(s.messages, compactKeep(c.Budget.Window, c.Compact.Reserve, c.Compact.Keep, c.Budget.Overhead))
+	cut := cutIndex(s.messages, compactKeep(c.Budget.EffWindow(), c.Compact.Reserve, c.Compact.Keep, c.Budget.Overhead))
 	if cut == 0 {
 		return CompactResult{}, ErrNothingToCompact
 	}
@@ -121,7 +121,7 @@ func (s *Session) summarize(ctx context.Context, req providers.Request) (string,
 // check.
 func (s *Session) autoCompact(ctx context.Context) (done bool, status string, code int, reason string) {
 	c := s.c
-	if c.Compact == nil || c.Budget == nil || c.Budget.Count(s.messages) <= compactThreshold(c.Budget.Window, c.Compact.Reserve) {
+	if c.Compact == nil || c.Budget == nil || c.Budget.Count(s.messages) <= compactThreshold(c.Budget.EffWindow(), c.Compact.Reserve) {
 		return false, "", 0, ""
 	}
 	_, err := s.Compact(ctx, "")

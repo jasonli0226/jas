@@ -186,13 +186,15 @@ func (Shell) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage) 
 		return errResult("command is required")
 	}
 	if blockedCommand(p, a.Command) {
-		return errResult(BlockedMessage)
+		return core.Result{Output: BlockedMessage, IsError: true, Denied: true}, nil
 	}
 	return RunCommand(ctx, p, a.Command, shellTimeout(p, a.Timeout))
 }
 
 // BlockedMessage is the tool error for a command the deny patterns block.
-const BlockedMessage = "blocked by deny pattern (best-effort, not a security boundary)"
+// The patterns are best-effort, not a security boundary (see the manual);
+// the model is only told the refusal is final (#340).
+const BlockedMessage = "denied by policy: command matches a deny pattern; " + core.PolicyRetryHint
 
 // BlockedCommand reports whether cmd matches the policy's deny patterns, the
 // best-effort floor the shell tool applies before running a command.

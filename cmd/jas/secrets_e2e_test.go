@@ -103,7 +103,7 @@ const (
 
 const (
 	denyFloorMsg  = "path denied by policy"
-	denyFilterMsg = "blocked by deny pattern"
+	denyFilterMsg = "command matches a deny pattern"
 )
 
 func assertPerLayer(t *testing.T, events string, secrets []string) {
@@ -123,8 +123,8 @@ func assertPerLayer(t *testing.T, events string, secrets []string) {
 		t.Fatalf("want %d tool_result events, got %d", resCount, len(res))
 	}
 	blocked := func(i int, msg string) {
-		if res[i].Status != "error" || !strings.Contains(res[i].Output, msg) {
-			t.Errorf("result %d (%s): want error containing %q, got %s %q", i, res[i].Tool, msg, res[i].Status, res[i].Output)
+		if res[i].Status != "denied" || !strings.Contains(res[i].Output, msg) {
+			t.Errorf("result %d (%s): want denied containing %q, got %s %q", i, res[i].Tool, msg, res[i].Status, res[i].Output)
 		}
 	}
 	blocked(resReadEnv, denyFloorMsg)

@@ -292,6 +292,13 @@ with `tasks` (their ids); each delivered task also gets a `task_delivered`
 with `via: "inject"`. The removed farm wrote it for board deliveries, with
 `board_seqs`; jas still replays those from older logs.
 
+**`loop_note`** — the loop stop's note (`text`) added to a tool-results
+message, with `kind` (`repeat`: the same failing call with the same error;
+`denied`: denied calls in a row, policy refusals or the user's "no") and
+`count`. Replay appends `text` to
+that message, in log order with `injected`. The chat and `jas run` write
+it; see the manual's Loop stop.
+
 ### Owner and run controls
 
 **`shell_ran`** — the owner's `!` or `!!` command finished. `command`,

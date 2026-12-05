@@ -123,7 +123,7 @@ func (p *projectTool) Call(ctx context.Context, pol core.ExecPolicy, args json.R
 			core.Sanitize(a.Name), strings.Join(p.names, ", ")), IsError: true}, nil
 	}
 	if tools.BlockedCommand(pol, t.Run) {
-		return core.Result{Output: tools.BlockedMessage, IsError: true}, nil
+		return core.Result{Output: tools.BlockedMessage, IsError: true, Denied: true}, nil
 	}
 	return runCommand(ctx, pol, t.Run, timeoutOr(t.Timeout, DefaultTimeout))
 }

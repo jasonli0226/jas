@@ -216,7 +216,7 @@ func TestDreamCmd_WriteOutsideProposedRefused(t *testing.T) {
 			results = append(results, ev["tool"].(string)+":"+ev["status"].(string))
 		}
 	}
-	assert.Eq(t, strings.Join(results, ","), "write:error,edit:error,write:error,write:error")
+	assert.Eq(t, strings.Join(results, ","), "write:error,edit:error,write:denied,write:error")
 }
 
 func TestDreamCmd_NoShellTool(t *testing.T) {
@@ -426,7 +426,7 @@ func TestDreamCmd_ReadsConfinedToWorkspace(t *testing.T) {
 			results = append(results, ev["status"].(string))
 		}
 	}
-	assert.Eq(t, strings.Join(results, ","), "error,error,ok,ok")
+	assert.Eq(t, strings.Join(results, ","), "denied,denied,ok,ok")
 }
 
 // onTerminal makes the run interactive with stdin fed from input (kept open

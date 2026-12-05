@@ -164,7 +164,7 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 		Budget: e.budget(model), Meta: meta,
 		Compact:   &core.CompactConfig{Reserve: e.cfg.CompactReserve, Keep: e.cfg.CompactKeep, Model: e.cfg.CompactModel},
 		MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort,
-		Inject: injectTasks(tk),
+		Inject: injectTasks(tk), LoopStop: true,
 	}, tk
 }
 
