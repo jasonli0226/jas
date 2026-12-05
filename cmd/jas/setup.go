@@ -199,7 +199,7 @@ func resolveEnv(flags map[string]string, in setupInput) (*env, error) {
 		root: in.root, home: home, red: red, policy: policy, stdin: in.stdin, interactive: in.interactive,
 		profile: prof.name, profileSrc: profileSrc, prof: prof, mem: memoryState{mode: memory.ModeOff},
 	}
-	e.provider = newProvider(home, cfg.BaseURL, key, red.Redact, e.warn)
+	e.provider = newProvider(home, cfg.BaseURL, key, providers.CacheMode(cfg.PromptCache), red.Redact, e.warn)
 	for _, w := range append(early, cfg.Warnings...) {
 		e.warn(w)
 	}

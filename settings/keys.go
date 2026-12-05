@@ -69,6 +69,7 @@ var Keys = []KeySpec{
 	{Name: "compact_model", Validate: anyValue},                                                                                           // "" = the session's model
 	{Name: "max_output_tokens", Default: strconv.Itoa(DefaultMaxOutputTokens), Validate: nonNegativeInt, Flag: true},                      // 0 = omit max_tokens
 	{Name: "reasoning_effort", Options: []string{"off", "low", "medium", "high"}, Validate: emptyOrOneOf("off", "low", "medium", "high")}, // "" = omit; a reasoning model left uncontrolled can burn tens of thousands of hidden thinking tokens per request
+	{Name: "prompt_cache", Default: "auto", Options: []string{"auto", "on", "off"}, Validate: oneOf("auto", "on", "off")},                 // cache_control markers: auto = Claude, or Gemini on OpenRouter
 	{Name: "web_tools", Default: "false", Options: []string{"true", "false"}, Validate: oneOf("true", "false")},                           // opt-in web_fetch + web_search (§12.1)
 	{Name: "search_base_url", Validate: emptyOrURL},
 	{Name: "hints", Default: "true", Options: []string{"true", "false"}, Validate: oneOf("true", "false")},                            // one-time chat tips                                                                  // optional SearXNG root for web_search

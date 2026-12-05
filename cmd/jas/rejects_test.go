@@ -64,8 +64,9 @@ func TestCheckModel_RememberedEffortRefusalSkipsEffort(t *testing.T) {
 	defer srv.Close()
 	e := rejectEnv(t, "m", srv.URL, "off")
 	assert.NoErr(t, recordReject(e.home, providers.RejectEffort, srv.URL, "m", "off", "Reasoning is mandatory", time.Now()))
-	p := newProvider(e.home, srv.URL, "", e.red.Redact, nil)
+	p := newProvider(e.home, srv.URL, "", providers.CacheAuto, e.red.Redact, nil)
 	assert.NoErr(t, e.checkModel(context.Background(), p))
+	assert.Eq(t, newProvider(e.home, srv.URL, "", providers.CacheOff, e.red.Redact, nil).PromptCache, providers.CacheOff)
 	out, errc := p.Stream(context.Background(), providers.Request{Model: "m", ReasoningEffort: "off"})
 	for range out {
 	}
@@ -90,7 +91,7 @@ func TestNewProvider_SeedsRememberedEffortRefusals(t *testing.T) {
 	home := t.TempDir()
 	assert.NoErr(t, recordReject(home, providers.RejectEffort, srv.URL, "a/b", "off", "mandatory", time.Now()))
 	assert.NoErr(t, recordReject(home, providers.RejectEffort, "http://elsewhere", "a/b", "low", "no", time.Now()))
-	p := newProvider(home, srv.URL, "", func(s string) string { return s }, nil)
+	p := newProvider(home, srv.URL, "", providers.CacheAuto, func(s string) string { return s }, nil)
 	for _, effort := range []string{"off", "low"} {
 		out, errc := p.Stream(context.Background(), providers.Request{Model: "a/b", ReasoningEffort: effort})
 		for range out {
@@ -107,7 +108,7 @@ func TestNewProvider_RecordsRefusal(t *testing.T) {
 	}))
 	defer srv.Close()
 	home := t.TempDir()
-	p := newProvider(home, srv.URL, "", func(s string) string { return s }, nil)
+	p := newProvider(home, srv.URL, "", providers.CacheAuto, func(s string) string { return s }, nil)
 	out, errc := p.Stream(context.Background(), providers.Request{Model: "x/y"})
 	for range out {
 	}
