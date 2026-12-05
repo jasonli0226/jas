@@ -563,6 +563,14 @@ agent installs a personal skill; a project-only skill goes in
 waits for the ones before it. Output is redacted (keys, tokens) before the
 model or the log sees it.
 
+A policy refusal — a path outside the project, a path under the deny floor,
+or a shell or project-tool command that matches a deny pattern — is logged
+with `tool_result` status `denied` and reaches the model as
+`denied by policy: <what>; this is not a syntax problem — do not retry with
+another spelling or tool`. The system prompt says the same once. The shell
+deny patterns are best-effort, not a security boundary: they catch the
+common ways to print secrets, not every one.
+
 ## Scenarios
 
 `.jas/scenario.yaml` in the project root says what the repo is and which

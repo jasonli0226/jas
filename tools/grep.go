@@ -64,7 +64,7 @@ func (Grep) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage) (
 	}
 	start, err := p.ResolveRead(a.Path)
 	if err != nil {
-		return errResult("%v", err)
+		return pathErrResult(err), nil
 	}
 	if _, err := os.Stat(start); err != nil {
 		return errResult("grep %s: %v", a.Path, err)

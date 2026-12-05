@@ -40,7 +40,7 @@ func (Read) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage) (
 	}
 	full, err := p.ResolveRead(a.Path)
 	if err != nil {
-		return errResult("%v", err)
+		return pathErrResult(err), nil
 	}
 	info, err := os.Stat(full)
 	if err != nil {
@@ -125,7 +125,7 @@ func (Ls) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage) (co
 	}
 	full, err := p.ResolveRead(a.Path)
 	if err != nil {
-		return errResult("%v", err)
+		return pathErrResult(err), nil
 	}
 	scope := p.ReadScope(full)
 	if ok, cerr := cancelled(ctx, "ls"); ok {

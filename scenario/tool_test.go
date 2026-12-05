@@ -9,6 +9,7 @@ import (
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/tools"
 )
 
 var testTools = map[string]Tool{
@@ -76,7 +77,8 @@ func TestTool_DenyFloor(t *testing.T) {
 	tl := NewTool(map[string]Tool{"leak": {Run: "cat .env"}}, true)
 	r := callTool(t, tl, core.ExecPolicy{Root: t.TempDir()}, `{"name":"leak"}`)
 	assert.Eq(t, r.IsError, true)
-	assert.Contains(t, r.Output, "blocked by deny pattern")
+	assert.Eq(t, r.Denied, true)
+	assert.Eq(t, r.Output, tools.BlockedMessage)
 }
 
 func TestTool_AlwaysAsk(t *testing.T) {

@@ -59,7 +59,8 @@ func (Edit) plan(ctx context.Context, p core.ExecPolicy, args json.RawMessage) (
 	}
 	full, err := p.Resolve(a.Path)
 	if err != nil {
-		return fail("%v", err)
+		res := pathErrResult(err)
+		return editPlan{}, &res, nil
 	}
 	if res, refused := protectResult(p, full); refused {
 		return editPlan{}, &res, nil

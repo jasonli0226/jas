@@ -28,6 +28,20 @@ func protectResult(p core.ExecPolicy, full string) (core.Result, bool) {
 	return core.Result{Output: core.ProtectMessage(rel, rule), IsError: true, Denied: true}, true
 }
 
+// policyResult is a policy refusal of what, marked Denied (#340).
+func policyResult(what string) core.Result {
+	return core.Result{Output: "denied by policy: " + what + "; " + core.PolicyRetryHint, IsError: true, Denied: true}
+}
+
+// pathErrResult is the result for a path the policy could not resolve: a
+// policy refusal, or an ordinary error.
+func pathErrResult(err error) core.Result {
+	if core.IsPolicyRefusal(err) {
+		return policyResult(err.Error())
+	}
+	return core.Result{Output: err.Error(), IsError: true}
+}
+
 func errResult(format string, a ...any) (core.Result, error) {
 	return core.Result{Output: fmt.Sprintf(format, a...), IsError: true}, nil
 }
