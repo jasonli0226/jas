@@ -441,7 +441,7 @@ or `--local` shows the file as written.
 | `compact_keep_tokens` | 20000 | recent tokens kept verbatim when compacting |
 | `compact_model` | session's model | model that writes the summary |
 | `max_output_tokens` | 16000 | sent as `max_tokens` on every request; 0 omits it |
-| `reasoning_effort` | _(unset)_ | caps a reasoning model's thinking: `off`, `low`, `medium`, or `high`; unset sends nothing and the model decides (e.g. glm burns tens of thousands of hidden thinking tokens per request unless capped). OpenRouter endpoints get `reasoning`/`effort`, others the standard `reasoning_effort` field; `off` is sent as `none`. A model may refuse a value with HTTP 400 (glm-5.3 on OpenRouter rejects `off`; use `low`); per-provider notes in `docs/providers.md` |
+| `reasoning_effort` | _(unset)_ | caps a reasoning model's thinking: `off`, `low`, `medium`, or `high`; unset sends nothing and the model decides (e.g. glm burns tens of thousands of hidden thinking tokens per request unless capped). OpenRouter endpoints get `reasoning`/`effort`, others the standard `reasoning_effort` field; `off` is sent as `none`. A model may refuse a value with HTTP 400 (glm-5.3 on OpenRouter rejects `off`; use `low`): jas warns, sends that request again without an effort and leaves that value off for that model for the rest of the session and, from `~/.jas/provider-rejects.json`, for the next 7 days (other values are still sent) ([Provider refusals](#provider-refusals)); per-provider notes in `docs/providers.md` |
 | `web_tools` | false | offer `web_fetch` + `web_search`; when on and `approve` is still the default, the level rises to `shell` |
 | `search_base_url` | — | SearXNG root for `web_search`; otherwise DuckDuckGo lite |
 | `hints` | true | one-time chat tips ([Hints](#hints)); `false` turns them off |
@@ -1043,7 +1043,7 @@ discarded or undone window is not re-dreamed; use `--since` to revisit it.
 |---|---|
 | 0 | the model gave a final answer |
 | 1 | provider failure after retries, unreadable config/auth/trust file, or internal error |
-| 2 | usage error: bad flags, invalid setting, missing model or key, a profile chain that does not resolve (missing parent, loop, more than 3), an invalid `.jas/scenario.yaml` (`jas run`; the chat shows a notice and runs without it) |
+| 2 | usage error: bad flags, invalid setting, missing model or key, a profile chain that does not resolve (missing parent, loop, more than 3), an invalid `.jas/scenario.yaml` (`jas run`; the chat shows a notice and runs without it), a model id the endpoint refused in the last 7 days or that OpenRouter does not list (`jas run`, before the session opens; [Provider refusals](#provider-refusals)) |
 | 3 | context full (`jas dream` still writes its partial proposal) |
 | 4 | turn cap (`max_turns`) hit (`jas dream` still writes its partial proposal), or stopped as stuck by the [loop stop](#loop-stop) (`reason` starts `stuck:`) |
 | 5 | approval needed but no terminal to ask |
@@ -1054,6 +1054,29 @@ discarded or undone window is not re-dreamed; use `--since` to revisit it.
 | 130 | interrupted (Ctrl+C / SIGTERM) |
 
 Tool errors are results the model sees; they never set the exit code.
+
+### Provider refusals
+
+When an endpoint refuses a model id (`… is not a valid model ID`,
+`model_not_found`) or a `reasoning_effort` value with HTTP 400, jas records
+the refusal, with the provider's message, in `~/.jas/provider-rejects.json`,
+keyed by base URL, model (and effort). Entries expire after 7 days; delete one
+to retry sooner.
+
+- A refused model id fails that run with exit 1, with a warning naming the
+  rejects file. The next `jas run` with the
+  same model on the same endpoint exits 2 before it opens a session, naming
+  the remembered reason.
+- A refused effort does not fail the run: jas warns and sends the request
+  again once without an effort, then leaves that value off for that model
+  for the rest of the process (other values are still sent). Later runs
+  and chat sessions on that endpoint drop the same value up front (`jas run`
+  warns).
+- On OpenRouter, `jas run` also checks the model id before the session
+  opens: an id in the built-in catalog passes; any other is looked up in
+  OpenRouter's model list (`GET /models`, cached for 24 hours in
+  `~/.jas/cache/openrouter-models.json`). An id not on the list exits 2. When
+  the list cannot be fetched, jas warns and runs.
 
 ## Event log
 
@@ -1125,6 +1148,8 @@ The farm (`jas farm`, the chat's `/farm`, the `suggest_farm` tool) and
 | `~/.jas/auth.json` | API keys (0600) |
 | `~/.jas/trust.json` | project trust decisions |
 | `~/.jas/sessions/<id>/events.jsonl` | session event logs |
+| `~/.jas/provider-rejects.json` | model ids and reasoning efforts endpoints refused, kept 7 days ([Provider refusals](#provider-refusals)) |
+| `~/.jas/cache/openrouter-models.json` | OpenRouter's model list, refreshed after 24 hours |
 | `~/.jas/sessions/<id>/tasks/<n>.log` | a background task's output, bounded at 10 MB (the tail is kept) |
 | `~/.jas/sessions/<id>/tasks/<n>.events.jsonl` | a background researcher's own event log (same format as the session's) |
 | `~/.jas/sessions/<id>/tasks/<n>.md` | a background researcher's report (redacted) |

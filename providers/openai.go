@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -47,6 +48,12 @@ type OpenAI struct {
 	Retries         int // retries after the first attempt; 0 means the default (3)
 	// Sleep waits d or returns ctx.Err() if ctx ends first; nil uses a timer.
 	Sleep func(ctx context.Context, d time.Duration) error
+	// OnReject, when set, hears when the endpoint refuses the model id or
+	// the reasoning effort with HTTP 400; reason is the provider's message.
+	OnReject func(kind RejectKind, model, effort, reason string)
+
+	mu       sync.Mutex
+	noEffort map[[2]string]bool // model, effort pairs sent without the effort
 }
 
 var _ Provider = (*OpenAI)(nil)
@@ -69,11 +76,7 @@ func (o *OpenAI) run(ctx context.Context, req Request, out chan<- StreamEvent) e
 	// Cancelling on every return path releases the ReadSSE goroutines.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	body, err := json.Marshal(encodeRequest(req, strings.Contains(o.BaseURL, "openrouter.ai")))
-	if err != nil {
-		return fmt.Errorf("encode request: %w", err)
-	}
-	resp, err := o.doWithRetry(ctx, body)
+	resp, err := o.post(ctx, req)
 	if err != nil {
 		return err
 	}
@@ -104,6 +107,37 @@ func (o *OpenAI) run(ctx context.Context, req Request, out chan<- StreamEvent) e
 		return ErrStreamTruncated
 	}
 	return nil
+}
+
+// post sends req. A model that refuses the reasoning effort gets the request
+// once more without it, and no such effort for the rest of the process.
+func (o *OpenAI) post(ctx context.Context, req Request) (*http.Response, error) {
+	if req.ReasoningEffort != "" && o.effortSkipped(req.Model, req.ReasoningEffort) {
+		req.ReasoningEffort = ""
+	}
+	resp, err := o.postOnce(ctx, req)
+	var herr *HTTPError
+	if !errors.As(err, &herr) {
+		return resp, err
+	}
+	switch {
+	case modelRejected(herr):
+		o.reject(RejectModel, req, herr)
+	case req.ReasoningEffort != "" && effortRejected(herr):
+		o.reject(RejectEffort, req, herr)
+		o.SkipEffort(req.Model, req.ReasoningEffort)
+		req.ReasoningEffort = ""
+		return o.postOnce(ctx, req)
+	}
+	return resp, err
+}
+
+func (o *OpenAI) postOnce(ctx context.Context, req Request) (*http.Response, error) {
+	body, err := json.Marshal(encodeRequest(req, strings.Contains(o.BaseURL, "openrouter.ai")))
+	if err != nil {
+		return nil, fmt.Errorf("encode request: %w", err)
+	}
+	return o.doWithRetry(ctx, body)
 }
 
 func (o *OpenAI) doWithRetry(ctx context.Context, body []byte) (*http.Response, error) {

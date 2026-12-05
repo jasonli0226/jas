@@ -197,9 +197,9 @@ func resolveEnv(flags map[string]string, in setupInput) (*env, error) {
 	e := &env{
 		cfg: cfg, layers: layers, files: files, settingsTrusted: in.trusted, flags: flags, level: level, key: key, auth: auth,
 		root: in.root, home: home, red: red, policy: policy, stdin: in.stdin, interactive: in.interactive,
-		provider: &providers.OpenAI{BaseURL: cfg.BaseURL, APIKey: key, IdleTimeout: sseIdleTimeout},
-		profile:  prof.name, profileSrc: profileSrc, prof: prof, mem: memoryState{mode: memory.ModeOff},
+		profile: prof.name, profileSrc: profileSrc, prof: prof, mem: memoryState{mode: memory.ModeOff},
 	}
+	e.provider = newProvider(home, cfg.BaseURL, key, red.Redact, e.warn)
 	for _, w := range append(early, cfg.Warnings...) {
 		e.warn(w)
 	}

@@ -173,8 +173,9 @@ The full findings, with sources and open questions, are in
 `reasoning_effort` (`off`, `low`, `medium`, `high`; unset sends nothing) goes
 to OpenRouter as `reasoning: {effort}` and to every other endpoint as the
 standard `reasoning_effort` field; `off` is sent as `none` on both. Which
-values a model accepts is up to the model, and a value it refuses fails the
-request with HTTP 400:
+values a model accepts is up to the model. A value it refuses gets HTTP 400;
+jas then warns, retries without an effort and remembers the refusal (manual,
+Provider refusals):
 
 | Endpoint | What to know |
 |---|---|
