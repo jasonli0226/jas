@@ -60,16 +60,25 @@ func (m *Model) tipWindow(model string, known bool) {
 }
 
 // tipRunEnd picks the hint a finished run earned, most useful first.
-func (m *Model) tipRunEnd(code int, restored bool) {
+func (m *Model) tipRunEnd(res core.TurnResult, restored bool) {
 	if restored {
 		m.tip(hintRestored, "queued text is back in the input · Enter sends it, Ctrl+C clears it")
 	}
-	if code == core.ExitTurnCap {
+	if res.Code == core.ExitTurnCap && !strings.HasPrefix(res.Reason, core.StuckPrefix) {
 		m.tip(hintTurnCap, "turn cap reached · /settings max_turns 100 raises it")
 	}
-	if m.window > 0 && m.usage.prompt*100/m.window >= hintContextPercent {
-		m.tip(hintContext, fmt.Sprintf("context %d%% full · /compact frees it", m.usage.prompt*100/m.window))
+	if win := m.reliefWindow(); win > 0 && m.usage.prompt*100/win >= hintContextPercent {
+		m.tip(hintContext, fmt.Sprintf("context %d%% full · /compact frees it", m.usage.prompt*100/win))
 	}
+}
+
+// reliefWindow is the window compaction measures against: the session's
+// context_max_tokens cap when it is below the model's window.
+func (m *Model) reliefWindow() int {
+	if m.relief > 0 && m.relief < m.window {
+		return m.relief
+	}
+	return m.window
 }
 
 // tipToolResult counts denials in a row and notices output cut on screen.

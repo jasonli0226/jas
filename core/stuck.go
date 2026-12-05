@@ -10,7 +10,7 @@ import (
 )
 
 // Loop stop (#333, #340): a model that repeats a call with the same result,
-// or keeps hitting policy denials, gets one note in the tool results; if it
+// or keeps hitting denials (policy refusals, or the user's "no"), gets one note in the tool results; if it
 // carries on, the user message ends as stuck.
 
 // Thresholds per user message.
@@ -26,6 +26,9 @@ const (
 	stuckKindRepeat = "repeat"
 	stuckKindDenied = "denied"
 )
+
+// StuckPrefix starts every reason the loop stop ends a message with.
+const StuckPrefix = "stuck: "
 
 // stuckDenyKey is the denial streak's entry in stuckDetector.notedAt.
 const stuckDenyKey = "\x00denied"
@@ -50,6 +53,7 @@ type stuckDetector struct {
 	lastKey map[string]string // call key → its latest repeat key
 	notedAt map[string]int    // repeat key or stuckDenyKey → batch of its note
 	streak  int               // consecutive denied results
+	edits   int               // successful write and edit calls so far
 }
 
 // observe feeds one batch: calls and their results and statuses, in call
@@ -69,15 +73,19 @@ func (d *stuckDetector) observe(calls, results []providers.ContentBlock, statuse
 			d.streak++
 			d.hit(&v, stuckDenyKey, d.streak, stuckDenyNote, stuckDenyStop,
 				func() string {
-					return fmt.Sprintf("[jas] %d calls in a row were denied by policy. The refusals are final; change approach, or stop and report what you could not reach.", d.streak)
+					return fmt.Sprintf("[jas] %d calls in a row were denied. Retrying will not change that; change approach, or stop and report what you could not do.", d.streak)
 				},
-				func() string { return fmt.Sprintf("stuck: %d denied calls in a row", d.streak) },
+				func() string { return fmt.Sprintf(StuckPrefix+"%d denied calls in a row", d.streak) },
 				stuckKindDenied)
 			continue
 		}
 		d.streak = 0
 		delete(d.notedAt, stuckDenyKey)
-		key := d.repeatKey(call, r.Text)
+		ok := statuses[i] == statusOK
+		key := d.repeatKey(call, r.Text, ok)
+		if ok && (call.Name == "write" || call.Name == "edit") {
+			d.edits++
+		}
 		d.counts[key]++
 		n := d.counts[key]
 		desc := describeCall(call)
@@ -85,7 +93,7 @@ func (d *stuckDetector) observe(calls, results []providers.ContentBlock, statuse
 			func() string {
 				return fmt.Sprintf("[jas] You have made the same call %d times with the same result: %s. Repeating it will not change the outcome; change approach, or stop and report what is blocking you.", n, desc)
 			},
-			func() string { return fmt.Sprintf("stuck: %s repeated %d times with the same result", desc, n) },
+			func() string { return fmt.Sprintf(StuckPrefix+"%s repeated %d times with the same result", desc, n) },
 			stuckKindRepeat)
 	}
 	return v
@@ -108,10 +116,15 @@ func (d *stuckDetector) hit(v *stuckVerdict, key string, n, noteAt, stopAt int, 
 }
 
 // repeatKey is the call plus a hash of its result with digit runs folded
-// (timings, counts). A read answered with a dedup note keeps the key of the
-// read it stands for.
-func (d *stuckDetector) repeatKey(call providers.ContentBlock, text string) string {
+// (timings, counts). An ok result also carries the edit count, so the same
+// passing test or clean status after each edit is progress, while the same
+// failure after an edit still repeats. A read answered with a dedup note
+// keeps the key of the read it stands for.
+func (d *stuckDetector) repeatKey(call providers.ContentBlock, text string, ok bool) string {
 	ck := call.Name + "\x00" + compactJSON(call.Input)
+	if ok {
+		ck += fmt.Sprintf("\x00%d", d.edits)
+	}
 	if strings.HasPrefix(text, readUnchangedPrefix) {
 		if k, ok := d.lastKey[ck]; ok {
 			return k

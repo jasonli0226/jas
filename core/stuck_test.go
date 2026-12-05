@@ -105,7 +105,7 @@ func TestStuck_DenyStreak(t *testing.T) {
 	v := deny(3)
 	assert.Eq(t, v.Kind, "denied")
 	assert.Eq(t, v.Count, 3)
-	assert.Contains(t, v.Note, "denied by policy")
+	assert.Contains(t, v.Note, "3 calls in a row were denied")
 	// Any other result resets the streak.
 	assert.Eq(t, d.see(batch{}.add("ls", `{"path":"."}`, "a.go", statusOK)), stuckVerdict{})
 	for i := 4; i <= 5; i++ {

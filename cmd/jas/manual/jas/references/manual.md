@@ -579,10 +579,13 @@ watched for two loops that burn tokens without progress:
 - **Repeats:** the same tool call with the same result. Results are
   compared with digit runs ignored (timings, counts), and a `read` answered
   with an "unchanged" note counts as the read it stands for; the same call
-  with a different result is progress. The third repeat of a call gets a
-  note; the fifth ends the message.
-- **Denials:** policy refusals in a row (see above); any other result
-  resets the run. The third gets a note; the sixth ends the message.
+  with a different result is progress. A successful result also counts as
+  new after each `write` or `edit` (a passing test after every edit is
+  progress); the same failure after an edit still repeats. The third repeat
+  of a call gets a note; the fifth ends the message.
+- **Denials:** denied calls in a row — policy refusals (see above) or a
+  "no" at the approval prompt; any other result resets the run. The third
+  gets a note; the sixth ends the message.
 
 The note is appended to that tool-results message (event `loop_note`) and
 asks the agent to change approach or stop and report. A stop always comes
@@ -590,7 +593,8 @@ after a note in an earlier request. With `--wrap-up`, the stop is one last
 request with tools off asking for the final answer and what blocked it
 (`wrap_up` reason `stuck`); either way the message ends with status
 `turn_cap`, exit 4, and a reason starting `stuck:`, e.g.
-`stuck: 6 denied calls in a row`. Counters start fresh with each message.
+`stuck: 6 denied calls in a row`. Counters start fresh with each message,
+and a steering message typed while the agent works clears a pending stop.
 `jas dream` and background researchers do not use it.
 
 ## Scenarios
@@ -1065,7 +1069,7 @@ one bumps `v`.
 | `tool_started` | tool, call_id, args, mutating |
 | `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); only when someone was asked, not for calls the approve level or a standing grant lets through |
 | `tool_result` | call_id, tool, status (`ok` \| `error` \| `denied` \| `cancelled` \| `interrupted` \| `not_run`), output; optional diff, unchanged (a repeated `read` answered with a note) |
-| `loop_note` | kind (`repeat` \| `denied`), count, text: the note added to a tool-results message when the agent makes the same call with the same result 3 times, or gets 3 policy denials in a row; see [Loop stop](#loop-stop) |
+| `loop_note` | kind (`repeat` \| `denied`), count, text: the note added to a tool-results message when the agent makes the same call with the same result 3 times, or gets 3 denials in a row; see [Loop stop](#loop-stop) |
 | `elided` | count, tokens_before, tokens_after |
 | `turn_ended` | status, exit_code, reason, turns, prompt_tokens, completion_tokens, prompt_tokens_last |
 | `model_changed` | model, provider, base_url |

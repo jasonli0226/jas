@@ -294,7 +294,8 @@ with `via: "inject"`. The removed farm wrote it for board deliveries, with
 
 **`loop_note`** — the loop stop's note (`text`) added to a tool-results
 message, with `kind` (`repeat`: the same call with the same result;
-`denied`: policy refusals in a row) and `count`. Replay appends `text` to
+`denied`: denied calls in a row, policy refusals or the user's "no") and
+`count`. Replay appends `text` to
 that message, in log order with `injected`. The chat and `jas run` write
 it; see the manual's Loop stop.
 

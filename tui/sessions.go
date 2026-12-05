@@ -223,8 +223,10 @@ func (m *Model) onSession(msg sessionMsg) tea.Cmd {
 	var known bool
 	m.window, known = m.b.Window(msg.live.Model)
 	m.branch = gitBranch(m.o.Root)
+	m.relief = 0
 	if msg.live.Budget != nil && msg.live.Budget.Window > 0 {
 		m.window = msg.live.Budget.Window
+		m.relief = msg.live.Budget.EffWindow()
 	}
 	m.tipWindow(msg.live.Model, known)
 	m.usage = usage{}

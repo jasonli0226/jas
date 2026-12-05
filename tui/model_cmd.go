@@ -51,6 +51,7 @@ func (m *Model) setModel(name string) tea.Cmd {
 		m.window = w
 		if m.live.Budget != nil {
 			m.live.Budget.Window = w
+			m.relief = m.live.Budget.EffWindow()
 		}
 		m.tipWindow(bare, known)
 	}

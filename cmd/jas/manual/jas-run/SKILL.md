@@ -63,7 +63,7 @@ The exit code is the contract:
 | 1 | provider failure after retries, unreadable config/auth/trust file, or internal error |
 | 2 | usage error: bad flags, invalid setting, missing model or key |
 | 3 | context full |
-| 4 | turn cap (`max_turns`) hit, or stopped as stuck: the same call with the same result 5 times, or 6 policy denials in a row (`reason` starts `stuck:`) |
+| 4 | turn cap (`max_turns`) hit, or stopped as stuck: the same call with the same result 5 times, or 6 denied calls in a row (`reason` starts `stuck:`) |
 | 5 | approval needed but no terminal to ask |
 | 6 | a check run by jas failed after the fix round |
 | 7 | budget exceeded: `--max-tokens` / `--timeout` |

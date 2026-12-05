@@ -212,7 +212,7 @@ func (m *Model) onRunDone(msg runDoneMsg) tea.Cmd {
 		follow, m.followUps = strings.Join(m.followUps, followSep), nil
 	}
 	restored := m.restoreQueued()
-	m.tipRunEnd(msg.res.Code, restored)
+	m.tipRunEnd(msg.res, restored)
 	m.branch = gitBranch(m.o.Root) // the run may have switched branches
 	blocks := m.tr.Flush(m.o.Now())
 	if n := runNotice(msg.res); n != "" {
@@ -290,6 +290,9 @@ func runNotice(res core.TurnResult) string {
 	case "interrupted":
 		return "interrupted"
 	case "turn_cap":
+		if strings.HasPrefix(res.Reason, core.StuckPrefix) {
+			return "stopped: " + reason
+		}
 		return "turn cap reached: " + reason
 	case "output_cap":
 		return reason + "; raise it with /settings max_output_tokens"

@@ -133,6 +133,21 @@ func TestSession_StuckResetsPerMessage(t *testing.T) {
 	assert.Eq(t, len(eventsOf(r.events(t), "loop_note")), 1)
 }
 
+// A steering message is new direction: it clears a pending stop, so the
+// model answers it instead of being cut off.
+func TestSession_SteeringClearsPendingStop(t *testing.T) {
+	turns := append(denyTurns(2), fake.Turn{Text: "trying X"})
+	r := newRig(t, turns)
+	sc := r.sessionConfig()
+	sc.LoopStop = true
+	s, err := core.NewSession(sc)
+	assert.NoErr(t, err)
+	r.prov.Turns[1].OnEmit = func() { s.Steer("try X instead") }
+	res := send(t, s, context.Background(), "go")
+	assert.Eq(t, res.Status, "ok")
+	assert.Eq(t, res.Final, "trying X")
+}
+
 // A replayed log rebuilds the note into the same tool-results message, so a
 // resumed session sends the same prompt prefix.
 func TestReplay_LoopNote(t *testing.T) {
