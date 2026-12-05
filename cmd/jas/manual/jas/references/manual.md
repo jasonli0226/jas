@@ -380,13 +380,15 @@ from the next start).
 
 ### Approval prompts
 
-`approve <tool>: <call>? [y/N/always]`:
+`approve <tool>: <call>? [y/N/always]`, or `[y/N]` when the call can't get
+an [always grant](#always-grants) (a researcher's prompt starts with
+`[research#N]`):
 
 | answer | does |
 |---|---|
 | `y` | allow this call once |
 | Enter or `n` | deny |
-| `a` or `always` | allow matching calls until jas quits ([always grants](#always-grants)) |
+| `a` or `always` | offered as `[y/N/always]`: allow matching calls until jas quits ([always grants](#always-grants)). Typed at a `[y/N]` prompt, it allows this call once and says so |
 | any other text | deny, and pass the text to the model as steering |
 | a `/command` | not an answer: the prompt stays open (run the command after) |
 | Esc | deny and stop the run |
@@ -520,7 +522,11 @@ after `/profile` still prompts). A shell grant covers commands with the same fir
 commands with `;`, `&`, `|`, `$(`, a backtick, `>`, `<`, a newline or a
 leading `VAR=`; one-word commands; programs given by path; a second word
 that is a flag or path; shells, interpreters, wrappers (`env`, `sudo`,
-`xargs`, `timeout`, …), `find` and `rm`. Such a call is allowed once.
+`xargs`, `timeout`, …), `find` and `rm`. Must-ask calls (profile memory,
+a parent profile's shared skills, a scenario project tool with
+`approve: always`) get none either; a write into one of the active
+profile's own skill folders gets a skill grant. Prompts for calls with no
+grant show `[y/N]`; `always` typed there allows the call once.
 
 **The `shell` tool is not sandboxed.** See
 [Shell safety](../README.md#shell-safety-this-is-yolo) for bubblewrap and

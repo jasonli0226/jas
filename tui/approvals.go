@@ -41,7 +41,11 @@ func (m *Model) openApproval(msg approvalMsg) tea.Cmd {
 	}
 	m.approval = &msg
 	m.stashInput()
-	m.tip(hintApproval, "y allows once · a or always allows matching calls until jas quits · other text denies and steers")
+	if msg.always {
+		m.tip(hintApproval, "y allows once · a or always allows matching calls until jas quits · other text denies and steers")
+	} else {
+		m.tip(hintOnce, "y allows once (this call can't be remembered) · other text denies and steers")
+	}
 	return cmd
 }
 
@@ -146,10 +150,10 @@ func (m *Model) answerApproval() tea.Cmd {
 			if id, ok := tasksStopArg(text); ok {
 				return m.stopTask(id)
 			}
-			m.hint = "answer the approval first (y, N, a or always) or /tasks stop <n>; commands work after"
+			m.hint = "answer the approval first (" + m.approvalChoices() + ") or /tasks stop <n>; commands work after"
 			return nil
 		}
-		m.hint = "answer the approval first (y, N, a or always); commands work after"
+		m.hint = "answer the approval first (" + m.approvalChoices() + "); commands work after"
 		return nil
 	}
 	a := m.approval
@@ -188,4 +192,12 @@ func (m *Model) steerOwner(task int, text string) tea.Cmd {
 		return m.notice(fmt.Sprintf("research#%d not steered: %v", task, err))
 	}
 	return nil
+}
+
+// approvalChoices names the answers the open prompt offers.
+func (m *Model) approvalChoices() string {
+	if m.approval != nil && m.approval.always {
+		return "y, N, a or always"
+	}
+	return "y or N"
 }

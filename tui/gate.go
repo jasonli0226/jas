@@ -20,7 +20,8 @@ type (
 		header string     // "<tool> <path>" above the diff
 		diff   *core.Diff // nil: nothing to show
 		reply  chan<- string
-		task   int // 0: the main session; else the researcher's task id
+		task   int  // 0: the main session; else the researcher's task id
+		always bool // the prompt offers always: the answer can keep a grant
 	}
 	// noticeMsg is a dim line for scrollback.
 	noticeMsg struct{ s string }
@@ -142,12 +143,28 @@ func (g *Gate) approval(t core.Tool, args json.RawMessage, preview func() *core.
 		header = core.Sanitize(g.redact(t.Name())) + " " + core.Sanitize(g.redact(diff.Path))
 	}
 	reply := make(chan string, 1)
+	always := g.canKeep(t, args)
+	choices := "[y/N]"
+	if always {
+		choices = "[y/N/always]"
+	}
 	return approvalMsg{
-		prompt: fmt.Sprintf("approve %s: %s? [y/N/always]", core.Sanitize(g.redact(t.Name())), core.SummarizeToolRedacted(t, g.redactArgs(args), g.redact)),
+		prompt: fmt.Sprintf("approve %s: %s? %s", core.Sanitize(g.redact(t.Name())), core.SummarizeToolRedacted(t, g.redactArgs(args), g.redact), choices),
 		header: header,
 		diff:   diff,
 		reply:  reply,
+		always: always,
 	}, reply
+}
+
+// canKeep reports whether answering always to t can record a grant, the
+// same cases decide records one in: a skill-folder must-ask call, or a call
+// Grants.Add accepts that is not must-ask.
+func (g *Gate) canKeep(t core.Tool, args json.RawMessage) bool {
+	if core.MustAskSkill(t) != "" {
+		return true
+	}
+	return !core.MustAsk(t) && g.Grants().CanAdd(t.Name(), args)
 }
 
 // decide turns the user's answer into a decision, recording an always grant.

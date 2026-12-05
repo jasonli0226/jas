@@ -122,34 +122,13 @@ func (g *Grants) simple(cmd string) bool {
 
 // Covers reports whether a granted approval already allows this call.
 func (g *Grants) Covers(tool string, args json.RawMessage) bool {
-	if ShellTool(tool) {
-		tool = "shell" // task_shell shares shell's grants
-	}
-	var key string
-	switch tool {
-	case "edit", "write":
-		if _, dup := duplicateKey(args); dup {
-			return false
-		}
-		key = tool
-	case "shell":
-		k, _, ok := g.shellKey(args)
-		if !ok {
-			return false
-		}
-		key = k
-	case "project":
-		k, _, ok := projectKey(args)
-		if !ok {
-			return false
-		}
-		key = k
-	default:
+	key, _, ok := g.grantKey(tool, args)
+	if !ok {
 		return false
 	}
 	g.mu.RLock()
 	defer g.mu.RUnlock()
-	_, ok := g.items[key]
+	_, ok = g.items[key]
 	return ok
 }
 
@@ -158,33 +137,41 @@ func (g *Grants) Covers(tool string, args json.RawMessage) bool {
 // a project call without a name, or a tool other than shell, project, edit
 // or write.
 func (g *Grants) Add(tool string, args json.RawMessage) (grant string, ok bool) {
-	if ShellTool(tool) {
-		tool = "shell" // task_shell shares shell's grants
-	}
-	var key string
-	switch tool {
-	case "edit", "write":
-		if _, dup := duplicateKey(args); dup {
-			return "", false
-		}
-		key, grant = tool, tool
-	case "shell":
-		key, grant, ok = g.shellKey(args)
-		if !ok {
-			return "", false
-		}
-	case "project":
-		key, grant, ok = projectKey(args)
-		if !ok {
-			return "", false
-		}
-	default:
+	key, grant, ok := g.grantKey(tool, args)
+	if !ok {
 		return "", false
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.items[key] = grant
 	return grant, true
+}
+
+// CanAdd reports whether Add would record a grant for this call, without
+// recording one: the approval prompt offers always only then (#320).
+func (g *Grants) CanAdd(tool string, args json.RawMessage) bool {
+	_, _, ok := g.grantKey(tool, args)
+	return ok
+}
+
+// grantKey is the internal key and display text of the grant this call
+// would get; ok is false when it can't get one.
+func (g *Grants) grantKey(tool string, args json.RawMessage) (key, grant string, ok bool) {
+	if ShellTool(tool) {
+		tool = "shell" // task_shell shares shell's grants
+	}
+	switch tool {
+	case "edit", "write":
+		if _, dup := duplicateKey(args); dup {
+			return "", "", false
+		}
+		return tool, tool, true
+	case "shell":
+		return g.shellKey(args)
+	case "project":
+		return projectKey(args)
+	}
+	return "", "", false
 }
 
 // skillKeyPrefix starts the internal key of a skill folder grant; NUL keeps
