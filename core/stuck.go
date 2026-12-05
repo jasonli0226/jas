@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"regexp"
-	"strings"
 
 	"github.com/jasonli0226/jas-agent/providers"
 )
@@ -44,23 +43,28 @@ type stuckVerdict struct {
 	Stop  string
 }
 
-// stuckDetector counts, over one user message, identical calls with the same
-// normalized result and consecutive denials. A stop needs a note delivered in
-// an earlier batch, so the model is always warned once first.
+// stuckDetector counts, over one user message, identical failing calls with
+// the same normalized result and consecutive denials. Successful results
+// never count: polling a task or re-checking status while waiting, or a
+// passing test after each edit, is legitimate. A stop needs a note delivered
+// in an earlier batch, so the model is always warned once first.
+//
+// Denials are results with status denied: policy refusals and the user's
+// "no" at the approval prompt. Write-limit and redaction refusals in write
+// and edit stay plain errors (usage errors the model can fix), so they
+// count as repeats, not toward the streak.
 type stuckDetector struct {
 	batches int
-	counts  map[string]int    // repeat key → calls seen
-	lastKey map[string]string // call key → its latest repeat key
-	notedAt map[string]int    // repeat key or stuckDenyKey → batch of its note
-	streak  int               // consecutive denied results
-	edits   int               // successful write and edit calls so far
+	counts  map[string]int // repeat key → failing calls seen
+	notedAt map[string]int // repeat key or stuckDenyKey → batch of its note
+	streak  int            // consecutive denied results
 }
 
 // observe feeds one batch: calls and their results and statuses, in call
 // order.
 func (d *stuckDetector) observe(calls, results []providers.ContentBlock, statuses []string) stuckVerdict {
 	if d.counts == nil {
-		d.counts, d.lastKey, d.notedAt = map[string]int{}, map[string]string{}, map[string]int{}
+		d.counts, d.notedAt = map[string]int{}, map[string]int{}
 	}
 	d.batches++
 	var v stuckVerdict
@@ -81,11 +85,10 @@ func (d *stuckDetector) observe(calls, results []providers.ContentBlock, statuse
 		}
 		d.streak = 0
 		delete(d.notedAt, stuckDenyKey)
-		ok := statuses[i] == statusOK
-		key := d.repeatKey(call, r.Text, ok)
-		if ok && (call.Name == "write" || call.Name == "edit") {
-			d.edits++
+		if statuses[i] != statusError {
+			continue
 		}
+		key := repeatKey(call, r.Text)
 		d.counts[key]++
 		n := d.counts[key]
 		desc := describeCall(call)
@@ -116,24 +119,10 @@ func (d *stuckDetector) hit(v *stuckVerdict, key string, n, noteAt, stopAt int, 
 }
 
 // repeatKey is the call plus a hash of its result with digit runs folded
-// (timings, counts). An ok result also carries the edit count, so the same
-// passing test or clean status after each edit is progress, while the same
-// failure after an edit still repeats. A read answered with a dedup note
-// keeps the key of the read it stands for.
-func (d *stuckDetector) repeatKey(call providers.ContentBlock, text string, ok bool) string {
-	ck := call.Name + "\x00" + compactJSON(call.Input)
-	if ok {
-		ck += fmt.Sprintf("\x00%d", d.edits)
-	}
-	if strings.HasPrefix(text, readUnchangedPrefix) {
-		if k, ok := d.lastKey[ck]; ok {
-			return k
-		}
-	}
+// (timings, counts), so the same failure is the same key across reruns.
+func repeatKey(call providers.ContentBlock, text string) string {
 	sum := sha256.Sum256([]byte(digitsRe.ReplaceAllString(text, "N")))
-	k := ck + "\x00" + string(sum[:])
-	d.lastKey[ck] = k
-	return k
+	return call.Name + "\x00" + compactJSON(call.Input) + "\x00" + string(sum[:])
 }
 
 // describeCall names a call for a note or reason: the tool and its first

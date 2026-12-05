@@ -145,7 +145,7 @@ see `jas profile show --resolved`).
 | 1 | provider failure after retries, corrupt config/auth, internal error |
 | 2 | usage error (bad flags, invalid value, missing model/key, a profile chain that does not resolve) |
 | 3 | context full |
-| 4 | turn cap (`max_turns`) hit, or stopped as stuck: the same call with the same result 5 times, or 6 denied calls in a row (`reason` starts `stuck:`) |
+| 4 | turn cap (`max_turns`) hit, or stopped as stuck: the same failing call with the same error 5 times, or 6 denied calls in a row (`reason` starts `stuck:`) |
 | 5 | approval required but no TTY to ask |
 | 6 | a check run by jas failed (`jas run`'s scenario `check`, again after the fix round) |
 | 7 | budget exceeded (`--max-tokens`/`--timeout`), after `budget_stop` |

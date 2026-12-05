@@ -71,18 +71,6 @@ func TestStuck_ChangedResultIsProgress(t *testing.T) {
 	}
 }
 
-// A read answered with a dedup note counts as the same result as the read
-// it stands for.
-func TestStuck_DedupNoteIsSameResult(t *testing.T) {
-	d := &stuckDetector{}
-	args := `{"path":"a.go"}`
-	assert.Eq(t, d.see(batch{}.add("read", args, "package a\n", statusOK)), stuckVerdict{})
-	assert.Eq(t, d.see(batch{}.add("read", args, readUnchangedPrefix+"a.go 1 turn ago", statusOK)), stuckVerdict{})
-	v := d.see(batch{}.add("read", args, readUnchangedPrefix+"a.go 2 turns ago", statusOK))
-	assert.Eq(t, v.Kind, "repeat")
-	assert.Eq(t, v.Count, 3)
-}
-
 // Repeats are totals per call across the message, not a streak.
 func TestStuck_RepeatsCountedAcrossInterleaving(t *testing.T) {
 	d := &stuckDetector{}
