@@ -3,6 +3,7 @@
 package tasks
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -193,6 +194,66 @@ func TestManager_ExitCode(t *testing.T) {
 	assert.Eq(t, fin.State, "failed")
 	assert.Eq(t, *fin.ExitCode, 3)
 	assert.Contains(t, fin.Result, "failed · exit 3")
+}
+
+// Every task_finished carries the same shape: exit_code (null when there
+// is none), outcome, and a stop_reason for the no-exit states (#314).
+func TestManager_FinishShape(t *testing.T) {
+	m, log := newManager(t)
+	task, err := m.StartShell("echo hi", 0, "owner") // done
+	assert.NoErr(t, err)
+	_, err = m.StartShell("exit 3", 0, "owner") // failed
+	assert.NoErr(t, err)
+	_, err = m.StartShell("sleep 5", 50*time.Millisecond, "owner") // timed_out
+	assert.NoErr(t, err)
+	stopTask, err := m.StartShell("sleep 300", 0, "owner") // stopped
+	assert.NoErr(t, err)
+	assert.NoErr(t, m.Stop(stopTask.ID))
+	waitIdle(t, m, 5*time.Second)
+
+	// Finishes race, so pick each event by task id, not by position.
+	byID := map[int]core.TaskFinished{}
+	for _, e := range log.of(core.EvTaskFinished) {
+		f := e.(core.TaskFinished)
+		byID[f.ID] = f
+	}
+	done := byID[task.ID]
+	assert.Eq(t, done.Outcome, core.OutcomeDone)
+	assert.Eq(t, done.StopReason, "")
+	failed := byID[task.ID+1]
+	assert.Eq(t, failed.Outcome, core.OutcomeFailed)
+	assert.Eq(t, failed.ExitCode == nil, false)
+	timed := byID[task.ID+2]
+	assert.Eq(t, timed.State, "timed_out")
+	assert.Eq(t, timed.ExitCode == nil, true)
+	assert.Eq(t, timed.StopReason, StopTimeout)
+	assert.Eq(t, timed.Outcome, core.OutcomeFailed)
+	stopped := byID[stopTask.ID]
+	assert.Eq(t, stopped.State, "stopped")
+	assert.Eq(t, stopped.ExitCode == nil, true)
+	assert.Eq(t, stopped.StopReason, StopStopped)
+	assert.Eq(t, stopped.Outcome, core.OutcomeUnconfirmed)
+
+	// The wire shape: exit_code present (null), not omitted.
+	b, err := json.Marshal(stopped)
+	assert.NoErr(t, err)
+	assert.Contains(t, string(b), `"exit_code":null`)
+	assert.Contains(t, string(b), `"outcome":"unconfirmed"`)
+}
+
+// A stopped task's snapshot and its result text say why there is no exit.
+func TestManager_StoppedResultSaysWhy(t *testing.T) {
+	m, _ := newManager(t)
+	task, err := m.StartShell("sleep 300", 0, "owner")
+	assert.NoErr(t, err)
+	assert.NoErr(t, m.Stop(task.ID))
+	waitIdle(t, m, 5*time.Second)
+	got, ok := m.Get(task.ID)
+	assert.Eq(t, ok, true)
+	assert.Eq(t, got.StopReason, StopStopped)
+	assert.Eq(t, got.Outcome, core.OutcomeUnconfirmed)
+	text, _ := m.Deliver("message")
+	assert.Contains(t, text, "stopped")
 }
 
 func TestManager_Timeout(t *testing.T) {

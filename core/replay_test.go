@@ -828,10 +828,10 @@ func TestReplay_TaskEvents(t *testing.T) {
 			Log: "/work/demo/.jas/tasks/2.md",
 		},
 		{
-			Type: core.EvTaskFinished, ID: 1, Kind: "shell", State: "done", ExitCode: intPtr(0), Duration: 30000,
+			Type: core.EvTaskFinished, ID: 1, Kind: "shell", State: "done", ExitCode: intPtr(0), Outcome: "done", Duration: 30000,
 		},
 		{
-			Type: core.EvTaskFinished, ID: 2, Kind: "research", State: "failed", Reason: "tokens", Duration: 180000,
+			Type: core.EvTaskFinished, ID: 2, Kind: "research", State: "failed", Reason: "tokens", Outcome: "failed", Duration: 180000,
 		},
 	}
 	if !reflect.DeepEqual(st.TaskEvents, want) {
@@ -859,6 +859,38 @@ func TestReplay_RunningTaskEndsStopped(t *testing.T) {
 	assert.Eq(t, last.State, string(core.TaskStopped))
 	assert.Eq(t, last.Duration, int64(0))
 	assert.Eq(t, last.Log, "/work/2.md") // stopped reprints keep the start's log path
+	assert.Eq(t, last.ExitCode == nil, true)
+	assert.Eq(t, last.StopReason, "session-ended")
+	assert.Eq(t, last.Outcome, "unconfirmed")
+}
+
+// An old log's task_finished has no outcome or stop_reason (they were
+// added in #314): replay fills the outcome from state and exit code, with
+// no error.
+func TestReplay_TaskEventsOldLogOutcome(t *testing.T) {
+	r := newRig(t, nil)
+	log := r.cfg.Log
+	assert.NoErr(t, log.Append(core.EvSessionStarted, map[string]any{"model": "m", "root": r.root}))
+	assert.NoErr(t, log.Append(core.EvTaskStarted, core.TaskStarted{ID: 1, Kind: "shell", Label: "a", By: "agent", Log: "/work/1.log"}))
+	assert.NoErr(t, log.Append(core.EvTaskFinished, core.TaskFinished{ID: 1, Kind: "shell", State: "done", DurationMS: 30000}))
+	assert.NoErr(t, log.Append(core.EvTaskStarted, core.TaskStarted{ID: 2, Kind: "shell", Label: "b", By: "agent", Log: "/work/2.log"}))
+	assert.NoErr(t, log.Append(core.EvTaskFinished, core.TaskFinished{ID: 2, Kind: "shell", State: "stopped", DurationMS: 1000}))
+	assert.NoErr(t, log.Close())
+	st, err := core.Replay(r.logPath)
+	assert.NoErr(t, err)
+	var done, stopped core.TaskEvent
+	for _, ev := range st.TaskEvents {
+		if ev.Type == core.EvTaskFinished {
+			if ev.ID == 1 {
+				done = ev
+			} else {
+				stopped = ev
+			}
+		}
+	}
+	assert.Eq(t, done.Outcome, "done")
+	assert.Eq(t, done.ExitCode == nil, true) // the old event had no exit_code field
+	assert.Eq(t, stopped.Outcome, "unconfirmed")
 }
 
 func TestReplay_TaskDeliveredEvent(t *testing.T) {

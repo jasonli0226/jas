@@ -95,7 +95,9 @@ type replayLine struct {
 	By         string `json:"by"`
 	Log        string `json:"log"`
 	State      string `json:"state"`
-	TaskExit   *int   `json:"exit_code"` // shell_ran's int, and task_finished's pointer (its omitempty)
+	TaskExit   *int   `json:"exit_code"` // shell_ran's int, and task_finished's pointer (null when stopped or timed out)
+	StopReason string `json:"stop_reason"`
+	Outcome    string `json:"outcome"`
 	DurationMS int64  `json:"duration_ms"`
 	Reason     string `json:"reason"`
 	InTokens   int    `json:"in_tokens"`
@@ -254,9 +256,14 @@ func (r *replayer) apply(line int, ev replayLine) {
 		})
 	case EvTaskFinished:
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
+		outcome := ev.Outcome
+		if outcome == "" { // an old log predates outcome (#314)
+			outcome = outcomeOf(ev.State, ev.TaskExit)
+		}
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{
 			Type: EvTaskFinished, ID: ev.TaskID, Kind: ev.Kind, State: ev.State,
-			ExitCode: ev.TaskExit, Duration: ev.DurationMS, Reason: ev.Reason,
+			ExitCode: ev.TaskExit, StopReason: ev.StopReason, Outcome: outcome,
+			Duration: ev.DurationMS, Reason: ev.Reason,
 			InTokens: ev.InTokens, OutTokens: ev.OutTokens,
 		})
 		r.st.PendingTasks = append(r.st.PendingTasks, PendingTask{ID: ev.TaskID, Text: ev.Result})
@@ -313,6 +320,7 @@ func (r *replayer) stopRunningTasks() {
 		}
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{
 			Type: EvTaskFinished, ID: ev.ID, Kind: kind, State: TaskStopped,
+			Outcome: OutcomeUnconfirmed, StopReason: "session-ended",
 			Label: ev.Label, By: ev.By, Log: ev.Log,
 		})
 	}
