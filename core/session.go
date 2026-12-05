@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/providers"
 )
@@ -44,6 +45,11 @@ type SessionConfig struct {
 	// WrapUp turns the request that would hit MaxTurns or Tokens into a last
 	// one that asks for the final answer with tools off (see wrapup.go).
 	WrapUp bool
+	// Timeout is the run's wall-clock cap, the same duration the caller
+	// applies to ctx. With WrapUp, the session sends the wrap-up request
+	// once the time left drops below wrapTimeReserve, instead of being cut
+	// off mid-turn with no answer. 0 = unknown (no reserve).
+	Timeout time.Duration
 }
 
 // TurnResult describes how one user message (one Send, or the last steering

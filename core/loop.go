@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/providers"
 )
@@ -50,6 +51,11 @@ type RunConfig struct {
 	Tokens          *TokenPool     // nil = no token cap
 	Compact         *CompactConfig // nil = compaction off (the jas run default)
 	WrapUp          bool           // ask for a final answer at the turn or token cap
+	// Timeout is the run's wall-clock cap, the same duration the caller
+	// applies to ctx. With WrapUp, the session holds back a reserve of it
+	// and sends the wrap-up request once the time left drops below that
+	// reserve, instead of being cut off mid-turn with no answer.
+	Timeout time.Duration
 	// Check, when set, runs after a successful answer (round 1) and after
 	// the fix round (round 2). failed on round 1 sends fix as one more user
 	// message on the same session, within the turns left; failed on round 2
@@ -73,7 +79,7 @@ type Summary struct {
 func Run(ctx context.Context, c RunConfig) (Summary, error) {
 	sess, err := NewSession(SessionConfig{
 		Provider: c.Provider, Model: c.Model, System: c.System, Exec: c.Exec,
-		Log: c.Log, UI: c.UI, MaxTurns: c.MaxTurns, Budget: c.Budget, Meta: c.SessionMeta, MaxOutput: c.MaxOutput, ReasoningEffort: c.ReasoningEffort, Tokens: c.Tokens, Compact: c.Compact, WrapUp: c.WrapUp,
+		Log: c.Log, UI: c.UI, MaxTurns: c.MaxTurns, Budget: c.Budget, Meta: c.SessionMeta, MaxOutput: c.MaxOutput, ReasoningEffort: c.ReasoningEffort, Tokens: c.Tokens, Compact: c.Compact, WrapUp: c.WrapUp, Timeout: c.Timeout,
 	})
 	if err != nil {
 		return Summary{}, err

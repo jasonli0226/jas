@@ -121,7 +121,7 @@ func runCmd(ctx context.Context, args []string) error {
 		Exec: exec, Log: log, UI: ui, MaxTurns: e.cfg.MaxTurns,
 		Budget:      e.budget(e.cfg.Model),
 		SessionMeta: meta, MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort, Tokens: ra.tokenPool(e.cfg.CachedTokenWeight),
-		Compact: ra.compactConfig(e.cfg), WrapUp: ra.wrapUp,
+		Compact: ra.compactConfig(e.cfg), WrapUp: ra.wrapUp, Timeout: ra.timeout,
 		Check: check, CheckCmd: scenarioCheck(e),
 	})
 	if err == nil && !ra.json {
