@@ -1063,13 +1063,15 @@ the refusal, with the provider's message, in `~/.jas/provider-rejects.json`,
 keyed by base URL, model (and effort). Entries expire after 7 days; delete one
 to retry sooner.
 
-- A refused model id fails that run with exit 1. The next `jas run` with the
+- A refused model id fails that run with exit 1, with a warning naming the
+  rejects file. The next `jas run` with the
   same model on the same endpoint exits 2 before it opens a session, naming
   the remembered reason.
 - A refused effort does not fail the run: jas warns and sends the request
   again once without an effort, then leaves that value off for that model
   for the rest of the process (other values are still sent). Later runs
-  with the same value drop it up front and warn.
+  and chat sessions on that endpoint drop the same value up front (`jas run`
+  warns).
 - On OpenRouter, `jas run` also checks the model id before the session
   opens: an id in the built-in catalog passes; any other is looked up in
   OpenRouter's model list (`GET /models`, cached for 24 hours in

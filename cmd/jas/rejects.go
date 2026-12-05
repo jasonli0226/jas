@@ -66,7 +66,8 @@ func loadRejects(home string, now time.Time) rejectStore {
 }
 
 // rejectsMu serializes this process's read-modify-write of the rejects
-// file; its sessions share one home.
+// file; its sessions share one home. Two processes writing at once can
+// lose an entry, which costs one repeated 400.
 var rejectsMu sync.Mutex
 
 // recordReject adds one refusal to the rejects file.
@@ -113,20 +114,31 @@ func writeFileAtomic(path string, data []byte) error {
 	return nil
 }
 
-// newProvider builds the Chat Completions client for an endpoint. Its 400
+// newProvider builds the Chat Completions client for an endpoint. It
+// leaves off the efforts this endpoint refused within rejectTTL. Its 400
 // refusals of a model id or reasoning effort are recorded in the rejects
 // file and, when warn is set, warned about (the chat passes nil: stderr
 // would tear its inline screen).
 func newProvider(home, baseURL, key string, redact func(string) string, warn func(string)) *providers.OpenAI {
 	p := &providers.OpenAI{BaseURL: baseURL, APIKey: key, IdleTimeout: sseIdleTimeout}
+	prefix := rejectKey(baseURL) + " "
+	for k := range loadRejects(home, time.Now()).Efforts {
+		if model, effort, ok := strings.Cut(strings.TrimPrefix(k, prefix), " "); ok && strings.HasPrefix(k, prefix) {
+			p.SkipEffort(model, effort)
+		}
+	}
 	p.OnReject = func(kind providers.RejectKind, model, effort, reason string) {
 		reason = redact(reason)
 		err := recordReject(home, kind, baseURL, model, effort, reason, time.Now())
 		if warn == nil {
 			return
 		}
-		if kind == providers.RejectEffort {
+		switch kind {
+		case providers.RejectEffort:
 			warn(fmt.Sprintf("model %s refused reasoning_effort %q (%s); continuing without it", model, effort, reason))
+		case providers.RejectModel:
+			warn(fmt.Sprintf("%s refused model %q; the next jas run with it exits 2 for %s (delete its entry in %s to retry sooner)",
+				baseURL, model, rejectTTL, filepath.Join(home, rejectsFile)))
 		}
 		if err != nil {
 			warn("remember provider refusal: " + err.Error())
@@ -146,8 +158,7 @@ func (e *env) checkModel(ctx context.Context, p *providers.OpenAI) error {
 			model, baseURL, r.At.Format(time.DateOnly), r.Reason, filepath.Join(e.home, rejectsFile), rejectTTL)
 	}
 	if effort := e.cfg.ReasoningEffort; effort != "" {
-		if r, ok := s.Efforts[rejectKey(baseURL, model, effort)]; ok {
-			p.SkipEffort(model, effort)
+		if r, ok := s.Efforts[rejectKey(baseURL, model, effort)]; ok { // newProvider already skips it
 			e.warn(fmt.Sprintf("model %s refused reasoning_effort %q on %s (%s); sending none", model, effort, r.At.Format(time.DateOnly), r.Reason))
 		}
 	}

@@ -27,7 +27,7 @@ const maxModelsBytes = 64 << 20
 
 // modelRejected reports whether a 400 refuses the model id itself.
 func modelRejected(e *HTTPError) bool {
-	if e.Status != http.StatusBadRequest && e.Status != http.StatusNotFound {
+	if e.Status != http.StatusBadRequest { // a 404 may be a proxy page, not the endpoint
 		return false
 	}
 	b := strings.ToLower(e.Body)

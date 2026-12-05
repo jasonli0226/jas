@@ -73,6 +73,33 @@ func TestCheckModel_RememberedEffortRefusalSkipsEffort(t *testing.T) {
 	assert.Eq(t, withEffort.Load(), int32(0))
 }
 
+// The chat builds its providers with newProvider too, so a remembered
+// effort refusal costs it no 400 either.
+func TestNewProvider_SeedsRememberedEffortRefusals(t *testing.T) {
+	var withEffort atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b := make([]byte, 4096)
+		n, _ := r.Body.Read(b)
+		if strings.Contains(string(b[:n]), "reasoning_effort") {
+			withEffort.Add(1)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+	}))
+	defer srv.Close()
+	home := t.TempDir()
+	assert.NoErr(t, recordReject(home, providers.RejectEffort, srv.URL, "a/b", "off", "mandatory", time.Now()))
+	assert.NoErr(t, recordReject(home, providers.RejectEffort, "http://elsewhere", "a/b", "low", "no", time.Now()))
+	p := newProvider(home, srv.URL, "", func(s string) string { return s }, nil)
+	for _, effort := range []string{"off", "low"} {
+		out, errc := p.Stream(context.Background(), providers.Request{Model: "a/b", ReasoningEffort: effort})
+		for range out {
+		}
+		assert.NoErr(t, <-errc)
+	}
+	assert.Eq(t, withEffort.Load(), int32(1)) // only "low": refused elsewhere, not here
+}
+
 func TestNewProvider_RecordsRefusal(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
