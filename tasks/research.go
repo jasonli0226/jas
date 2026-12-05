@@ -140,7 +140,7 @@ func researchLabel(prompt string, redact func(string) string) string {
 func (m *Manager) runResearch(ctx context.Context, j *job, r Researcher) {
 	defer close(j.done)
 	res, sendErr := r.Session.Send(ctx, j.command)
-	state, reason := researchState(ctx, res, sendErr)
+	state, reason, stopReason, outcome := researchState(ctx, res, sendErr)
 	report := res.Final
 	if report == "" {
 		report = lastAssistantText(r.Session.Messages())
@@ -151,13 +151,15 @@ func (m *Manager) runResearch(ctx context.Context, j *job, r Researcher) {
 	writeErr := os.WriteFile(j.LogPath, []byte(report), 0o600)
 
 	t := m.snapshot(j)
-	t.State, t.Ended = state, m.now()
+	t.State, t.StopReason, t.Outcome, t.Ended = state, stopReason, outcome, m.now()
 	text := researchResult(t, reason, report, writeErr, m.policy.OutputLimit(), m.redact)
 	m.mu.Lock()
 	j.State, j.Ended = t.State, t.Ended
+	j.StopReason, j.Outcome = t.StopReason, t.Outcome
 	m.mu.Unlock()
 	_ = m.log.Append(core.EvTaskFinished, core.TaskFinished{
 		ID: t.ID, Kind: t.Kind, State: string(t.State), Reason: reason,
+		StopReason: t.StopReason, Outcome: t.Outcome,
 		DurationMS: t.Ended.Sub(t.Started).Milliseconds(),
 		InTokens:   res.Usage.PromptTokens, OutTokens: res.Usage.CompletionTokens,
 		Result: text,
@@ -167,18 +169,19 @@ func (m *Manager) runResearch(ctx context.Context, j *job, r Researcher) {
 	m.mu.Unlock()
 }
 
-// researchState maps a researcher's turn to a task state and a failure
-// reason. There is no timeout, so timed_out never applies.
-func researchState(ctx context.Context, res core.TurnResult, err error) (State, string) {
+// researchState maps a researcher's turn to a task state, failure reason,
+// stop reason and outcome (the shell path's finishState, for a session).
+// There is no timeout, so timed_out never applies.
+func researchState(ctx context.Context, res core.TurnResult, err error) (State, string, string, string) {
 	switch {
 	case ctx.Err() != nil:
-		return StateStopped, ""
+		return StateStopped, "", StopStopped, core.OutcomeUnconfirmed
 	case err != nil:
-		return StateFailed, "event log"
+		return StateFailed, "event log", "", core.OutcomeFailed
 	case res.Status == "ok":
-		return StateDone, ""
+		return StateDone, "", "", core.OutcomeDone
 	default:
-		return StateFailed, res.Reason
+		return StateFailed, res.Reason, "", core.OutcomeFailed
 	}
 }
 

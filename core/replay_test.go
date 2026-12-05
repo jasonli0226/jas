@@ -893,6 +893,24 @@ func TestReplay_TaskEventsOldLogOutcome(t *testing.T) {
 	assert.Eq(t, stopped.Outcome, "unconfirmed")
 }
 
+// An old log's timed_out task backfills outcome failed, matching the
+// shell path's finishState.
+func TestReplay_TaskEventsOldLogTimedOut(t *testing.T) {
+	r := newRig(t, nil)
+	log := r.cfg.Log
+	assert.NoErr(t, log.Append(core.EvSessionStarted, map[string]any{"model": "m", "root": r.root}))
+	assert.NoErr(t, log.Append(core.EvTaskStarted, core.TaskStarted{ID: 1, Kind: "shell", Label: "a", By: "agent", Log: "/work/1.log"}))
+	assert.NoErr(t, log.Append(core.EvTaskFinished, core.TaskFinished{ID: 1, Kind: "shell", State: "timed_out", DurationMS: 30000}))
+	assert.NoErr(t, log.Close())
+	st, err := core.Replay(r.logPath)
+	assert.NoErr(t, err)
+	for _, ev := range st.TaskEvents {
+		if ev.Type == core.EvTaskFinished {
+			assert.Eq(t, ev.Outcome, "failed")
+		}
+	}
+}
+
 func TestReplay_TaskDeliveredEvent(t *testing.T) {
 	r := newRig(t, nil)
 	log := r.cfg.Log

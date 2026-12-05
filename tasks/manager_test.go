@@ -242,6 +242,47 @@ func TestManager_FinishShape(t *testing.T) {
 }
 
 // A stopped task's snapshot and its result text say why there is no exit.
+// A researcher's task_finished carries the same shape as a shell's (#314).
+func TestManager_ResearchFinishShape(t *testing.T) {
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "findings"}}}}
+	m, log := researchManager(t, f)
+	task, err := m.StartResearch("look", "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	byID := map[int]core.TaskFinished{}
+	for _, e := range log.of(core.EvTaskFinished) {
+		fin := e.(core.TaskFinished)
+		byID[fin.ID] = fin
+	}
+	fin := byID[task.ID]
+	assert.Eq(t, fin.State, "done")
+	assert.Eq(t, fin.Outcome, core.OutcomeDone)
+	assert.Eq(t, fin.StopReason, "")
+	assert.Eq(t, fin.ExitCode == nil, true) // a researcher has no shell exit
+	b, err := json.Marshal(fin)
+	assert.NoErr(t, err)
+	assert.Contains(t, string(b), `"outcome":"done"`)
+}
+
+// A stopped researcher's event says why, like a stopped shell's.
+func TestManager_ResearchStoppedShape(t *testing.T) {
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "waiting"}}}}
+	m, log := researchManager(t, f)
+	task, err := m.StartResearch("look", "agent")
+	assert.NoErr(t, err)
+	assert.NoErr(t, m.Stop(task.ID))
+	waitIdle(t, m, 5*time.Second)
+	for _, e := range log.of(core.EvTaskFinished) {
+		fin := e.(core.TaskFinished)
+		if fin.ID != task.ID {
+			continue
+		}
+		assert.Eq(t, fin.State, "stopped")
+		assert.Eq(t, fin.Outcome, core.OutcomeUnconfirmed)
+		assert.Eq(t, fin.StopReason, StopStopped)
+	}
+}
+
 func TestManager_StoppedResultSaysWhy(t *testing.T) {
 	m, _ := newManager(t)
 	task, err := m.StartShell("sleep 300", 0, "owner")

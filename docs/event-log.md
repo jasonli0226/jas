@@ -306,8 +306,12 @@ event header's.
 
 **`task_finished`** — a background task ended. `task_id`, `kind` (`shell`
 or `research`), `state` (`done`, `failed`, `stopped` or `timed_out`),
-`duration_ms`, `result` (the text handed to the agent); optional
-`exit_code` (shell), `reason` (why a researcher failed: its session's
+`exit_code` (always present; `null` when the task ended without one —
+stopped or timed out), `stop_reason` (`stopped-by-user`, `timeout` or
+`session-ended`; only when there is no exit code), `outcome` (`done`,
+`failed` or `unconfirmed` — whether the task reached a confirmed result;
+state carries success/failure), `duration_ms`, `result` (the text handed
+to the agent); optional `reason` (why a researcher failed: its session's
 free-text stop reason, e.g. `tokens`), `in_tokens` and `out_tokens` (a researcher's prompt and
 completion tokens). Chat only. A researcher's own events are in
 `tasks/<n>.events.jsonl` next to the session's file, in this same format;

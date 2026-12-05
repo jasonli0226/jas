@@ -258,7 +258,7 @@ func (r *replayer) apply(line int, ev replayLine) {
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
 		outcome := ev.Outcome
 		if outcome == "" { // an old log predates outcome (#314)
-			outcome = outcomeOf(ev.State, ev.TaskExit)
+			outcome = OutcomeOf(ev.State, ev.TaskExit)
 		}
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{
 			Type: EvTaskFinished, ID: ev.TaskID, Kind: ev.Kind, State: ev.State,

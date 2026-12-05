@@ -162,7 +162,7 @@ func (m *Manager) replayKnown(evs []core.TaskEvent) {
 			j.State, j.ExitCode = State(ev.State), ev.ExitCode
 			j.StopReason, j.Outcome = ev.StopReason, ev.Outcome
 			if j.Outcome == "" { // an old log predates outcome
-				j.Outcome = outcomeOf(State(ev.State), ev.ExitCode)
+				j.Outcome = core.OutcomeOf(ev.State, ev.ExitCode)
 			}
 		}
 	}
@@ -183,19 +183,6 @@ func kindOf(ev core.TaskEvent) string {
 		return ev.Kind
 	}
 	return kindShell
-}
-
-// outcomeOf infers an old log's outcome from state and exit code, for logs
-// written before task_finished carried one.
-func outcomeOf(st State, code *int) string {
-	switch {
-	case st == StateStopped || st == StateTimedOut && code == nil:
-		return core.OutcomeUnconfirmed
-	case st == StateDone:
-		return core.OutcomeDone
-	default:
-		return core.OutcomeFailed
-	}
 }
 
 // StartShell starts command in the platform shell in the policy root and

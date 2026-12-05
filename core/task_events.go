@@ -76,9 +76,9 @@ const (
 	OutcomeUnconfirmed = "unconfirmed"
 )
 
-// outcomeOf infers an old log's outcome from state and exit code, for logs
-// written before task_finished carried one.
-func outcomeOf(st string, code *int) string {
+// OutcomeOf infers an old log's outcome from a task_finished's state and
+// exit code, for logs written before task_finished carried one.
+func OutcomeOf(st string, code *int) string {
 	switch {
 	case st == TaskStopped:
 		return OutcomeUnconfirmed
