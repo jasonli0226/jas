@@ -17,15 +17,15 @@ import (
 )
 
 const (
-	defaultFetchTimeout = 30 * time.Second
+	defaultFetchTimeout  = 30 * time.Second
 	defaultFetchMaxBytes = 1 << 20 // 1 MiB
 )
 
 // WebFetch GETs a URL and returns the page as plain text (HTML stripped).
 // It is ReadOnly: the only side effect is the HTTP GET (design §12.1).
 type WebFetch struct {
-	Client  *http.Client // nil → default with Timeout
-	Timeout time.Duration
+	Client   *http.Client // nil → default with Timeout
+	Timeout  time.Duration
 	MaxBytes int
 }
 
