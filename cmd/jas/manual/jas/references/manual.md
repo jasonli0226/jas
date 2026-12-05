@@ -1036,7 +1036,7 @@ one bumps `v`.
 | `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); only when someone was asked, not for calls the approve level or a standing grant lets through |
 | `tool_result` | call_id, tool, status (`ok` \| `error` \| `denied` \| `cancelled` \| `interrupted` \| `not_run`), output; optional diff, unchanged (a repeated `read` answered with a note) |
 | `elided` | count, tokens_before, tokens_after |
-| `turn_ended` | status, exit_code, reason, turns, prompt_tokens, completion_tokens |
+| `turn_ended` | status, exit_code, reason, turns, prompt_tokens, completion_tokens, prompt_tokens_last |
 | `model_changed` | model, provider, base_url |
 | `session_titled` | title |
 | `compaction` | summary, first_kept_id, tokens_before, tokens_after, usage |

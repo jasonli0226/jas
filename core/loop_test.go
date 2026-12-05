@@ -100,6 +100,36 @@ func TestRun_TextOnlyFinal(t *testing.T) {
 	assert.Eq(t, end["exit_code"].(float64), 0.0)
 	assert.Eq(t, end["status"].(string), "ok")
 	assert.Eq(t, end["prompt_tokens"].(float64), 7.0)
+	// prompt_tokens_last is the last usage-bearing request's prompt (#315),
+	// on turn_ended only.
+	var turnEnd map[string]any
+	for _, ev := range evs {
+		if ev["type"] == "turn_ended" {
+			turnEnd = ev
+		}
+	}
+	assert.Eq(t, turnEnd["prompt_tokens_last"].(float64), 7.0)
+}
+
+// A multi-call turn's prompt_tokens sums every request; prompt_tokens_last
+// is the final request's prompt size — the turn's real context cost.
+func TestRun_PromptTokensLast(t *testing.T) {
+	r := newRig(t, []fake.Turn{
+		{Calls: []fake.Call{{Name: "read", Args: `{"path":"a.txt"}`}}, Usage: providers.Usage{PromptTokens: 100, CompletionTokens: 5}},
+		{Text: "done", Usage: providers.Usage{PromptTokens: 250, CompletionTokens: 3}},
+	})
+	assert.NoErr(t, os.WriteFile(filepath.Join(r.root, "a.txt"), []byte("hello"), 0o644))
+	_, err := core.Run(context.Background(), r.cfg)
+	assert.NoErr(t, err)
+	end := lastEnded(t, r.events(t))
+	assert.Eq(t, end["prompt_tokens"].(float64), 350.0) // the sum
+	var turnEnd map[string]any
+	for _, ev := range r.events(t) {
+		if ev["type"] == "turn_ended" {
+			turnEnd = ev
+		}
+	}
+	assert.Eq(t, turnEnd["prompt_tokens_last"].(float64), 250.0)
 }
 
 func TestRun_ToolThenAnswer(t *testing.T) {

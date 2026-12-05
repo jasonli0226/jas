@@ -248,6 +248,7 @@ func (s *Session) cancelUses(uses []providers.ContentBlock) []providers.ContentB
 
 func (s *Session) recordUsage(m *msgState, u providers.Usage) {
 	m.usage = addUsage(m.usage, u)
+	m.lastPrompt = u.PromptTokens // the turn's last usage-bearing request (#315)
 	s.usage = addUsage(s.usage, u)
 	s.note(s.c.Log.Append(EvUsage, map[string]any{
 		"prompt_tokens": u.PromptTokens, "completion_tokens": u.CompletionTokens, "cached_tokens": u.CachedTokens,
