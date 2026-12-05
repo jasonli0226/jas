@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	defaultSearchTimeout = 30 * time.Second
+	defaultSearchTimeout  = 30 * time.Second
 	defaultSearchMaxBytes = 1 << 20
-	defaultSearchLimit   = 8
+	defaultSearchLimit    = 8
 )
 
 // SearchResult is one hit from a search provider.
