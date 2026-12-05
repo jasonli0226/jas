@@ -17,13 +17,6 @@ import (
 	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
-func shellArgs(t *testing.T, cmd string, timeout int) string {
-	t.Helper()
-	b, err := json.Marshal(map[string]any{"command": cmd, "timeout_seconds": timeout})
-	assert.NoErr(t, err)
-	return string(b)
-}
-
 // alive reports whether pid is a running (non-zombie) process.
 func alive(pid int) bool {
 	if syscall.Kill(pid, 0) != nil {

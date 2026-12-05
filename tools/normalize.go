@@ -27,13 +27,15 @@ func stripANSI(s string) string {
 }
 
 // collapseCarriageReturns keeps only the final state of \r-overwritten
-// progress lines: everything up to the last \r of each run.
+// progress lines: everything up to the last \r of each run. A \r ending the
+// line is a CRLF line ending, not an overwrite, and is dropped.
 func collapseCarriageReturns(s string) string {
 	if !strings.Contains(s, "\r") {
 		return s
 	}
 	var b strings.Builder
 	for _, line := range strings.Split(s, "\n") {
+		line = strings.TrimSuffix(line, "\r")
 		if i := strings.LastIndexByte(line, '\r'); i >= 0 {
 			line = line[i+1:]
 		}

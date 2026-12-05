@@ -15,6 +15,12 @@ func TestNormalizeShell_CarriageReturn(t *testing.T) {
 	assert.Eq(t, normalizeShell("10%\r50%\r100% done"), "100% done")
 }
 
+func TestNormalizeShell_CRLFKeepsLines(t *testing.T) {
+	// A Windows line ending is not a progress overwrite.
+	assert.Eq(t, normalizeShell("fix bug\r\nkey=x\r\n"), "fix bug\nkey=x\n")
+	assert.Eq(t, normalizeShell("10%\r100%\r\n"), "100%\n")
+}
+
 func TestNormalizeShell_RepeatedLines(t *testing.T) {
 	assert.Eq(t, normalizeShell("ok\nok\nok\nok"), "ok\n[repeated 3 more times]")
 }
