@@ -430,11 +430,12 @@ or `--local` shows the file as written.
 | `approve` | `never` | `never` \| `shell` \| `mutating` |
 | `max_turns` | 50 | model requests per user message before exit 4 |
 | `max_tool_output` | 32768 | bytes of tool output kept per call. Shell output is normalized first: ANSI escapes are stripped, `\r`-overwritten progress lines collapse to their final state, and runs of identical lines collapse to one line plus `[repeated N more times]`; output with none of these patterns is unchanged |
-| `elide_at` | 0.6 | fraction of the window at which old tool results are elided |
+| `elide_at` | 0.6 | fraction of the effective window (see `context_max_tokens`) at which old tool results are elided |
+| `context_max_tokens` | 256000 | the window elision and compaction measure against when the model's own window is bigger, so a 1M-token model still elides (from about 154k) and compacts (from about 240k); `0` uses the model's window. Windows at or under the cap are unaffected, and the context-full stop (exit 3) always uses the model's window. Each elision pass changes the prompt from the first elided result on, which costs that part of the provider's prompt cache; under the cap a pass waits for 25% of it to accumulate, so this happens at most once per ~64k tokens of growth |
 | `cached_token_weight` | 0.1 | share of a cached prompt token (as the provider reports `cached_tokens`) charged against `--max-tokens` and a background researcher's budget, above 0 and at most 1; 1 charges in full. Requests still reserve the full prompt first, so no cap is crossed |
 | `keep_tool_results` | 6 | most recent tool results never elided |
 | `redact_skip_paths` | — | comma-separated paths whose content is not redacted |
-| `compact_reserve_tokens` | 16384 | compact when the prompt passes window minus this (never below half the window) |
+| `compact_reserve_tokens` | 16384 | compact when the prompt passes the effective window (see `context_max_tokens`) minus this (never below half of it) |
 | `compact_keep_tokens` | 20000 | recent tokens kept verbatim when compacting |
 | `compact_model` | session's model | model that writes the summary |
 | `max_output_tokens` | 16000 | sent as `max_tokens` on every request; 0 omits it |

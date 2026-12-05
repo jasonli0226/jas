@@ -159,6 +159,22 @@ func TestKeys_CompactDefaults(t *testing.T) {
 	}
 }
 
+func TestKeys_ContextMaxTokens(t *testing.T) {
+	env := envOf(map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1"})
+	r, err := Resolve(nil, env, Layers{}).Build()
+	assert.NoErr(t, err)
+	assert.Eq(t, r.ContextMaxTokens, 256000)
+
+	env = envOf(map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1", "JAS_CONTEXT_MAX_TOKENS": "0"})
+	r, err = Resolve(nil, env, Layers{}).Build()
+	assert.NoErr(t, err)
+	assert.Eq(t, r.ContextMaxTokens, 0)
+
+	if _, err := (File{}).Set("context_max_tokens", "-1"); err == nil {
+		t.Fatal("context_max_tokens=-1 should be rejected")
+	}
+}
+
 func TestConfig_MaxOutputTokensDefault(t *testing.T) {
 	r, err := Resolve(nil, envOf(map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1"}), Layers{}).Build()
 	assert.NoErr(t, err)

@@ -15,11 +15,14 @@ const (
 	DefaultElideAt         = 0.6
 	DefaultKeepToolResults = 6
 
-	bytesPerToken  = 4
-	elidedPrefix   = "[elided: "
-	maxStubArg     = 80
-	elideHeadroom  = 0.1 // fraction of Window that must accumulate between passes
-	unknownToolTag = "?"
+	bytesPerToken = 4
+	elidedPrefix  = "[elided: "
+	maxStubArg    = 80
+	elideHeadroom = 0.1 // fraction of Window that must accumulate between passes
+	// elideCapHeadroom replaces elideHeadroom under a Cap below the window:
+	// passes come rarer, so the cached prefix is rewritten less often.
+	elideCapHeadroom = 0.25
+	unknownToolTag   = "?"
 
 	// skillFileName marks a read as loading a skill (agentskills.io).
 	skillFileName   = "SKILL.md"
@@ -40,6 +43,10 @@ type Budget struct {
 	Window  int
 	ElideAt float64 // fraction of Window that triggers elision
 	Keep    int     // most recent tool results always kept verbatim
+	// Cap, when positive and below Window, is the window elision and
+	// compaction measure against (context_max_tokens), so a 1M-token model
+	// still gets relief. The context-full check keeps the true Window.
+	Cap int
 	// Overhead is the estimated tokens of the system prompt and tool schemas.
 	// Count adds it only before an observation, whose reported prompt tokens
 	// already include it.
@@ -94,13 +101,22 @@ func PromptOverhead(system string, specs []providers.ToolSpec) int {
 	return n / bytesPerToken
 }
 
+// EffWindow is the window elision and compaction measure against:
+// min(Window, Cap) when Cap is set, else Window.
+func (b *Budget) EffWindow() int {
+	if b.Cap > 0 && b.Cap < b.Window {
+		return b.Cap
+	}
+	return b.Window
+}
+
 // WouldExceed reports whether msgs no longer fit in the window.
 func (b *Budget) WouldExceed(msgs []providers.Message) bool {
 	return b.Count(msgs) > b.Window
 }
 
 // MaybeElide returns msgs unchanged (and nil) while Count is below
-// ElideAt*Window or nothing is eligible. Otherwise it returns a new slice in
+// ElideAt*EffWindow or nothing is eligible. Otherwise it returns a new slice in
 // which every tool_result except the last Keep is replaced by a one-line stub.
 // Only tool_result Text changes, so the prefix before the first newly elided
 // result stays byte-identical.
@@ -108,9 +124,14 @@ func (b *Budget) MaybeElide(msgs []providers.Message) ([]providers.Message, *Eli
 	before := b.Count(msgs)
 	// Hysteresis: after a pass, wait for elideHeadroom of the window to
 	// accumulate so the cached prefix changes once per pass, not every turn.
-	trigger := b.ElideAt * float64(b.Window)
+	win := b.EffWindow()
+	headroom := elideHeadroom
+	if win < b.Window {
+		headroom = elideCapHeadroom
+	}
+	trigger := b.ElideAt * float64(win)
 	if b.lastAfter > 0 {
-		trigger = max(trigger, float64(b.lastAfter)+elideHeadroom*float64(b.Window))
+		trigger = max(trigger, float64(b.lastAfter)+headroom*float64(win))
 	}
 	if float64(before) < trigger {
 		return msgs, nil

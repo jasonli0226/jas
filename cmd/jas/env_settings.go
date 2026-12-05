@@ -137,7 +137,7 @@ func (e *env) window(model string) (int, bool) {
 // budget is a fresh context budget for model.
 func (e *env) budget(model string) *core.Budget {
 	w, _ := e.window(model)
-	return &core.Budget{Window: w, ElideAt: e.cfg.ElideAt, Keep: e.cfg.KeepToolResults}
+	return &core.Budget{Window: w, Cap: e.cfg.ContextMaxTokens, ElideAt: e.cfg.ElideAt, Keep: e.cfg.KeepToolResults}
 }
 
 // warnUnknownWindow prints jas run's notice when model's window is a guess.
