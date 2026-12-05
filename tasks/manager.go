@@ -54,15 +54,17 @@ const kindShell = "shell"
 
 // Task is a snapshot of one background task.
 type Task struct {
-	ID       int
-	Kind     string // "shell" | "research"
-	Label    string // the command or the prompt's first line, redacted
-	By       string // "agent" | "owner"
-	State    State
-	Started  time.Time
-	Ended    time.Time // zero while running
-	ExitCode *int
-	LogPath  string
+	ID         int
+	Kind       string // "shell" | "research"
+	Label      string // the command or the prompt's first line, redacted
+	By         string // "agent" | "owner"
+	State      State
+	Started    time.Time
+	Ended      time.Time // zero while running
+	ExitCode   *int
+	StopReason string // why it ended with no exit code (see finishState)
+	Outcome    string // done | failed | unconfirmed
+	LogPath    string
 }
 
 // Config wires a Manager to its session.
@@ -158,11 +160,16 @@ func (m *Manager) replayKnown(evs []core.TaskEvent) {
 			}
 		case core.EvTaskFinished:
 			j.State, j.ExitCode = State(ev.State), ev.ExitCode
+			j.StopReason, j.Outcome = ev.StopReason, ev.Outcome
+			if j.Outcome == "" { // an old log predates outcome
+				j.Outcome = core.OutcomeOf(ev.State, ev.ExitCode)
+			}
 		}
 	}
 	for id, j := range m.jobs {
 		if j.State == StateRunning {
 			j.State = StateStopped // the chat's close killed it
+			j.StopReason, j.Outcome = StopSessionEnded, core.OutcomeUnconfirmed
 		}
 		if j.ID == 0 {
 			j.ID = id
@@ -266,18 +273,20 @@ func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 	j.cancel()
 
 	t := m.snapshot(j)
-	t.State, t.ExitCode = finishState(code, runErr)
+	t.State, t.ExitCode, t.StopReason, t.Outcome = finishState(code, runErr)
 	t.Ended = m.now()
-	text := resultText(t, m.policy.OutputLimit(), m.redact)
+	text := resultText(t, m.policy.OutputLimit(), m.redact, pipefailHintFor(t, j.command))
 	// The state changes before task_finished is logged, so a UI rendering
 	// that event already sees the task as ended (Running, Get).
 	m.mu.Lock()
 	j.State, j.ExitCode, j.Ended = t.State, t.ExitCode, t.Ended
+	j.StopReason, j.Outcome = t.StopReason, t.Outcome
 	m.mu.Unlock()
 	// Best effort, like the other background appends: there is no caller to
 	// report to, and the result is still held and delivered.
 	_ = m.log.Append(core.EvTaskFinished, core.TaskFinished{
 		ID: t.ID, Kind: t.Kind, State: string(t.State), ExitCode: t.ExitCode,
+		StopReason: t.StopReason, Outcome: t.Outcome,
 		DurationMS: t.Ended.Sub(t.Started).Milliseconds(), Result: text,
 	})
 
@@ -288,20 +297,29 @@ func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 	m.mu.Unlock()
 }
 
-// finishState maps RunShell's outcome to a task state and exit code.
-func finishState(code int, err error) (State, *int) {
+// Task stop reasons: why a task ended with no exit code.
+const (
+	StopStopped      = "stopped-by-user"
+	StopTimeout      = "timeout"
+	StopSessionEnded = "session-ended"
+)
+
+// finishState maps RunShell's outcome to a task state, exit code, stop
+// reason and outcome. Outcome values are core's (done | failed |
+// unconfirmed).
+func finishState(code int, err error) (State, *int, string, string) {
 	var exitErr *exec.ExitError
 	switch {
 	case err == nil:
-		return StateDone, &code
+		return StateDone, &code, "", core.OutcomeDone
 	case errors.Is(err, context.DeadlineExceeded):
-		return StateTimedOut, nil
+		return StateTimedOut, nil, StopTimeout, core.OutcomeFailed
 	case errors.Is(err, context.Canceled):
-		return StateStopped, nil
+		return StateStopped, nil, StopStopped, core.OutcomeUnconfirmed
 	case errors.As(err, &exitErr):
-		return StateFailed, &code
+		return StateFailed, &code, "", core.OutcomeFailed
 	default:
-		return StateFailed, nil
+		return StateFailed, nil, "", core.OutcomeFailed
 	}
 }
 

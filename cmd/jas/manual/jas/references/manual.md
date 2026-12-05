@@ -306,6 +306,11 @@ shows a log's tail, redacted. The transcript prints `▸ shell#1 started: <cmd>`
 `✗ timed out`, plus `(task #1 result sent to the agent)` when the result
 reaches the agent. The status line counts running tasks (`· 2 tasks`).
 
+A shell command that pipes (`cmd1 | cmd2`) reports the last pipeline
+command's exit status, so an earlier failure can be masked; when such a
+command still exits 0, the result carries an advisory line suggesting
+`set -o pipefail` (a plain text scan — a pipe inside quotes may hint too).
+
 A finished task's result (state, exit code, output tail) goes to the agent
 once: after the next tool results in the current turn, or else in front of
 your next message. When it finishes while the chat is idle, the
@@ -1030,7 +1035,7 @@ one bumps `v`.
 | `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); only when someone was asked, not for calls the approve level or a standing grant lets through |
 | `tool_result` | call_id, tool, status (`ok` \| `error` \| `denied` \| `cancelled` \| `interrupted` \| `not_run`), output; optional diff, unchanged (a repeated `read` answered with a note) |
 | `elided` | count, tokens_before, tokens_after |
-| `turn_ended` | status, exit_code, reason, turns, prompt_tokens, completion_tokens |
+| `turn_ended` | status, exit_code, reason, turns, prompt_tokens, completion_tokens, prompt_tokens_last |
 | `model_changed` | model, provider, base_url |
 | `session_titled` | title |
 | `compaction` | summary, first_kept_id, tokens_before, tokens_after, usage |
@@ -1043,7 +1048,7 @@ one bumps `v`.
 | `injected` | text added to a tool-results message: finished background task results in the chat (tasks: their ids); older builds' farm wrote it too |
 | `shell_ran` | your `!` / `!!` command finished: command, output, exit code, error, cancelled, truncated, local (`!!`) |
 | `task_started` | a background task began (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), label (the command or the prompt's first line, redacted), by (`agent` \| `owner`), log (log or report file path) |
-| `task_finished` | a background task ended (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code, duration_ms, reason (why a researcher failed, e.g. `tokens`), in_tokens and out_tokens (a researcher's token use), result (the text handed to the agent) |
+| `task_finished` | a background task ended (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code (always present, `null` when the task ended without one), stop_reason (`stopped-by-user` \| `timeout` \| `session-ended`, only when there is no exit code), outcome (`done` \| `failed` \| `unconfirmed` — whether the task reached a confirmed result), duration_ms, reason (why a researcher failed, e.g. `tokens`), in_tokens and out_tokens (a researcher's token use), result (the text handed to the agent) |
 | `task_delivered` | a finished task's result reached the agent (chat only, never in `jas run`): task_id, via (`inject` \| `message`) |
 | `budget_stop` | reason (`tokens` \| `timeout`); for tokens: pool, limit, used (cached prompt tokens at `cached_token_weight`; raw counts are on `usage`), want |
 | `wrap_up` | reason (`turn_cap` \| `tokens`), max_tokens: `--wrap-up` asked for the final answer at the turn cap, or before the token cap leaves less than one output cap; a cut-off `tokens` reply ends at the token cap (exit 7) |

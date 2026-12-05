@@ -245,7 +245,16 @@ reply with no tool calls that ends on `length` was cut off at
 each provider response.
 
 **`turn_ended`** — `status`, `exit_code`, `reason`, `turns` (model requests
-in this user message), `prompt_tokens`, `completion_tokens`.
+in this user message), `prompt_tokens`, `completion_tokens`,
+`prompt_tokens_last`.
+
+`prompt_tokens` and `completion_tokens` are **sums over the turn's model
+requests** (a turn with tool calls makes several), not one request's
+numbers. `prompt_tokens_last` is the last request that returned usage —
+the turn's real context cost at its end; `0` when no request did. To ask
+"what did this turn cost", read `prompt_tokens_last`; to ask "how much
+work did this turn do in total", read the sums. `session_ended`'s tokens
+are session-wide sums.
 
 `status` values (both `turn_ended` and `session_ended`): `ok`,
 `context_full`, `turn_cap`, `approval_needed`, `interrupted`, `failed`,
@@ -297,8 +306,12 @@ event header's.
 
 **`task_finished`** — a background task ended. `task_id`, `kind` (`shell`
 or `research`), `state` (`done`, `failed`, `stopped` or `timed_out`),
-`duration_ms`, `result` (the text handed to the agent); optional
-`exit_code` (shell), `reason` (why a researcher failed: its session's
+`exit_code` (always present; `null` when the task ended without one —
+stopped or timed out), `stop_reason` (`stopped-by-user`, `timeout` or
+`session-ended`; only when there is no exit code), `outcome` (`done`,
+`failed` or `unconfirmed` — whether the task reached a confirmed result;
+state carries success/failure), `duration_ms`, `result` (the text handed
+to the agent); optional `reason` (why a researcher failed: its session's
 free-text stop reason, e.g. `tokens`), `in_tokens` and `out_tokens` (a researcher's prompt and
 completion tokens). Chat only. A researcher's own events are in
 `tasks/<n>.events.jsonl` next to the session's file, in this same format;

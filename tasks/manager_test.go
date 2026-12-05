@@ -3,6 +3,7 @@
 package tasks
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
 type event struct {
@@ -140,6 +142,49 @@ func TestManager_ShellDone(t *testing.T) {
 	assert.Eq(t, len(ids), 0)
 }
 
+func TestManager_PipefailHint(t *testing.T) {
+	m, log := newManager(t)
+	_, err := m.StartShell("echo hi | grep hi", 0, "agent") // quoted-pipe false positive is accepted; see pipefailHintFor
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	fin := finished(t, log, 0)
+	assert.Contains(t, fin.Result, "set -o pipefail")
+	text, _ := m.Deliver("message")
+	assert.Contains(t, text, "set -o pipefail")
+}
+
+func TestManager_NoPipefailHintWithoutPipe(t *testing.T) {
+	m, log := newManager(t)
+	_, err := m.StartShell("echo hi", 0, "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	fin := finished(t, log, 0)
+	assert.NotContains(t, fin.Result, "set -o pipefail")
+}
+
+func TestManager_NoPipefailHintOnFailure(t *testing.T) {
+	m, log := newManager(t)
+	_, err := m.StartShell("echo hi | grep nope", 0, "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	fin := finished(t, log, 0)
+	assert.Eq(t, fin.State, "failed")
+	assert.NotContains(t, fin.Result, "set -o pipefail")
+}
+
+func TestManager_NoPipefailHintForResearch(t *testing.T) {
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "findings | with pipe"}}}}
+	m, log := researchManager(t, f)
+	_, err := m.StartResearch("a | b", "owner")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	for _, e := range log.all() { // a researcher's label may contain a pipe
+		if e.typ == core.EvTaskFinished {
+			assert.NotContains(t, e.data.(core.TaskFinished).Result, "set -o pipefail")
+		}
+	}
+}
+
 func TestManager_ExitCode(t *testing.T) {
 	m, log := newManager(t)
 	_, err := m.StartShell("exit 3", 0, "owner")
@@ -149,6 +194,107 @@ func TestManager_ExitCode(t *testing.T) {
 	assert.Eq(t, fin.State, "failed")
 	assert.Eq(t, *fin.ExitCode, 3)
 	assert.Contains(t, fin.Result, "failed · exit 3")
+}
+
+// Every task_finished carries the same shape: exit_code (null when there
+// is none), outcome, and a stop_reason for the no-exit states (#314).
+func TestManager_FinishShape(t *testing.T) {
+	m, log := newManager(t)
+	task, err := m.StartShell("echo hi", 0, "owner") // done
+	assert.NoErr(t, err)
+	_, err = m.StartShell("exit 3", 0, "owner") // failed
+	assert.NoErr(t, err)
+	_, err = m.StartShell("sleep 5", 50*time.Millisecond, "owner") // timed_out
+	assert.NoErr(t, err)
+	stopTask, err := m.StartShell("sleep 300", 0, "owner") // stopped
+	assert.NoErr(t, err)
+	assert.NoErr(t, m.Stop(stopTask.ID))
+	waitIdle(t, m, 5*time.Second)
+
+	// Finishes race, so pick each event by task id, not by position.
+	byID := map[int]core.TaskFinished{}
+	for _, e := range log.of(core.EvTaskFinished) {
+		f := e.(core.TaskFinished)
+		byID[f.ID] = f
+	}
+	done := byID[task.ID]
+	assert.Eq(t, done.Outcome, core.OutcomeDone)
+	assert.Eq(t, done.StopReason, "")
+	failed := byID[task.ID+1]
+	assert.Eq(t, failed.Outcome, core.OutcomeFailed)
+	assert.Eq(t, failed.ExitCode == nil, false)
+	timed := byID[task.ID+2]
+	assert.Eq(t, timed.State, "timed_out")
+	assert.Eq(t, timed.ExitCode == nil, true)
+	assert.Eq(t, timed.StopReason, StopTimeout)
+	assert.Eq(t, timed.Outcome, core.OutcomeFailed)
+	stopped := byID[stopTask.ID]
+	assert.Eq(t, stopped.State, "stopped")
+	assert.Eq(t, stopped.ExitCode == nil, true)
+	assert.Eq(t, stopped.StopReason, StopStopped)
+	assert.Eq(t, stopped.Outcome, core.OutcomeUnconfirmed)
+
+	// The wire shape: exit_code present (null), not omitted.
+	b, err := json.Marshal(stopped)
+	assert.NoErr(t, err)
+	assert.Contains(t, string(b), `"exit_code":null`)
+	assert.Contains(t, string(b), `"outcome":"unconfirmed"`)
+}
+
+// A stopped task's snapshot and its result text say why there is no exit.
+// A researcher's task_finished carries the same shape as a shell's (#314).
+func TestManager_ResearchFinishShape(t *testing.T) {
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "findings"}}}}
+	m, log := researchManager(t, f)
+	task, err := m.StartResearch("look", "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	byID := map[int]core.TaskFinished{}
+	for _, e := range log.of(core.EvTaskFinished) {
+		fin := e.(core.TaskFinished)
+		byID[fin.ID] = fin
+	}
+	fin := byID[task.ID]
+	assert.Eq(t, fin.State, "done")
+	assert.Eq(t, fin.Outcome, core.OutcomeDone)
+	assert.Eq(t, fin.StopReason, "")
+	assert.Eq(t, fin.ExitCode == nil, true) // a researcher has no shell exit
+	b, err := json.Marshal(fin)
+	assert.NoErr(t, err)
+	assert.Contains(t, string(b), `"outcome":"done"`)
+}
+
+// A stopped researcher's event says why, like a stopped shell's.
+func TestManager_ResearchStoppedShape(t *testing.T) {
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "waiting"}}}}
+	m, log := researchManager(t, f)
+	task, err := m.StartResearch("look", "agent")
+	assert.NoErr(t, err)
+	assert.NoErr(t, m.Stop(task.ID))
+	waitIdle(t, m, 5*time.Second)
+	for _, e := range log.of(core.EvTaskFinished) {
+		fin := e.(core.TaskFinished)
+		if fin.ID != task.ID {
+			continue
+		}
+		assert.Eq(t, fin.State, "stopped")
+		assert.Eq(t, fin.Outcome, core.OutcomeUnconfirmed)
+		assert.Eq(t, fin.StopReason, StopStopped)
+	}
+}
+
+func TestManager_StoppedResultSaysWhy(t *testing.T) {
+	m, _ := newManager(t)
+	task, err := m.StartShell("sleep 300", 0, "owner")
+	assert.NoErr(t, err)
+	assert.NoErr(t, m.Stop(task.ID))
+	waitIdle(t, m, 5*time.Second)
+	got, ok := m.Get(task.ID)
+	assert.Eq(t, ok, true)
+	assert.Eq(t, got.StopReason, StopStopped)
+	assert.Eq(t, got.Outcome, core.OutcomeUnconfirmed)
+	text, _ := m.Deliver("message")
+	assert.Contains(t, text, "stopped")
 }
 
 func TestManager_Timeout(t *testing.T) {

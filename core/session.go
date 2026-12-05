@@ -91,10 +91,11 @@ type Session struct {
 
 // msgState is the per-user-message part of a Send.
 type msgState struct {
-	turns  int
-	usage  providers.Usage
-	final  string
-	finish string // finish_reason of the latest reply
+	turns      int
+	usage      providers.Usage // the sum over the turn's LLM calls
+	lastPrompt int             // the last usage-bearing request's prompt tokens (#315)
+	final      string
+	finish     string // finish_reason of the latest reply
 }
 
 // NewSession starts a session and writes session_started.
@@ -242,6 +243,7 @@ func (s *Session) endTurn(m *msgState, status string, code int, reason string) T
 	s.note(s.c.Log.AppendSync(EvTurnEnded, map[string]any{
 		"status": status, "exit_code": code, "reason": reason, "turns": m.turns,
 		"prompt_tokens": m.usage.PromptTokens, "completion_tokens": m.usage.CompletionTokens,
+		"prompt_tokens_last": m.lastPrompt, // the last request's prompt size (#315)
 	}))
 	if code == ExitOK && s.logErr != nil { // only turn_ended itself failed
 		status, code, reason = endFailed, ExitFailure, "event log failure"
