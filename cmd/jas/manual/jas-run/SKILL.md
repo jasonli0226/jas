@@ -45,7 +45,8 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
 - Budgets: `--max-turns N`, `--max-tokens N`, `--timeout D` (e.g.
   `30m`). Hitting a budget stops the run with exit 7 (or 4 at the turn
   cap).
-- `--wrap-up` asks for a final answer when a cap approaches, instead of
+- `--wrap-up` asks for a final answer when a cap approaches — including
+  holding back a time reserve before `--timeout` expires — instead of
   stopping mid-work; `--compact` summarizes old history when the context
   fills; `--no-check` skips the end-of-run project check.
 - Model and config come from `~/.jas/config.json`; override with

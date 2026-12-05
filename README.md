@@ -322,10 +322,9 @@ Docker: mount only the project, e.g.
 
 ## Benchmarks
 
-`make bench` measures cold start and runs three fixed tasks against a fixture
-repo; `BENCH_AGENT=pi make bench` does the same for pi. Results, jas vs pi on
-the same model, are in [docs/benchmarks.md](docs/benchmarks.md).
-`make perf` runs the gated cold-start test (`JAS_PERF_TESTS=1`).
+`make bench` runs the cold-start check (`bench/coldstart.sh`); it makes no
+model calls and needs no API key. `make perf` runs the gated cold-start test
+(`JAS_PERF_TESTS=1`).
 
 ## Demo
 

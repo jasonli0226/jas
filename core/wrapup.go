@@ -1,9 +1,11 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/providers"
 )
@@ -17,6 +19,7 @@ import (
 const (
 	wrapTurnCap = "turn_cap"
 	wrapTokens  = "tokens"
+	wrapTimeout = "timeout"
 )
 
 // minWrapOutput is the least output room a token-cap wrap-up needs; with
@@ -27,6 +30,8 @@ const (
 	wrapNoteTurns = "You have reached the turn limit for this run. Do not call tools. " +
 		"Give your final answer now, from what you have gathered so far, in the format you were asked for."
 	wrapNoteTokens = "You have nearly used the token budget for this run. Do not call tools. " +
+		"Give your final answer now, from what you have gathered so far, in the format you were asked for."
+	wrapNoteTimeout = "You are nearly out of time for this run. Do not call tools. " +
 		"Give your final answer now, from what you have gathered so far, in the format you were asked for."
 )
 
@@ -40,6 +45,9 @@ type wrapUp struct {
 func (w *wrapUp) note() string {
 	if w.reason == wrapTokens {
 		return wrapNoteTokens
+	}
+	if w.reason == wrapTimeout {
+		return wrapNoteTimeout
 	}
 	return wrapNoteTurns
 }
@@ -83,6 +91,25 @@ func (s *Session) earlyWrapUp() *wrapUp {
 	return tokenWrap(be, est-s.outputCap())
 }
 
+// timeWrapUp makes the next request the wrap-up once the time left before
+// the run's wall-clock cap (c.Timeout, the caller's --timeout) drops below
+// wrapTimeReserve, so the deadline cuts off the answer itself, not work the
+// answer depends on (#204). nil when WrapUp is off, the deadline has already
+// passed (the ordinary timeout path ends the run) or there is time left.
+func (s *Session) timeWrapUp(ctx context.Context) *wrapUp {
+	if !s.c.WrapUp || s.c.Timeout <= 0 {
+		return nil
+	}
+	d, ok := ctx.Deadline() // WithTimeout sets it; the caller's ctx may not
+	if !ok {
+		return nil
+	}
+	if left := time.Until(d); left > timeReserve(s.c.Timeout) {
+		return nil
+	}
+	return &wrapUp{reason: wrapTimeout}
+}
+
 // tokenWrap is the token wrap-up for cap be and a request whose prompt is
 // about prompt tokens, or nil when the room left is under minWrapOutput.
 func tokenWrap(be *BudgetError, prompt int) *wrapUp {
@@ -105,6 +132,22 @@ func (s *Session) wrapReserve() int {
 // defaultWrapReserve is wrapReserve without an output cap; reasoning models
 // can spend tens of thousands of tokens before the answer.
 const defaultWrapReserve = 32000
+
+// wrapTimeReserve is the least time a run with --wrap-up holds back for the
+// final answer, and the reserve otherwise: 10% of --timeout with a 30s
+// floor, matching the slow requests a reasoning model takes. A wrap-up
+// reply that overruns it is still cut off by the deadline as today.
+const wrapTimeReserve = 30 * time.Second
+
+// timeReserve is the wrap-up's time reserve: 10% of the run's timeout, at
+// least wrapTimeReserve.
+func timeReserve(timeout time.Duration) time.Duration {
+	r := timeout / 10
+	if r < wrapTimeReserve {
+		r = wrapTimeReserve
+	}
+	return r
+}
 
 // wrapNoteSlack covers the estimate's rounding of the note's message.
 const wrapNoteSlack = 16

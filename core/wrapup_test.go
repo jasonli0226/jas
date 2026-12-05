@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -135,6 +136,40 @@ func TestRun_NoEarlyWrapUpWithRoom(t *testing.T) {
 	_, err := core.Run(context.Background(), r.cfg)
 	assert.NoErr(t, err)
 	assert.Eq(t, r.prov.Requests[0].ToolChoice, "")
+	assert.Eq(t, len(eventsOf(r.events(t), "wrap_up")), 0)
+}
+
+// With --wrap-up and --timeout, once the time left drops below the reserve
+// the run makes its last request the wrap-up, so the deadline cuts off an
+// answer, not work the answer depends on (#204).
+func TestRun_WrapUpBeforeTimeout(t *testing.T) {
+	// Two ordinary turns' worth of scripted answers; the first request must
+	// already be the wrap-up because the deadline leaves no reserve.
+	r := newRig(t, []fake.Turn{{Text: "the answer"}, {Text: "never"}})
+	r.cfg.WrapUp = true
+	r.cfg.Timeout = 100 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	sum, err := core.Run(ctx, r.cfg)
+	assert.NoErr(t, err)
+	assert.Eq(t, sum.Final, "the answer")
+	req := r.prov.Requests[0]
+	assert.Eq(t, req.ToolChoice, "none")
+	assert.Contains(t, lastText(req.Messages), "time")
+	wraps := eventsOf(r.events(t), "wrap_up")
+	assert.Eq(t, len(wraps), 1)
+	assert.Eq(t, wraps[0]["reason"], "timeout")
+	ended := lastEnded(t, r.events(t))
+	assert.Eq(t, ended["status"], "ok")
+}
+
+// Without --wrap-up the timeout still ends the run as before.
+func TestRun_NoTimeoutWrapUpWithoutWrapUp(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Block: true}})
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, err := core.Run(ctx, r.cfg)
+	assert.Eq(t, exitCode(t, err), core.ExitBudget)
 	assert.Eq(t, len(eventsOf(r.events(t), "wrap_up")), 0)
 }
 

@@ -43,6 +43,9 @@ func (s *Session) turn(ctx context.Context, m *msgState) (done bool, status stri
 	if w == nil {
 		w = s.earlyWrapUp()
 	}
+	if w == nil {
+		w = s.timeWrapUp(ctx)
+	}
 	msg, uses, err := s.request(ctx, m, w)
 	if tw := s.tokenWrapUp(err); w == nil && tw != nil {
 		w = tw

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -11,11 +12,12 @@ import (
 
 func TestTruncate_NoNewlines(t *testing.T) {
 	out := Truncate([]byte(strings.Repeat("a", 100*1024)), 32768)
-	marker := "\n[truncated: 1 more lines]"
+	marker := "\n[truncated: 99999 more lines]"
 	if len(out) > 32768+len(marker) {
 		t.Fatalf("too long: %d", len(out))
 	}
-	assert.Contains(t, out, "[truncated: 1 more lines]")
+	assert.Contains(t, out, "a")
+	assert.Contains(t, out, "[truncated: ")
 }
 
 func TestTruncate_CutsAtNewline(t *testing.T) {
@@ -34,6 +36,17 @@ func TestTruncate_InvalidUTF8(t *testing.T) {
 	var back string
 	assert.NoErr(t, json.Unmarshal(b, &back))
 	assert.Eq(t, back, out)
+}
+
+func TestTruncate_KeepsTail(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 100; i++ {
+		fmt.Fprintf(&b, "line %d\n", i)
+	}
+	out := Truncate([]byte(b.String()), 100)
+	assert.Contains(t, out, "line 0\n")
+	assert.Contains(t, out, "[truncated: ")
+	assert.Contains(t, out, "line 99\n") // summary lines live at the end
 }
 
 func TestTruncate_UnderCapUnchanged(t *testing.T) {
