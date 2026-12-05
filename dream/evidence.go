@@ -315,6 +315,3 @@ func (d *digester) collectCall(ev evLine, calls map[string]*callInfo, order *[]s
 		}
 	}
 }
-
-// quote redacts s, trims it to ItemTrim bytes with a marker, and quotes it so
-// quoted text cannot pass for digest structure.

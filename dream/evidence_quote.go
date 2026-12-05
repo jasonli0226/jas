@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 )
 
+// quote redacts s, trims it to ItemTrim bytes with a marker, and quotes it so
+// quoted text cannot pass for digest structure.
 func (d *digester) quote(sd *sessionDigest, s string, tail bool) string {
 	if sd == nil {
 		sd = &sessionDigest{} // header-level strings are not counted

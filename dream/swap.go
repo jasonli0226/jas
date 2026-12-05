@@ -9,6 +9,13 @@ import (
 	"strings"
 )
 
+// swap puts the tree at from in place at live and moves the store it
+// replaces to to, which must not exist. A missing from leaves live absent
+// (the store did not exist before the apply); a missing live leaves to
+// absent. A symlinked live keeps its link: the swap happens at the target.
+// Each failure leaves a complete store at live (the old one, unless the
+// error says otherwise and where each store is). A *leftoverError means the
+// swap took effect.
 func swap(ops fsOps, live, from, to, id string, tags swapTags) error {
 	if ok, err := pathExists(to); err != nil || ok {
 		if err != nil {

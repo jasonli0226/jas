@@ -6,6 +6,8 @@ import (
 	"strings"
 )
 
+// StaleError refuses an apply because the live store changed after the dream
+// started.
 type StaleError struct{ Paths []string }
 
 func (e *StaleError) Error() string {

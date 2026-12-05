@@ -29,8 +29,6 @@ var (
 	undoTags  = swapTags{stage: ".undo-", old: ".applied-"}
 )
 
-// StaleError refuses an apply because the live store changed after the dream
-// started.
 func lockDreams(dreamsDir string) (func() error, error) {
 	return core.LockPath(filepath.Join(dreamsDir, lockName))
 }
@@ -279,13 +277,7 @@ func Discard(dreamsDir string, m Meta) (Meta, error) {
 	return discarded, nil
 }
 
-// swap puts the tree at from in place at live and moves the store it
-// replaces to to, which must not exist. A missing from leaves live absent
-// (the store did not exist before the apply); a missing live leaves to
-// absent. A symlinked live keeps its link: the swap happens at the target.
-// Each failure leaves a complete store at live (the old one, unless the
-// error says otherwise and where each store is). A *leftoverError means the
-// swap took effect.
+// pathExists reports whether p exists (a symlink counts as existing).
 func pathExists(p string) (bool, error) {
 	_, err := os.Lstat(p)
 	if errors.Is(err, fs.ErrNotExist) {
