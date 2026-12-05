@@ -34,8 +34,6 @@ type File struct {
 	Providers map[string]ProviderEntry // providers.<name>.base_url
 }
 
-// UnmarshalJSON accepts string or numeric values for plain keys.
-
 func modelKey(key string) (name string, ok bool) {
 	if !strings.HasPrefix(key, modelsPrefix) || !strings.HasSuffix(key, contextWindow) {
 		return "", false
