@@ -51,6 +51,8 @@ type OpenAI struct {
 	// OnReject, when set, hears when the endpoint refuses the model id or
 	// the reasoning effort with HTTP 400; reason is the provider's message.
 	OnReject func(kind RejectKind, model, effort, reason string)
+	// PromptCache says when requests carry prompt cache markers.
+	PromptCache CacheMode
 
 	mu       sync.Mutex
 	noEffort map[[2]string]bool // model, effort pairs sent without the effort
@@ -133,7 +135,7 @@ func (o *OpenAI) post(ctx context.Context, req Request) (*http.Response, error) 
 }
 
 func (o *OpenAI) postOnce(ctx context.Context, req Request) (*http.Response, error) {
-	body, err := json.Marshal(encodeRequest(req, strings.Contains(o.BaseURL, "openrouter.ai")))
+	body, err := json.Marshal(encodeRequest(req, strings.Contains(o.BaseURL, "openrouter.ai"), o.PromptCache))
 	if err != nil {
 		return nil, fmt.Errorf("encode request: %w", err)
 	}
