@@ -119,8 +119,8 @@ func writeFileAtomic(path string, data []byte) error {
 // refusals of a model id or reasoning effort are recorded in the rejects
 // file and, when warn is set, warned about (the chat passes nil: stderr
 // would tear its inline screen).
-func newProvider(home, baseURL, key string, redact func(string) string, warn func(string)) *providers.OpenAI {
-	p := &providers.OpenAI{BaseURL: baseURL, APIKey: key, IdleTimeout: sseIdleTimeout}
+func newProvider(home, baseURL, key string, cache providers.CacheMode, redact func(string) string, warn func(string)) *providers.OpenAI {
+	p := &providers.OpenAI{BaseURL: baseURL, APIKey: key, IdleTimeout: sseIdleTimeout, PromptCache: cache}
 	prefix := rejectKey(baseURL) + " "
 	for k := range loadRejects(home, time.Now()).Efforts {
 		if model, effort, ok := strings.Cut(strings.TrimPrefix(k, prefix), " "); ok && strings.HasPrefix(k, prefix) {

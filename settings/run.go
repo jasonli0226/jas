@@ -31,6 +31,7 @@ type Run struct {
 	MaxOutputTokens   int      // sent as max_tokens on every model request
 	ReasoningEffort   string   // "" = omit; off|low|medium|high caps a reasoning model's thinking
 	Hints             bool     // one-time chat tips that teach a command when it would help
+	PromptCache       string   // auto|on|off: when requests carry prompt cache markers
 	ScenarioCheck     string   // off|turn: the chat runs the scenario check after a turn that changed files
 	AutoContinue      string   // ask|auto|never: the chat's move when a background task finishes while it is idle
 	WebTools          bool     // enable web_fetch + web_search
@@ -93,6 +94,7 @@ func (e Effective) Build() (Run, error) {
 	r.MaxOutputTokens, _ = strconv.Atoi(e["max_output_tokens"].Raw)
 	r.ReasoningEffort = e["reasoning_effort"].Raw
 	r.Hints = e["hints"].Raw != "false"
+	r.PromptCache = cmp.Or(e["prompt_cache"].Raw, "auto")
 	r.ScenarioCheck = e["scenario_check"].Raw
 	r.AutoContinue = cmp.Or(e["auto_continue_tasks"].Raw, "ask")
 	for _, p := range strings.Split(e["redact_skip_paths"].Raw, ",") {

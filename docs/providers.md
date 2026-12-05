@@ -190,6 +190,28 @@ Sources: [OpenRouter reasoning tokens](https://openrouter.ai/docs/use-cases/reas
 [ollama OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility),
 [vLLM reasoning outputs](https://docs.vllm.ai/en/latest/features/reasoning_outputs/).
 
+## Prompt caching
+
+jas keeps the prompt prefix (tools, system prompt, skill catalog,
+`AGENTS.md`, earlier history) byte-stable between requests so providers can
+cache it. Providers with automatic caching, such as OpenAI and DeepSeek,
+need nothing from jas. Anthropic models cache nothing unless the
+request marks where the cached prefix ends, so the `prompt_cache` setting
+adds `cache_control: {"type": "ephemeral"}` markers on the system prompt and
+the last two messages (3 of Anthropic's 4 allowed):
+
+| Value | Marks |
+|---|---|
+| `auto` (default) | Claude models (`anthropic/` or `claude` in the id) on any endpoint; Gemini models only on OpenRouter, since Google's own endpoint may refuse the field |
+| `on` | every model; for a proxy such as LiteLLM serving Claude under another name |
+| `off` | none |
+
+A marked message's `content` is sent as a list of text parts instead of a
+string; every other request is unchanged. Cache hits show as `cached_tokens`
+in `usage` events and count at `cached_token_weight` against `--max-tokens`.
+
+Source: [OpenRouter prompt caching](https://openrouter.ai/docs/features/prompt-caching).
+
 ## What makes an endpoint work
 
 An endpoint works with jas if it:

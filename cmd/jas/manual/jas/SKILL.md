@@ -86,7 +86,7 @@ show it.
 Layers, highest first: flag > `JAS_<KEY>` env > local > project > profile >
 global > default. Keys: `profile`, `provider`, `model`, `base_url`, `approve`,
 `max_turns`, `max_tool_output`, `max_output_tokens`, `reasoning_effort`,
-`elide_at`, `context_max_tokens`, `keep_tool_results`, `cached_token_weight`, `redact_skip_paths`,
+`prompt_cache` (`auto` | `on` | `off`: cache markers for Claude, or Gemini on OpenRouter), `elide_at`, `context_max_tokens`, `keep_tool_results`, `cached_token_weight`, `redact_skip_paths`,
 `compact_reserve_tokens`, `compact_keep_tokens`, `compact_model`, `memory`,
 `web_tools`, `search_base_url`, `hints`, `scenario_check`
 (`off` | `turn`: the chat checks after a turn that changed files),

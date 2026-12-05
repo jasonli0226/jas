@@ -328,6 +328,30 @@ func TestAutoContinueTasks(t *testing.T) {
 	}
 }
 
+func TestPromptCache_DefaultsBuildValidate(t *testing.T) {
+	r, err := Resolve(nil, envOf(map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1"}), Layers{}).Build()
+	assert.NoErr(t, err)
+	assert.Eq(t, r.PromptCache, "auto") // the default
+
+	r, err = Resolve(nil, envOf(map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1", "JAS_PROMPT_CACHE": "off"}), Layers{}).Build()
+	assert.NoErr(t, err)
+	assert.Eq(t, r.PromptCache, "off")
+
+	if _, err := (File{}).Set("prompt_cache", "yes"); err == nil {
+		t.Fatal("prompt_cache=yes should fail")
+	}
+	k, ok := LookupKey("prompt_cache")
+	if !ok {
+		t.Fatal("no key prompt_cache")
+	}
+	assert.Eq(t, k.Flag, false)
+	for _, v := range []string{"auto", "on", "off"} {
+		if err := k.Validate(v); err != nil {
+			t.Fatalf("prompt_cache=%s: %v", v, err)
+		}
+	}
+}
+
 func TestReasoningEffort_DefaultsBuildValidate(t *testing.T) {
 	r, err := Resolve(nil, envOf(map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1"}), Layers{}).Build()
 	assert.NoErr(t, err)

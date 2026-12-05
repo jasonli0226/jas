@@ -32,7 +32,7 @@ func (b *chatBackend) provider(name, baseURL string) (providers.Provider, error)
 	if err != nil {
 		return nil, err
 	}
-	return newProvider(b.e.home, baseURL, key, b.e.red.Redact, nil), nil
+	return newProvider(b.e.home, baseURL, key, providers.CacheMode(b.e.cfg.PromptCache), b.e.red.Redact, nil), nil
 }
 
 // NewSession starts a session in a new directory under <home>/sessions.
