@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jasonli0226/jas-agent/core"
@@ -123,4 +124,37 @@ func lastBytes(s string, n int) string {
 		i++
 	}
 	return s[i:]
+}
+
+// researchResult is what Deliver hands the agent for a finished researcher:
+// a header line, the untrusted-data note, then the report (already
+// redacted, as written to its file) cut to limit bytes. A cut names the
+// byte offset in the report file where task_output reads on.
+//
+//	[background task #2 finished: research `map the auth flow` · done · 41s]
+//	[… rest in task_output 2 from offset 32768]
+func researchResult(t Task, reason, report string, writeErr error, limit int, redact func(string) string) string {
+	head := fmt.Sprintf("[background task #%d finished: %s `%s` · %s", t.ID, t.Kind, core.Sanitize(redact(t.Label)), t.State)
+	if reason != "" {
+		head += " · " + core.Sanitize(redact(reason))
+	}
+	head += " · " + formatDuration(t.Ended.Sub(t.Started)) + "]"
+	if writeErr != nil {
+		head += "\n[could not write the report: " + core.Sanitize(redact(writeErr.Error())) + "]"
+	}
+	body := "\n" + UntrustedNote
+	lead := len(report) - len(strings.TrimLeftFunc(report, unicode.IsSpace))
+	report = strings.TrimSpace(report)
+	if report == "" {
+		return head + body + "\n(no report)"
+	}
+	if len(report) > limit {
+		n := limit
+		for n > 0 && !utf8.RuneStart(report[n]) {
+			n--
+		}
+		report = report[:n]
+		head += fmt.Sprintf("\n[… rest in task_output %d from offset %d]", t.ID, lead+n)
+	}
+	return head + body + "\n" + core.SanitizeText(report)
 }
