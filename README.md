@@ -275,7 +275,8 @@ not shipped yet.
 `--approve never|shell|mutating` (or `jas config set approve`) gates tool
 calls: `never` (default) asks nothing, `shell` asks before every `shell`
 call, `mutating` also before `write` and `edit`. In the chat, answering
-`always` grants matching calls until jas quits. With no terminal, a gated
+`always` grants matching calls until jas quits; the prompt offers it only
+for calls that can keep a grant. With no terminal, a gated
 call exits 5. `jas run` exits 0 on a final answer and non-zero for usage
 errors, a full context, the turn cap, budgets and interrupts.
 

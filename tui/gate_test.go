@@ -94,6 +94,37 @@ func TestGate_AlwaysOnNonSimpleCommandAllowsOnce(t *testing.T) {
 	assert.Eq(t, len(g.Grants().List()), 0)
 }
 
+// The prompt offers always only when the answer can keep a grant (#320).
+func TestGate_PromptOffersAlwaysOnlyWhenKept(t *testing.T) {
+	shell, write := toolNamed(t, "shell"), toolNamed(t, "write")
+	skillArgs := json.RawMessage(`{"path":"~/.jas/profiles/ds/skills/x/SKILL.md","content":"x"}`)
+	cases := []struct {
+		tool   core.Tool
+		args   json.RawMessage
+		always bool
+	}{
+		{shell, shellArgs("go test ./..."), true},
+		{shell, shellArgs("go test | tee x"), false},
+		{shell, shellArgs("make"), false},
+		{write, json.RawMessage(`{"path":"a","content":"x"}`), true},
+		{core.AskAlways(write), skillArgs, false},
+		{core.AskAlwaysSkill(write, "/home/u/.jas/profiles/ds/skills/x"), skillArgs, true},
+	}
+	for _, c := range cases {
+		g, msgs := newRecordingGate(core.AllMutating)
+		res := allowAsync(context.Background(), g, c.tool, c.args)
+		a := nextApproval(t, msgs)
+		assert.Eq(t, a.always, c.always)
+		if c.always {
+			assert.Eq(t, strings.HasSuffix(a.prompt, "? [y/N/always]"), true)
+		} else {
+			assert.Eq(t, strings.HasSuffix(a.prompt, "? [y/N]"), true)
+		}
+		a.reply <- "n"
+		<-res
+	}
+}
+
 func TestGate_Replies(t *testing.T) {
 	cases := map[string]core.Decision{
 		"y": core.Granted, "YES": core.Granted, "n": core.Denied, "no": core.Denied,

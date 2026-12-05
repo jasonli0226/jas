@@ -17,7 +17,8 @@ const (
 	hintRestored = "restored"
 	hintTurnCap  = "turn_cap"
 	hintContext  = "context"
-	hintApproval = "approval"
+	hintApproval = "approval"      // first prompt that offers always
+	hintOnce     = "approval_once" // first prompt without always (#320)
 	hintDenials  = "denials"
 	hintExpand   = "expand"
 	hintWindow   = "window"
