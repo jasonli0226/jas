@@ -16,6 +16,7 @@ import (
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
 type event struct {
@@ -138,6 +139,49 @@ func TestManager_ShellDone(t *testing.T) {
 	text, ids = m.Deliver("message")
 	assert.Eq(t, text, "")
 	assert.Eq(t, len(ids), 0)
+}
+
+func TestManager_PipefailHint(t *testing.T) {
+	m, log := newManager(t)
+	_, err := m.StartShell("echo hi | grep hi", 0, "agent") // quoted-pipe false positive is accepted; see pipefailHintFor
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	fin := finished(t, log, 0)
+	assert.Contains(t, fin.Result, "set -o pipefail")
+	text, _ := m.Deliver("message")
+	assert.Contains(t, text, "set -o pipefail")
+}
+
+func TestManager_NoPipefailHintWithoutPipe(t *testing.T) {
+	m, log := newManager(t)
+	_, err := m.StartShell("echo hi", 0, "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	fin := finished(t, log, 0)
+	assert.NotContains(t, fin.Result, "set -o pipefail")
+}
+
+func TestManager_NoPipefailHintOnFailure(t *testing.T) {
+	m, log := newManager(t)
+	_, err := m.StartShell("echo hi | grep nope", 0, "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	fin := finished(t, log, 0)
+	assert.Eq(t, fin.State, "failed")
+	assert.NotContains(t, fin.Result, "set -o pipefail")
+}
+
+func TestManager_NoPipefailHintForResearch(t *testing.T) {
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "findings | with pipe"}}}}
+	m, log := researchManager(t, f)
+	_, err := m.StartResearch("a | b", "owner")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	for _, e := range log.all() { // a researcher's label may contain a pipe
+		if e.typ == core.EvTaskFinished {
+			assert.NotContains(t, e.data.(core.TaskFinished).Result, "set -o pipefail")
+		}
+	}
 }
 
 func TestManager_ExitCode(t *testing.T) {

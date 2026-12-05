@@ -307,6 +307,12 @@ shows a log's tail, redacted. The transcript prints `▸ shell#1 started: <cmd>`
 reaches the agent. The status line counts running tasks (`· 2 tasks`).
 
 A finished task's result (state, exit code, output tail) goes to the agent
+once. A shell command that pipes (`cmd1 | cmd2`) reports the last pipeline
+command's exit status, so an earlier failure can be masked; when such a
+command still exits 0, the result carries an advisory line suggesting
+`set -o pipefail` (a plain text scan — a pipe inside quotes may hint too).
+
+The result goes to the agent
 once: after the next tool results in the current turn, or else in front of
 your next message. When it finishes while the chat is idle, the
 `auto_continue_tasks` setting decides what happens first: `ask` (the

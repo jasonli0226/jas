@@ -268,7 +268,7 @@ func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 	t := m.snapshot(j)
 	t.State, t.ExitCode = finishState(code, runErr)
 	t.Ended = m.now()
-	text := resultText(t, m.policy.OutputLimit(), m.redact)
+	text := resultText(t, m.policy.OutputLimit(), m.redact, pipefailHintFor(t, j.command))
 	// The state changes before task_finished is logged, so a UI rendering
 	// that event already sees the task as ended (Running, Get).
 	m.mu.Lock()
