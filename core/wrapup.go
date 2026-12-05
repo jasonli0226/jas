@@ -20,6 +20,7 @@ const (
 	wrapTurnCap = "turn_cap"
 	wrapTokens  = "tokens"
 	wrapTimeout = "timeout"
+	wrapStuck   = "stuck" // the loop stop (stuck.go)
 )
 
 // minWrapOutput is the least output room a token-cap wrap-up needs; with
@@ -33,6 +34,8 @@ const (
 		"Give your final answer now, from what you have gathered so far, in the format you were asked for."
 	wrapNoteTimeout = "You are nearly out of time for this run. Do not call tools. " +
 		"Give your final answer now, from what you have gathered so far, in the format you were asked for."
+	wrapNoteStuck = "You are repeating calls that make no progress. Do not call tools. " +
+		"Give your final answer now, from what you have gathered so far, and say what blocked you."
 )
 
 // wrapUp is a pending wrap-up request.
@@ -40,6 +43,7 @@ type wrapUp struct {
 	reason    string
 	maxTokens int          // output cap for the request; 0 keeps outputCap
 	budget    *BudgetError // the cap a token wrap-up stands in for
+	stop      string       // a stuck wrap-up's reason
 }
 
 func (w *wrapUp) note() string {
@@ -48,6 +52,9 @@ func (w *wrapUp) note() string {
 	}
 	if w.reason == wrapTimeout {
 		return wrapNoteTimeout
+	}
+	if w.reason == wrapStuck {
+		return wrapNoteStuck
 	}
 	return wrapNoteTurns
 }
@@ -58,6 +65,15 @@ func (s *Session) turnWrapUp(m *msgState) *wrapUp {
 		return nil
 	}
 	return &wrapUp{reason: wrapTurnCap}
+}
+
+// stuckWrapUp is the wrap-up for a message the loop stop ended, or nil when
+// it has not or WrapUp is off.
+func (s *Session) stuckWrapUp(m *msgState) *wrapUp {
+	if !s.c.WrapUp || m.stop == "" {
+		return nil
+	}
+	return &wrapUp{reason: wrapStuck, stop: m.stop}
 }
 
 // tokenWrapUp is the wrap-up that stands in for a request refused by the
@@ -186,6 +202,14 @@ func (s *Session) wrapCutOff(m *msgState, w *wrapUp, msg providers.Message) (boo
 // the turn ends at the cap the wrap-up stood in for.
 func (s *Session) wrapEnd(m *msgState, w *wrapUp, msg providers.Message, uses []providers.ContentBlock) (bool, string, int, string) {
 	s.push(msg, s.logAssistant(msg, len(uses) == 0, m.finish))
+	if w.reason == wrapStuck {
+		if len(uses) == 0 {
+			m.final = textOf(msg)
+		} else {
+			s.push(providers.Message{Role: providers.RoleUser, Content: s.notRunUses(uses)}, "")
+		}
+		return true, endTurnCap, ExitTurnCap, w.stop
+	}
 	if len(uses) == 0 {
 		m.final = textOf(msg)
 		if w.reason == wrapTokens {

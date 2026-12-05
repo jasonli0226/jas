@@ -1036,7 +1036,7 @@ discarded or undone window is not re-dreamed; use `--since` to revisit it.
 | 1 | provider failure after retries, unreadable config/auth/trust file, or internal error |
 | 2 | usage error: bad flags, invalid setting, missing model or key, a profile chain that does not resolve (missing parent, loop, more than 3), an invalid `.jas/scenario.yaml` (`jas run`; the chat shows a notice and runs without it) |
 | 3 | context full (`jas dream` still writes its partial proposal) |
-| 4 | turn cap (`max_turns`) hit (`jas dream` still writes its partial proposal) |
+| 4 | turn cap (`max_turns`) hit (`jas dream` still writes its partial proposal), or stopped as stuck by the [loop stop](#loop-stop) (`reason` starts `stuck:`) |
 | 5 | approval needed but no terminal to ask |
 | 6 | a check run by jas failed: `jas run`'s scenario `check` failed again after the fix round |
 | 7 | budget exceeded: `--max-tokens` / `--timeout` (`reason`: `tokens` or `timeout`; token caps count cached prompt tokens at `cached_token_weight`); `jas dream` still writes its partial proposal |
@@ -1083,7 +1083,7 @@ one bumps `v`.
 | `task_finished` | a background task ended (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code (always present, `null` when the task ended without one), stop_reason (`stopped-by-user` \| `timeout` \| `session-ended`, only when there is no exit code), outcome (`done` \| `failed` \| `unconfirmed` — whether the task reached a confirmed result), duration_ms, reason (why a researcher failed, e.g. `tokens`), in_tokens and out_tokens (a researcher's token use), result (the text handed to the agent) |
 | `task_delivered` | a finished task's result reached the agent (chat only, never in `jas run`): task_id, via (`inject` \| `message`) |
 | `budget_stop` | reason (`tokens` \| `timeout`); for tokens: pool, limit, used (cached prompt tokens at `cached_token_weight`; raw counts are on `usage`), want |
-| `wrap_up` | reason (`timeout` \| `turn_cap` \| `tokens`), max_tokens: `--wrap-up` asked for the final answer at the turn cap, before the token cap leaves less than one output cap, or once `--timeout` leaves less than its time reserve; a cut-off `tokens` reply ends at the token cap (exit 7) |
+| `wrap_up` | reason (`timeout` \| `turn_cap` \| `tokens` \| `stuck`), max_tokens: `--wrap-up` asked for the final answer at the turn cap, before the token cap leaves less than one output cap, once `--timeout` leaves less than its time reserve, or when the loop stop ends the message (exit 4); a cut-off `tokens` reply ends at the token cap (exit 7) |
 | `check_ran` | cmd, dir, exit_code, duration_ms, timed_out, output tail; round (1, or 2 after the fix round) on `jas run`'s scenario check and 1 on the chat's (`/check`, `scenario_check: turn`) |
 | `protect_denied` | call_id, tool, path, rule (a write or edit refused on a scenario-protected path, before the gate) |
 | `edit_check_ran` | path, cmd, exit_code, duration_ms, rolled_back, output tail (a scenario edit_check after a write or edit; a failure rolls the file back) |

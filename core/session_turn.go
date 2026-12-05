@@ -39,7 +39,13 @@ func (s *Session) turn(ctx context.Context, m *msgState) (done bool, status stri
 	if c.Budget != nil && c.Budget.WouldExceed(s.messages) {
 		return true, endContextFull, ExitContextFull, "context window full"
 	}
-	w := s.turnWrapUp(m)
+	w := s.stuckWrapUp(m)
+	if w == nil && m.stop != "" { // stuck without WrapUp: end here
+		return true, endTurnCap, ExitTurnCap, m.stop
+	}
+	if w == nil {
+		w = s.turnWrapUp(m)
+	}
 	if w == nil {
 		w = s.earlyWrapUp()
 	}
@@ -77,7 +83,7 @@ func (s *Session) turn(ctx context.Context, m *msgState) (done bool, status stri
 	if w != nil && cut && w.reason == wrapTokens {
 		return s.wrapCutOff(m, w, msg)
 	}
-	if w != nil && !cut {
+	if w != nil && (!cut || w.reason == wrapStuck) {
 		return s.wrapEnd(m, w, msg, uses)
 	}
 	s.push(msg, s.logAssistant(msg, len(uses) == 0 && !cut, m.finish))
