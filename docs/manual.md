@@ -429,7 +429,7 @@ or `--local` shows the file as written.
 | `base_url` | provider preset | endpoint of the default provider |
 | `approve` | `never` | `never` \| `shell` \| `mutating` |
 | `max_turns` | 50 | model requests per user message before exit 4 |
-| `max_tool_output` | 32768 | bytes of tool output kept per call |
+| `max_tool_output` | 32768 | bytes of tool output kept per call. Shell output is normalized first: ANSI escapes are stripped, `\r`-overwritten progress lines collapse to their final state, and runs of identical lines collapse to one line plus `[repeated N more times]`; output with none of these patterns is unchanged |
 | `elide_at` | 0.6 | fraction of the window at which old tool results are elided |
 | `cached_token_weight` | 0.1 | share of a cached prompt token (as the provider reports `cached_tokens`) charged against `--max-tokens` and a background researcher's budget, above 0 and at most 1; 1 charges in full. Requests still reserve the full prompt first, so no cap is crossed |
 | `keep_tool_results` | 6 | most recent tool results never elided |

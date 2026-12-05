@@ -212,7 +212,7 @@ func RunCommand(ctx context.Context, p core.ExecPolicy, cmd string, timeout time
 	if ctx.Err() != nil {
 		return core.Result{}, fmt.Errorf("shell: cancelled: %w", ctx.Err())
 	}
-	text := Truncate(out.buf.Bytes(), limit)
+	text := Truncate([]byte(normalizeShell(out.buf.String())), limit)
 	if out.dropped > 0 && !strings.Contains(text, "[truncated") {
 		text += fmt.Sprintf("\n[truncated: %d more bytes]", out.dropped)
 	}
