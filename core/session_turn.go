@@ -89,7 +89,8 @@ func (s *Session) turn(ctx context.Context, m *msgState) (done bool, status stri
 		m.final = textOf(msg)
 		return true, endOK, ExitOK, ""
 	}
-	results, err := c.Exec.RunWithHistory(ctx, s.messages, uses)
+	results, statuses, err := c.Exec.RunCalls(ctx, s.messages, uses)
+	results = s.watchLoop(m, uses, results, statuses)
 	s.push(providers.Message{Role: providers.RoleUser, Content: results}, "")
 	if err != nil { // queued steering stays queued for the caller
 		if ctx.Err() != nil {
@@ -111,6 +112,27 @@ func (s *Session) turn(ctx context.Context, m *msgState) (done bool, status stri
 	}
 	s.elide()
 	return false, "", 0, ""
+}
+
+// watchLoop feeds a tool batch to the loop stop. A note is appended to
+// results and logged, so Replay rebuilds the same message; a stop is kept
+// on m for the next request.
+func (s *Session) watchLoop(m *msgState, uses, results []providers.ContentBlock, statuses []string) []providers.ContentBlock {
+	if !s.c.LoopStop {
+		return results
+	}
+	if m.stuck == nil {
+		m.stuck = &stuckDetector{}
+	}
+	v := m.stuck.observe(uses, results, statuses)
+	if v.Stop != "" && m.stop == "" {
+		m.stop = v.Stop
+	}
+	if v.Note == "" {
+		return results
+	}
+	s.note(s.c.Log.Append(EvLoopNote, map[string]any{"kind": v.Kind, "count": v.Count, "text": v.Note}))
+	return append(results, providers.ContentBlock{Type: providers.BlockText, Text: v.Note})
 }
 
 // outputCapReason says which limit cut the reply off: max_output_tokens, or

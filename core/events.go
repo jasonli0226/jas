@@ -35,6 +35,7 @@ const (
 	EvSessionTitled    = "session_titled"
 	EvContextReloaded  = "context_reloaded"
 	EvInjected         = "injected"        // text added to the tool-results message by SessionConfig.Inject
+	EvLoopNote         = "loop_note"       // the loop stop's note added to the tool-results message (SessionConfig.LoopStop)
 	EvShellRan         = "shell_ran"       // the owner's ! or !! command finished (ShellRun)
 	EvProfileChanged   = "profile_changed" // /profile switched the session's profile
 	EvTaskStarted      = "task_started"    // a background task began (TaskStarted)

@@ -42,6 +42,11 @@ type SessionConfig struct {
 	// text block and logged as an injected event with meta merged in. Never
 	// called after a final answer; independent of the steering queue.
 	Inject func() (text string, meta map[string]any)
+	// LoopStop watches each user message for a repeated call with the same
+	// result and for denials in a row: a note in the tool results first,
+	// then the message ends as stuck (stuck.go). The chat and jas run set
+	// it; dream and researchers, which reread the same notes, do not.
+	LoopStop bool
 	// WrapUp turns the request that would hit MaxTurns or Tokens into a last
 	// one that asks for the final answer with tools off (see wrapup.go).
 	WrapUp bool
@@ -102,6 +107,8 @@ type msgState struct {
 	lastPrompt int             // the last usage-bearing request's prompt tokens (#315)
 	final      string
 	finish     string // finish_reason of the latest reply
+	stuck      *stuckDetector
+	stop       string // the loop stop's reason, once it calls one
 }
 
 // NewSession starts a session and writes session_started.
